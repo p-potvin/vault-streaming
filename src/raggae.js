@@ -112,10 +112,10 @@ async function getItem(catalogId, { raw = false } = {}) {
 }
 
 /** The item carrying an outside id (`byExternal('tmdb', 'movie', 603)`), or null. */
-async function byExternal(source, category, extId, { raw = false } = {}) {
+async function byExternal(source, category, extId, { raw = false, timeoutMs, tripOnTimeout = true } = {}) {
     if (!source || !category || extId === null || extId === undefined || extId === '') return null;
     return call('GET', `/v1/catalog/xref/${encodeURIComponent(source)}/${encodeURIComponent(category)}/` +
-        `${encodeURIComponent(String(extId))}${raw ? '?raw=true' : ''}`, { quiet404: true });
+        `${encodeURIComponent(String(extId))}${raw ? '?raw=true' : ''}`, { quiet404: true, timeoutMs, tripOnTimeout });
 }
 
 /**
@@ -287,10 +287,10 @@ async function getList(key, { limit = 100, offset = 0, raw = false } = {}) {
 }
 
 /** Replace one ordered list (loopback only). Resolves { key, count } or null. */
-async function setList(key, catalogIds) {
+async function setList(key, catalogIds, { timeoutMs, tripOnTimeout = true } = {}) {
     if (!key || !Array.isArray(catalogIds)) return null;
     return call('POST', `/v1/catalog/lists/${encodeURIComponent(key).replace(/%3A/gi, ':')}`,
-        { body: { catalog_ids: catalogIds.slice(0, 1000) } });
+        { body: { catalog_ids: catalogIds.slice(0, 1000) }, timeoutMs, tripOnTimeout });
 }
 
 /** Queue the Moments + transcript of a stream being played (POST /v1/moments/stream, loopback only): resolves
