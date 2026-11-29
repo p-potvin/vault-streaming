@@ -50,6 +50,28 @@ const LANGUAGE = 'en-US';
 
 const TOKEN = process.env.TMDB_BEARER_TOKEN;
 
+// ── the gateway, as a batch job uses it ─────────────────────────────────────
+// The app's 6 s timeout and its circuit breaker are for a page waiting on an answer. This job runs while Media Sync
+// and Scenes Sync write through the same gateway (Sun 29 Nov 2026: both started at 16:25, the front page at 16:25:41
+// timed out on a write, the breaker skipped every later call): it waits up to GATEWAY_TIMEOUT_MS, never trips the
+// breaker, and tries a write again after a pause.
+const GATEWAY_TIMEOUT_MS = 120000;
+const GATEWAY = { timeoutMs: GATEWAY_TIMEOUT_MS, tripOnTimeout: false };
+const WRITE_TRIES = 3;
+const XREF_CONCURRENCY = 6;
+
+async function write(what, fn) {
+    for (let attempt = 1; attempt <= WRITE_TRIES; attempt++) {
+        const res = await fn();
+        if (res) return res;
+        if (attempt < WRITE_TRIES) {
+            console.log(`  ${what}: no answer from the gateway, again in ${15 * attempt} s`);
+            await new Promise(r => setTimeout(r, 15000 * attempt));
+        }
+    }
+    return null;
+}
+
 // ── one bounded TMDB request ────────────────────────────────────────────────
 let requests = 0;
 let lastAt = 0;
@@ -172,15 +194,22 @@ async function main() {
 
         const ids = [];
         const batch = [];
+        const categoryOf = (hit) => list.category || (hit.media_type === 'tv' ? 'tv' : hit.media_type === 'movie' ? 'movie' : null);
+        // the catalog's answers for the titles not known yet, XREF_CONCURRENCY at a time: one by one they took ~80 s
+        // a list while Media Sync and Scenes Sync loaded the gateway (0.4 s a lookup, Sun 29 Nov 2026)
+        const looked = new Map();
+        const todo = hits.filter(h => categoryOf(h) && h.id && (h.title || h.name) && !known.has(`${categoryOf(h)}:${h.id}`));
+        for (let i = 0; i < todo.length; i += XREF_CONCURRENCY) {
+            await Promise.all(todo.slice(i, i + XREF_CONCURRENCY).map(async (h) => {
+                const item = await raggae.byExternal('tmdb', categoryOf(h), h.id, GATEWAY);
+                looked.set(`${categoryOf(h)}:${h.id}`, item && item.catalog_id);
+            }));
+        }
         for (const hit of hits) {
-            const category = list.category || (hit.media_type === 'tv' ? 'tv' : hit.media_type === 'movie' ? 'movie' : null);
+            const category = categoryOf(hit);
             if (!category || !hit.id || !(hit.title || hit.name)) continue;
             const k = `${category}:${hit.id}`;
-            let cid = known.get(k);
-            if (!cid) {
-                const item = await raggae.byExternal('tmdb', category, hit.id);
-                cid = item && item.catalog_id;
-            }
+            const cid = known.get(k) || looked.get(k);
             let imdb = null;
             if (!cid) {
                 try {
@@ -200,7 +229,7 @@ async function main() {
         let ingestFailed = false;
         for (let i = 0; i < batch.length; i += 100) {
             const chunk = batch.slice(i, i + 100);
-            const res = await raggae.ingest(chunk.map(b => b.item));
+            const res = await write(`${list.key} ingest`, () => raggae.ingest(chunk.map(b => b.item), GATEWAY));
             if (!res || !Array.isArray(res.items)) { ingestFailed = true; continue; }
             const saved = res.items;
             chunk.forEach((b, j) => {
@@ -224,7 +253,7 @@ async function main() {
             console.warn(`  ${list.key}: the catalog did not store every title, the stored list is kept`);
             continue;
         }
-        const out = await raggae.setList(list.key, ids);
+        const out = await write(`${list.key} list`, () => raggae.setList(list.key, ids, GATEWAY));
         if (out) written++;
         console.log(`  ${list.key}: ${out ? out.count : 'NOT stored'} titles`);
     }
