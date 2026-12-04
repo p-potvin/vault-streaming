@@ -991,12 +991,13 @@ const listCache = new Map(); // key -> { ts, items }
 const browseCache = new Map(); // filtered catalog browse (slow on the gateway) -> { ts, results }
 const LIST_CACHE_MS = 10 * 60 * 1000;
 
-async function cachedList(key) {
-    const hit = listCache.get(key);
+async function cachedList(key, { raw = false } = {}) {
+    const cacheKey = `${key}|${raw ? 'raw' : 'slim'}`;
+    const hit = listCache.get(cacheKey);
     if (hit && Date.now() - hit.ts < LIST_CACHE_MS) return hit.items;
-    const out = await raggae.getList(key, { limit: 500, raw: true });
+    const out = await raggae.getList(key, { limit: 500, raw });
     const items = (out && Array.isArray(out.items)) ? out.items : null;
-    if (items && items.length) listCache.set(key, { ts: Date.now(), items });
+    if (items && items.length) listCache.set(cacheKey, { ts: Date.now(), items });
     return items && items.length ? items : null;
 }
 
@@ -1015,9 +1016,10 @@ async function discoverFromCatalog({ providerId, mediaType, page = 1, language =
     const filtered = !!(genreNames || range || origin);
     const provider = providerId && providerId !== 'all' ? String(providerId) : 'all';
     const wr = (watchRegion || await geoWatchRegion() || DEFAULT_WATCH_REGION).toUpperCase();
+    const needRaw = !!(origin || isLocalized(language));
 
-    let items = await cachedList(listKeys.discover(category, provider, wr));
-    if (!items && wr !== DEFAULT_WATCH_REGION) items = await cachedList(listKeys.discover(category, provider, DEFAULT_WATCH_REGION));
+    let items = await cachedList(listKeys.discover(category, provider, wr), { raw: needRaw });
+    if (!items && wr !== DEFAULT_WATCH_REGION) items = await cachedList(listKeys.discover(category, provider, DEFAULT_WATCH_REGION), { raw: needRaw });
 
     if (items && (provider !== 'all' || !filtered || origin)) {
         // the stored lists come from TMDB's pages; a title the catalog has no poster for yet is left out
@@ -1030,6 +1032,10 @@ async function discoverFromCatalog({ providerId, mediaType, page = 1, language =
         }
         const results = rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map(it => catalogToCard(it, language));
         return { success: true, source: 'raggae', list: true, results };
+    }
+
+    if (!items && raggae.isOffline()) {
+        return { success: false, error: 'catalog unavailable', results: [] };
     }
 
     // A provider or an origin country is only known from the stored lists: without one, say so rather than show
@@ -1068,7 +1074,7 @@ async function discoverFromCatalog({ providerId, mediaType, page = 1, language =
 /** The trending row (no query): the stored trending list, else the catalog's most voted. */
 async function trendingFromCatalog(page = 1, language = 'en-US') {
     page = Math.max(1, parseInt(page, 10) || 1);
-    const items = await cachedList(listKeys.trending());
+    const items = await cachedList(listKeys.trending(), { raw: isLocalized(language) });
     if (items) {
         const shown = items.map(it => catalogToCard(it, language)).filter(hasPoster);
         return { success: true, source: 'raggae', results: shown.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE) };

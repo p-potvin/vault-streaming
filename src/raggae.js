@@ -283,7 +283,7 @@ async function ask({ look = '', mediaType = 'movie', yearMin, yearMax, genres = 
 async function getList(key, { limit = 100, offset = 0, raw = false } = {}) {
     if (!key) return null;
     return call('GET', `/v1/catalog/lists/${encodeURIComponent(key).replace(/%3A/gi, ':')}?limit=${limit}&offset=${offset}` +
-        (raw ? '&raw=true' : ''), { timeoutMs: 15000 });
+        (raw ? '&raw=true' : ''), { timeoutMs: 25000, tripOnTimeout: false });
 }
 
 /** Replace one ordered list (loopback only). Resolves { key, count } or null. */

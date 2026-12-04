@@ -152,7 +152,7 @@ window.renderTMDB = async function (query = '', append = false) {
         window.tmdbCurrentPage = 1;
         window.tmdbCurrentQuery = query;
         const asking = !!(window.tmdbCurrentAsk && !query);
-        const searching = asking ? tr('askSearching', 'Searching the catalog...') : 'Searching TMDB...';
+        const searching = asking ? tr('askSearching', 'Searching the catalog...') : tr('catalogLoading', 'Loading titles...');
         grid.innerHTML = `<div style="grid-column: 1 / -1; text-align: center; color: var(--vault-slate); padding: 40px 0;"><div class="spinner" style="margin: 0 auto 12px;"></div>${searching}</div>`;
         if (loadMoreContainer) loadMoreContainer.style.display = 'none';
     } else {
@@ -219,7 +219,7 @@ window.renderTMDB = async function (query = '', append = false) {
                     <div class="empty-state" style="grid-column: 1 / -1; padding: 40px 0;">
                        ${window.icons ? window.icons.error('', 'width: 48px; height: 48px; margin-bottom: 12px; stroke-width: 1.5; stroke: var(--vault-signal-alert, #FF6B7A);') : ''}
                        <h3>${t.tmdbFailedTitle || 'Could not load titles'}</h3>
-                       <p>${ask ? (t.askFailedBody || 'The catalog did not answer. Ask again in a moment, or use the search.') : (t.tmdbFailedBody || 'TMDB did not answer. Check your connection and try again.')}</p>
+                       <p>${ask ? (t.askFailedBody || 'The catalog did not answer. Ask again in a moment, or use the search.') : (t.tmdbFailedBody || 'The catalog did not answer. Try again in a moment.')}</p>
                     </div>
                 `;
             } else {
@@ -235,7 +235,7 @@ window.renderTMDB = async function (query = '', append = false) {
                 grid.innerHTML = `
                     <div class="empty-state" style="grid-column: 1 / -1; padding: 40px 0;">
                        ${window.icons ? window.icons.search('', 'width: 48px; height: 48px; margin-bottom: 12px; stroke-width: 1.5; color: var(--vault-accent);') : ''}
-                       <h3>${ask ? tr('askEmptyTitle', 'Nothing matches') : 'No TMDB Results Found'}</h3>
+                       <h3>${ask ? tr('askEmptyTitle', 'Nothing matches') : tr('catalogEmptyTitle', 'No titles found')}</h3>
                        <p>${ask ? tr('askEmptyBody', 'Nothing in the catalog matches this question. Drop a part under the search, or ask differently.') : "We couldn't find any movies or TV shows matching your criteria."}</p>
                     </div>
                 `;

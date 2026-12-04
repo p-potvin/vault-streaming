@@ -8,15 +8,93 @@ let _historyPath = null;
 
 // In-memory cache to avoid reading/writing the JSON file on every progress tick.
 let _cache = null;
+let _lastMtimeMs = 0;
 let _dirty = false;
 let _flushTimer = null;
-const FLUSH_DELAY_MS = 15000; // flush at most once per 15s
+let _backupTimer = null;
+let _pendingAllowEmptyBackup = false;
+const FLUSH_DELAY_MS = 15000; // flush primary at most once per 15s
+const BACKUP_STAGGER_MS = 5000; // stagger .bak.json write after primary so power loss cannot corrupt both
+const MAX_DAILY_BACKUPS = 7;
 
 function getHistoryPath() {
     if (!_historyPath) {
         _historyPath = path.join(_app.getPath('userData'), 'vault-watch-history.json');
     }
     return _historyPath;
+}
+
+function getBackupPaths(primaryPath) {
+    const dir = path.dirname(primaryPath);
+    return {
+        bakPath: path.join(dir, 'vault-watch-history.bak.json'),
+        dailyDir: path.join(dir, 'backups'),
+    };
+}
+
+function writeJsonAtomic(filePath, jsonText) {
+    const dir = path.dirname(filePath);
+    fs.mkdirSync(dir, { recursive: true });
+    const tmp = `${filePath}.tmp.${process.pid}`;
+    fs.writeFileSync(tmp, jsonText, 'utf8');
+    fs.renameSync(tmp, filePath);
+}
+
+function readValidHistory(filePath) {
+    try {
+        if (!fs.existsSync(filePath)) return null;
+        const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+        if (parsed && typeof parsed === 'object' && parsed.items && typeof parsed.items === 'object' && !Array.isArray(parsed.items)) {
+            return parsed;
+        }
+    } catch (_) { /* corrupt or unreadable */ }
+    return null;
+}
+
+function mergeHistoryItems(baseItems, incomingItems) {
+    const out = { ...(baseItems || {}) };
+    for (const [k, v] of Object.entries(incomingItems || {})) {
+        if (!v || typeof v !== 'object') continue;
+        const cur = out[k];
+        if (!cur) { out[k] = v; continue; }
+        const curTs = Date.parse(cur.lastWatched || '') || 0;
+        const incTs = Date.parse(v.lastWatched || '') || 0;
+        if (incTs >= curTs) out[k] = v;
+    }
+    return out;
+}
+
+function newestDailyBackup(dailyDir) {
+    try {
+        if (!fs.existsSync(dailyDir)) return null;
+        const files = fs.readdirSync(dailyDir)
+            .filter(f => /^vault-watch-history-\d{4}-\d{2}-\d{2}\.json$/.test(f))
+            .sort()
+            .reverse();
+        for (const f of files) {
+            const data = readValidHistory(path.join(dailyDir, f));
+            if (data) return { data, file: f };
+        }
+    } catch (_) { /* ignore */ }
+    return null;
+}
+
+function writeDailySnapshot(dailyDir, jsonText) {
+    try {
+        const day = new Date().toISOString().slice(0, 10);
+        const target = path.join(dailyDir, `vault-watch-history-${day}.json`);
+        if (fs.existsSync(target)) return;
+        writeJsonAtomic(target, jsonText);
+        const files = fs.readdirSync(dailyDir)
+            .filter(f => /^vault-watch-history-\d{4}-\d{2}-\d{2}\.json$/.test(f))
+            .sort();
+        while (files.length > MAX_DAILY_BACKUPS) {
+            const old = files.shift();
+            try { fs.unlinkSync(path.join(dailyDir, old)); } catch (_) { }
+        }
+    } catch (e) {
+        console.warn('[watch-history] Daily snapshot failed:', e.message);
+    }
 }
 
 // Stream links are kept without their Comet config (the debrid keys): "comet:/playback/…" (realdebrid/client.js).
@@ -29,14 +107,51 @@ function withoutSecrets(item) {
 }
 
 function loadHistory() {
-    if (_cache) return _cache;
-    try {
-        const p = getHistoryPath();
-        if (fs.existsSync(p)) _cache = JSON.parse(fs.readFileSync(p, 'utf8'));
-    } catch (e) {
-        console.error('[watch-history] Failed to load:', e.message);
+    const p = getHistoryPath();
+    if (_cache) {
+        // Multi-process safety (Electron + web/server.js sharing the same host file): merge if modified on disk.
+        try {
+            if (fs.existsSync(p)) {
+                const st = fs.statSync(p);
+                if (st.mtimeMs !== _lastMtimeMs) {
+                    const disk = readValidHistory(p);
+                    if (disk) {
+                        _cache.items = mergeHistoryItems(disk.items, _cache.items);
+                        _lastMtimeMs = st.mtimeMs;
+                    }
+                }
+            }
+        } catch (_) { /* ignore stat errors */ }
+        return _cache;
     }
-    _cache = _cache || { items: {} };
+
+    const { bakPath, dailyDir } = getBackupPaths(p);
+    let loaded = readValidHistory(p);
+    if (loaded) {
+        try { _lastMtimeMs = fs.statSync(p).mtimeMs; } catch (_) { _lastMtimeMs = 0; }
+    } else {
+        if (fs.existsSync(p)) {
+            const corruptPath = `${p}.corrupt.${Date.now()}.json`;
+            try {
+                fs.renameSync(p, corruptPath);
+                console.error(`[watch-history] Primary file corrupt; moved to ${corruptPath}`);
+            } catch (_) {
+                console.error('[watch-history] Primary file corrupt; attempting backup recovery');
+            }
+        }
+        loaded = readValidHistory(bakPath);
+        if (loaded) {
+            console.warn('[watch-history] Recovered history from staggered backup (.bak.json)');
+        } else {
+            const daily = newestDailyBackup(dailyDir);
+            if (daily) {
+                loaded = daily.data;
+                console.warn(`[watch-history] Recovered history from daily snapshot (${daily.file})`);
+            }
+        }
+    }
+
+    _cache = loaded || { items: {} };
     // entries written before links were stored without their config: clean them once
     let cleaned = 0;
     for (const [k, item] of Object.entries(_cache.items || {})) {
@@ -47,26 +162,64 @@ function loadHistory() {
     return _cache;
 }
 
-function scheduleFlush() {
+function scheduleFlush({ allowEmptyBackup = false } = {}) {
     _dirty = true;
+    if (allowEmptyBackup) _pendingAllowEmptyBackup = true;
     if (_flushTimer) return;
-    _flushTimer = setTimeout(flushNow, FLUSH_DELAY_MS);
+    _flushTimer = setTimeout(() => flushNow(), FLUSH_DELAY_MS);
 }
 
-function flushNow() {
+function flushBackupNow({ allowEmptyBackup = false } = {}) {
+    if (_backupTimer) { clearTimeout(_backupTimer); _backupTimer = null; }
+    if (!_cache) return;
+    const allowEmpty = allowEmptyBackup || _pendingAllowEmptyBackup;
+    _pendingAllowEmptyBackup = false;
+    const p = getHistoryPath();
+    const { bakPath, dailyDir } = getBackupPaths(p);
+    const count = Object.keys(_cache.items || {}).length;
+    if (count === 0 && !allowEmpty) {
+        const existingBak = readValidHistory(bakPath);
+        if (existingBak && Object.keys(existingBak.items).length > 0) return;
+    }
+    const jsonText = JSON.stringify(_cache, null, 2);
+    try {
+        writeJsonAtomic(bakPath, jsonText);
+        if (count > 0) writeDailySnapshot(dailyDir, jsonText);
+    } catch (e) {
+        console.error('[watch-history] Failed to write backup:', e.message);
+    }
+}
+
+function flushNow({ allowEmptyBackup = false } = {}) {
     if (_flushTimer) { clearTimeout(_flushTimer); _flushTimer = null; }
+    if (allowEmptyBackup) _pendingAllowEmptyBackup = true;
     if (!_dirty || !_cache) return;
     _dirty = false;
+    const p = getHistoryPath();
     try {
-        fs.writeFileSync(getHistoryPath(), JSON.stringify(_cache, null, 2), 'utf8');
+        // Merge any external writes from the sibling process before writing.
+        const disk = readValidHistory(p);
+        if (disk && !_pendingAllowEmptyBackup) {
+            try {
+                const st = fs.statSync(p);
+                if (st.mtimeMs !== _lastMtimeMs) {
+                    _cache.items = mergeHistoryItems(disk.items, _cache.items);
+                }
+            } catch (_) { /* ignore */ }
+        }
+        const jsonText = JSON.stringify(_cache, null, 2);
+        writeJsonAtomic(p, jsonText);
+        try { _lastMtimeMs = fs.statSync(p).mtimeMs; } catch (_) { }
+        if (_backupTimer) clearTimeout(_backupTimer);
+        _backupTimer = setTimeout(() => flushBackupNow(), BACKUP_STAGGER_MS);
     } catch (e) {
         console.error('[watch-history] Failed to flush:', e.message);
     }
 }
 
-function saveHistory(history) {
+function saveHistory(history, opts = {}) {
     _cache = history;
-    scheduleFlush();
+    scheduleFlush(opts);
     return true;
 }
 
@@ -222,11 +375,17 @@ function registerWatchHistoryHandlers(ipcMain, app) {
 
     // ── Clear all history ────────────────────────────────────────────────────
     ipcMain.handle('watch-history:clear', () => {
-        saveHistory({ items: {} });
+        saveHistory({ items: {} }, { allowEmptyBackup: true });
         return { success: true };
     });
 
     console.log('[watch-history] IPC handlers registered. Storage:', getHistoryPath());
 }
 
-module.exports = { registerWatchHistoryHandlers, loadHistory, makeKey, flushNow };
+module.exports = {
+    registerWatchHistoryHandlers,
+    loadHistory,
+    makeKey,
+    flushNow,
+    _internals: { writeJsonAtomic, flushBackupNow, BACKUP_STAGGER_MS }
+};
