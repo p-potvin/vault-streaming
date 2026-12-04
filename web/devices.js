@@ -13,6 +13,7 @@
 
 const child_process = require('child_process');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { IpcBridge } = require('./ipc-bridge');
 
@@ -21,13 +22,27 @@ const TAILNET = /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}$/;    
 const PER_DEVICE = new Set(['get-settings', 'save-settings']);
 const isPerDevice = (channel) => PER_DEVICE.has(channel) || channel.startsWith('watch-history:');
 
+function localTailnetIps() {
+    const out = new Set();
+    try {
+        for (const ifaces of Object.values(os.networkInterfaces())) {
+            for (const iface of ifaces || []) {
+                if (iface && iface.family === 'IPv4' && !iface.internal && TAILNET.test(iface.address)) {
+                    out.add(iface.address);
+                }
+            }
+        }
+    } catch (_) { /* ignore */ }
+    return out;
+}
+
 /** The device a request comes from ('' = this machine / shared data). */
-function deviceOf(req) {
+function deviceOf(req, selfIps = localTailnetIps()) {
     const peer = String(req.socket.remoteAddress || '').replace(/^::ffff:/, '');
     const forwarded = TRUSTED_PROXIES.has(peer) || TRUSTED_PROXIES.has(req.socket.remoteAddress)
         ? String(req.get('x-real-ip') || '').trim() : '';
     const ip = forwarded || peer;
-    return TAILNET.test(ip) ? ip : '';
+    return TAILNET.test(ip) && !selfIps.has(ip) ? ip : '';
 }
 
 function createDevices({ userData, loadSharedSettings, envExtras }) {

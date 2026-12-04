@@ -175,7 +175,9 @@ window.translationsEn = {
   loadingTrailer: "LOADING TRAILER...",
   syncDelay: "Sync delay",
   tmdbFailedTitle: "Could not load titles",
-  tmdbFailedBody: "TMDB did not answer. Check your connection and try again.",
+  tmdbFailedBody: "The catalog did not answer. Try again in a moment.",
+  catalogLoading: "Loading titles...",
+  catalogEmptyTitle: "No titles found",
 
   // TMDB genre names (options are generated in js/tmdb.js).
   tmdbGenreAllGenres: "All Genres",

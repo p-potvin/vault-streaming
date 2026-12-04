@@ -21,6 +21,12 @@ test('this machine without a forwarded address, or a non-tailnet address, uses t
     assert.strictEqual(deviceOf(req('100.73.93.84', '8.8.8.8')), '');
     assert.strictEqual(deviceOf(req('192.168.1.20', undefined)), '');
 });
+test('requests from this host own tailnet IP (direct or via greencloud) share the host data', () => {
+    const selfIps = new Set(['100.71.101.21']);
+    assert.strictEqual(deviceOf(req('100.71.101.21', undefined), selfIps), '');
+    assert.strictEqual(deviceOf(req('100.73.93.84', '100.71.101.21'), selfIps), '');
+    assert.strictEqual(deviceOf(req('100.73.93.84', '100.101.5.7'), selfIps), '100.101.5.7');
+});
 test('only settings and watch history are per device', () => {
     assert.ok(isPerDevice('get-settings') && isPerDevice('save-settings') && isPerDevice('watch-history:set-progress'));
     assert.ok(!isPerDevice('search-torrents') && !isPerDevice('moments:index-playback'));

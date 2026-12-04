@@ -177,7 +177,9 @@ window.translationsFr = {
   loadingTrailer: "CHARGEMENT DE LA BANDE-ANNONCE...",
   syncDelay: "Décalage de synchro",
   tmdbFailedTitle: "Impossible de charger les titres",
-  tmdbFailedBody: "TMDB n'a pas répondu. Vérifiez votre connexion et réessayez.",
+  tmdbFailedBody: "Le catalogue n'a pas répondu. Réessayez dans un moment.",
+  catalogLoading: "Chargement des titres...",
+  catalogEmptyTitle: "Aucun titre trouvé",
 
   // Noms de genres TMDB (options generees dans js/tmdb.js).
   tmdbGenreAllGenres: "Tous les genres",

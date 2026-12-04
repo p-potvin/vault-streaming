@@ -289,6 +289,28 @@ function apiKeyFrom(loadSettings) {
     return settings.openSubtitlesKey || process.env.OPENSUBTITLES_API_KEY || '';
 }
 
+/**
+ * For series locked to IMDb episode ordering (`order_locked === 'imdb'`), return the episode's own IMDb id
+ * (`tt...`) so OpenSubtitles matches the exact episode rather than its shifted TMDB season/episode mapping.
+ * Returns null for all other series so existing OpenSubtitles lookup behavior is unchanged.
+ */
+async function episodeImdbIdIfLocked(tmdbId, season, episode) {
+    if (!tmdbId || season == null || episode == null) return null;
+    try {
+        const { findCatalogItem } = require('../tmdb');
+        const item = await findCatalogItem(tmdbId, 'tv', true);
+        const en = item && item.raw_enrichment && item.raw_enrichment.tmdb && item.raw_enrichment.tmdb['en-US'];
+        if (!en || en.order_locked !== 'imdb') return null;
+        const sec = en.season_details && en.season_details[String(season)];
+        const eps = (sec && Array.isArray(sec.episodes)) ? sec.episodes : [];
+        const match = eps.find(ep => Number(ep.episode_number) === Number(episode));
+        const eid = match && match.imdb_id ? String(match.imdb_id).trim() : '';
+        return /^tt\d+$/.test(eid) ? eid : null;
+    } catch (_) {
+        return null;
+    }
+}
+
 function registerSubtitlesIpc(ipcMain, _settingsPath, loadSettings) {
     // Library player: sidecars beside a local file, plus (when a title is given) OpenSubtitles by name.
     // Signature mirrors the preload binding: (videoPath, queryTitle, skipOpenSubtitles, langs)
@@ -308,6 +330,15 @@ function registerSubtitlesIpc(ipcMain, _settingsPath, loadSettings) {
         if (!apiKey) return { success: false, error: 'No OpenSubtitles API key configured (Settings).' };
         try {
             const isTv = p.mediaType === 'tv';
+            if (isTv && p.tmdbId && p.season != null && p.episode != null) {
+                const epImdbId = await episodeImdbIdIfLocked(p.tmdbId, p.season, p.episode);
+                if (epImdbId) {
+                    const epResults = await searchOpenSubtitles(apiKey, {
+                        imdbId: epImdbId, langs: p.langs, limit: p.limit || 20,
+                    });
+                    if (epResults.length) return { success: true, results: epResults, imdbId: epImdbId };
+                }
+            }
             const { imdbIdFor } = require('../realdebrid/search');
             const imdbId = p.tmdbId ? await imdbIdFor(p.tmdbId, isTv ? 'tv' : 'movie') : null;
             const results = await searchOpenSubtitles(apiKey, {
@@ -388,4 +419,4 @@ function registerSubtitlesIpc(ipcMain, _settingsPath, loadSettings) {
     console.log('[subtitles] IPC handlers registered (find-subtitles, subtitles:search, subtitles:transcript, download-subtitle-track).');
 }
 
-module.exports = { registerSubtitlesIpc, _decodeSubtitle: decodeSubtitle, _cuesToVtt: cuesToVtt, _searchOpenSubtitles: searchOpenSubtitles };
+module.exports = { registerSubtitlesIpc, _decodeSubtitle: decodeSubtitle, _cuesToVtt: cuesToVtt, _searchOpenSubtitles: searchOpenSubtitles, _episodeImdbIdIfLocked: episodeImdbIdIfLocked };

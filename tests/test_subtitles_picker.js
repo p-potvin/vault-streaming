@@ -7,7 +7,7 @@ const assert = require('assert');
 
 global.window = {};
 const { preferredSubtitleLang, pickBestSubtitle, srtToVtt, _shiftCues } = require('../js/player/subtitles');
-const { _decodeSubtitle: decodeSubtitle, _cuesToVtt: cuesToVtt } = require('../src/ipc/subtitles.ipc');
+const { _decodeSubtitle: decodeSubtitle, _cuesToVtt: cuesToVtt, _episodeImdbIdIfLocked: episodeImdbIdIfLocked } = require('../src/ipc/subtitles.ipc');
 
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
@@ -106,6 +106,41 @@ test('_shiftCues shifts live-sorting TextTrackCueList without skipping or double
         list.map(c => [c.text, c.startTime, c.endTime]),
         [['First', 10.0, 11.5], ['Second', 11.5, 13.0], ['Third', 13.0, 14.5]]
     );
+});
+
+test('episodeImdbIdIfLocked returns episode imdb_id only when order_locked === "imdb"', async () => {
+    const tmdb = require('../src/tmdb');
+    const origFind = tmdb.findCatalogItem;
+    tmdb.findCatalogItem = async (id) => {
+        if (String(id) === '1433') {
+            return {
+                raw_enrichment: {
+                    tmdb: {
+                        'en-US': {
+                            order_locked: 'imdb',
+                            season_details: { '12': { episodes: [{ episode_number: 7, imdb_id: 'tt6189004' }] } }
+                        }
+                    }
+                }
+            };
+        }
+        return {
+            raw_enrichment: {
+                tmdb: {
+                    'en-US': {
+                        season_details: { '1': { episodes: [{ episode_number: 1, imdb_id: 'tt0959621' }] } }
+                    }
+                }
+            }
+        };
+    };
+    try {
+        assert.strictEqual(await episodeImdbIdIfLocked(1433, 12, 7), 'tt6189004');
+        assert.strictEqual(await episodeImdbIdIfLocked(1433, 12, 99), null);
+        assert.strictEqual(await episodeImdbIdIfLocked(1396, 1, 1), null);
+    } finally {
+        tmdb.findCatalogItem = origFind;
+    }
 });
 
 (async () => {
