@@ -1,6 +1,6 @@
 {
   "name": "vault-streaming",
-  "version": "2.16.1",
+  "version": "2.16.2",
   "description": "Vault Streaming Desktop App - TMDB movie & series browser.",
   "main": "main.js",
   "scripts": {
@@ -63,11 +63,14 @@
       "python-scripts/**",
       "vault_streaming/**"
     ],
-	"electronLanguages": ["en-US", "fr-CA"], 
+    "electronLanguages": [
+      "en-US",
+      "fr-CA"
+    ],
     "win": {
       "target": "nsis",
       "icon": "build/icon.ico",
-	  "requestedExecutionLevel": "asInvoker",
+      "requestedExecutionLevel": "asInvoker",
       "legalTrademarks": "VaultWares"
     },
     "nsis": {
@@ -79,7 +82,7 @@
       "shortcutName": "Vault Streaming"
     },
     "electronDownload": {
-      "mirror": "https://github.com/castlabs/electron-releases/releases/download/v"
+      "mirror": "https://github.com/castlabs/electron-releases/releases/download/"
     },
     "productName": "Vault Streaming"
   },
