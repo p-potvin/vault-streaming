@@ -813,7 +813,7 @@ async function ingestAndReadBack(ingestItem) {
 async function readThroughDetails(id, category, language = 'en-US') {
     let item = await findCatalogItem(id, category);
     let blob = tmdbBlob(item, language);
-    if (item && blob && isFresh(blob, DETAILS_TTL_MS[category])) {
+    if (item && blob && (blob.order_locked || isFresh(blob, DETAILS_TTL_MS[category]))) {
         return { success: true, source: 'raggae', data: catalogDetails(item, blob, category) };
     }
 
@@ -879,7 +879,12 @@ async function readThroughSeason(id, seasonNumber, language = 'en-US') {
     // in en-US only): English episode names rather than another TMDB request
     const seasonIn = lang => { const b = tmdbBlob(item, lang); return b && b.season_details && b.season_details[n]; };
     const cached = seasonIn(language) || (language !== 'en-US' ? seasonIn('en-US') : null);
-    if (cached && isFresh(cached, SEASON_TTL_MS)) {
+    const orderLocked = !!(
+        (cached && cached.order_locked) ||
+        (tmdbBlob(item, language) && tmdbBlob(item, language).order_locked) ||
+        (tmdbBlob(item, 'en-US') && tmdbBlob(item, 'en-US').order_locked)
+    );
+    if (cached && (orderLocked || isFresh(cached, SEASON_TTL_MS))) {
         return { success: true, source: 'raggae', data: { ...cached, season_number: Number(n) } };
     }
     const ext = (item && item.external_ids) || {};

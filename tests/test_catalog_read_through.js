@@ -339,6 +339,37 @@ test('Deepbrid: works without the tunnel (direct), magnet -> poll -> link; sizes
     assert.strictEqual(deepbrid._parseSize('n/a'), 0);
 });
 
+test('order_locked series: stale fetched_at is served from raggae without hitting TMDB', async () => {
+    const stale = '2020-01-01T00:00:00.000Z';
+    items.set('imdb:tt0397306', {
+        catalog_id: 'imdb:tt0397306', category: 'tv', title: 'American Dad!', year: 2005,
+        external_ids: { imdb: 'tt0397306', tmdb: 1433, tmdb_type: 'tv' },
+        raw_enrichment: {
+            tmdb: {
+                'en-US': {
+                    id: 1433, name: 'American Dad!', order_locked: 'imdb', fetched_at: stale,
+                    seasons: [{ season_number: 6, name: 'Season 6', episode_count: 19, air_date: '2010-10-03' }],
+                    season_details: {
+                        '6': {
+                            name: 'Season 6', order_locked: 'imdb', fetched_at: stale,
+                            episodes: [{ episode_number: 1, name: '100 A.D.', air_date: '2010-10-03' }]
+                        }
+                    }
+                }
+            }
+        }
+    });
+    xref.set('tmdb:tv:1433', 'imdb:tt0397306');
+    calls.length = 0;
+    const det = await handlers['get-tmdb-tv']({}, { id: 'imdb:tt0397306', language: 'en-US' });
+    assert.strictEqual(det.source, 'raggae');
+    assert.strictEqual(det.data.seasons[0].episode_count, 19);
+    const sea = await handlers['get-tmdb-tv-season']({}, { id: 'imdb:tt0397306', seasonNumber: 6, language: 'en-US' });
+    assert.strictEqual(sea.source, 'raggae');
+    assert.strictEqual(sea.data.episodes[0].name, '100 A.D.');
+    assert.strictEqual(outside().length, 0, 'order_locked series must not call TMDB');
+});
+
 (async () => {
     let failed = 0;
     for (const [name, fn] of tests) {

@@ -95,7 +95,7 @@ function pickBestSubtitle(results, release) {
 // Node (tests): the pure helpers without a browser.
 // (Everything below only defines functions at load time, so a stub `window` is enough there.)
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { preferredSubtitleLang, pickBestSubtitle, srtToVtt };
+    module.exports = { preferredSubtitleLang, pickBestSubtitle, srtToVtt, _shiftCues };
 }
 
 // ── State ────────────────────────────────────────────────────────────────────
@@ -138,8 +138,13 @@ function _disableAllTracks(vp) {
 
 function _shiftCues(track, delta) {
     if (!track || !track.cues || !delta) return;
-    for (let i = 0; i < track.cues.length; i++) {
-        const c = track.cues[i];
+    // Snapshot the live TextTrackCueList first: mutating startTime causes Chromium to re-sort cues in place,
+    // which otherwise skips later cues and double-shifts earlier ones forward.
+    const cues = Array.from(track.cues);
+    const step = delta > 0 ? -1 : 1;
+    const start = delta > 0 ? cues.length - 1 : 0;
+    for (let i = start; i >= 0 && i < cues.length; i += step) {
+        const c = cues[i];
         const ns = Math.max(0, c.startTime + delta);
         c.startTime = ns;
         c.endTime = Math.max(ns + 0.1, c.endTime + delta);

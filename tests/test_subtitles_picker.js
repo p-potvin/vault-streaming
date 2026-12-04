@@ -6,7 +6,7 @@
 const assert = require('assert');
 
 global.window = {};
-const { preferredSubtitleLang, pickBestSubtitle, srtToVtt } = require('../js/player/subtitles');
+const { preferredSubtitleLang, pickBestSubtitle, srtToVtt, _shiftCues } = require('../js/player/subtitles');
 const { _decodeSubtitle: decodeSubtitle, _cuesToVtt: cuesToVtt } = require('../src/ipc/subtitles.ipc');
 
 const tests = [];
@@ -73,6 +73,39 @@ test('srt -> vtt keeps cues', () => {
     const vtt = srtToVtt('﻿1\r\n00:00:01,000 --> 00:00:02,500\r\nHello\r\n');
     assert.ok(vtt.startsWith('WEBVTT'));
     assert.ok(vtt.includes('00:00:01.000 --> 00:00:02.500'));
+});
+
+test('_shiftCues shifts live-sorting TextTrackCueList without skipping or double-shifting', () => {
+    const list = [];
+    const sortList = () => list.sort((a, b) => (a._start - b._start) || (b._end - a._end));
+    const makeCue = (text, start, end) => {
+        const cue = { text, _start: start, _end: end };
+        Object.defineProperty(cue, 'startTime', {
+            get: () => cue._start,
+            set: (v) => { cue._start = v; sortList(); },
+            enumerable: true
+        });
+        Object.defineProperty(cue, 'endTime', {
+            get: () => cue._end,
+            set: (v) => { cue._end = v; sortList(); },
+            enumerable: true
+        });
+        return cue;
+    };
+    list.push(makeCue('First', 10.0, 11.5), makeCue('Second', 11.5, 13.0), makeCue('Third', 13.0, 14.5));
+    const track = { cues: list };
+
+    _shiftCues(track, 2.0);
+    assert.deepStrictEqual(
+        list.map(c => [c.text, c.startTime, c.endTime]),
+        [['First', 12.0, 13.5], ['Second', 13.5, 15.0], ['Third', 15.0, 16.5]]
+    );
+
+    _shiftCues(track, -2.0);
+    assert.deepStrictEqual(
+        list.map(c => [c.text, c.startTime, c.endTime]),
+        [['First', 10.0, 11.5], ['Second', 11.5, 13.0], ['Third', 13.0, 14.5]]
+    );
 });
 
 (async () => {
