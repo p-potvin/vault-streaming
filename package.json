@@ -63,14 +63,11 @@
       "python-scripts/**",
       "vault_streaming/**"
     ],
-    "electronLanguages": [
-      "en-US",
-      "fr-CA"
-    ],
+	"electronLanguages": ["en-US", "fr-CA"], 
     "win": {
       "target": "nsis",
       "icon": "build/icon.ico",
-      "requestedExecutionLevel": "asInvoker",
+	  "requestedExecutionLevel": "asInvoker",
       "legalTrademarks": "VaultWares"
     },
     "nsis": {
