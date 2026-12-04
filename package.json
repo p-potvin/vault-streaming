@@ -1,6 +1,6 @@
 {
   "name": "vault-streaming",
-  "version": "2.16.2",
+  "version": "2.16.3",
   "description": "Vault Streaming Desktop App - TMDB movie & series browser.",
   "main": "main.js",
   "scripts": {
@@ -21,7 +21,7 @@
   },
   "build": {
     "appId": "com.vaultwares.vaultstreaming",
-    "icon": "build/icon.ico",
+    "icon": "build/icon-drawn.ico",
     "files": [
       "main.js",
       "preload.js",
@@ -63,19 +63,22 @@
       "python-scripts/**",
       "vault_streaming/**"
     ],
-	"electronLanguages": ["en-US", "fr-CA"], 
+    "electronLanguages": [
+      "en-US",
+      "fr-CA"
+    ],
     "win": {
       "target": "nsis",
-      "icon": "build/icon.ico",
-	  "requestedExecutionLevel": "asInvoker",
+      "icon": "build/icon-drawn.ico",
+      "requestedExecutionLevel": "asInvoker",
       "legalTrademarks": "VaultWares"
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "artifactName": "vault-streaming-setup-${version}.${ext}",
-      "installerIcon": "build/icon.ico",
-      "uninstallerIcon": "build/icon.ico",
+      "installerIcon": "build/icon-drawn.ico",
+      "uninstallerIcon": "build/icon-drawn.ico",
       "shortcutName": "Vault Streaming"
     },
     "electronDownload": {
