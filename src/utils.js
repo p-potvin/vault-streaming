@@ -360,7 +360,6 @@ function getRobustPythonExe() {
     // 1. THIS project's own venv wins (Python 3.12 + CUDA torch/torchvision + NeMo).
     searchBases.push(path.join(__dirname, '..', '.venv'));
     searchBases.push(path.join(__dirname, '..', 'venv'));
-    searchBases.push('C:\\Users\\Administrator\\Desktop\\Github Repos\\vault-streaming\\.venv');
 
     // 2. Relative to process.resourcesPath or execPath in packaged apps
     if (process.resourcesPath) {
@@ -389,7 +388,6 @@ function getRobustPythonExe() {
     }
 
     // 4. Fallback to vault-explorer or system installs
-    searchBases.push('C:\\Users\\Administrator\\Desktop\\Github Repos\\vault-explorer\\.venv');
     searchBases.push(path.join(baseDir, '..', '..', 'vault-explorer', '.venv'));
 
     const homeDir = os.homedir();

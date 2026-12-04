@@ -9,9 +9,10 @@
 // Re-run whenever the redesign icon set changes.
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
-const SRC = process.argv[2] || 'C:/Users/Administrator/Desktop/redesignv2/vw-icons.jsx';
+const SRC = process.argv[2] || path.join(os.homedir(), 'Desktop', 'redesignv2', 'vw-icons.jsx');
 const OUT = process.argv[3] || path.join(__dirname, '..', 'js', 'icons.v2.js');
 
 const src = fs.readFileSync(SRC, 'utf8');

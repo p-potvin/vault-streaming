@@ -62,7 +62,8 @@ const TMDB_API_TOKEN = process.env.TMDB_API_TOKEN || envConfig.TMDB_API_TOKEN;
 
 let KINOCHECK_API_KEY = '';
 try {
-    const keyPath = 'C:\\Users\\Administrator\\Desktop\\Github Repos\\.access\\kinocheck_api.txt';
+    // .access sits beside the repos (Github Repos/.access); resolved from this file so it works under any account.
+    const keyPath = path.join(process.env.VW_ACCESS_DIR || path.resolve(__dirname, '..', '..', '.access'), 'kinocheck_api.txt');
     if (fs.existsSync(keyPath)) {
         KINOCHECK_API_KEY = fs.readFileSync(keyPath, 'utf8').trim();
         console.log('[KinoCheck] Successfully loaded premium API key.');

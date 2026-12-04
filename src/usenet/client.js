@@ -1,6 +1,7 @@
 // src/usenet/client.js - Shared Usenet configuration and fetch utilities
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
 
 let envConfig = {};
 try {
@@ -38,7 +39,7 @@ try {
 // Load Easynews config
 let easynewsConfig = {};
 try {
-    const easyPath = 'C:\\Users\\Administrator\\Desktop\\Prom-King\\.access\\easynews_config.txt';
+    const easyPath = process.env.EASYNEWS_CONFIG_PATH || path.join(os.homedir(), 'Desktop', 'Prom-King', '.access', 'easynews_config.txt');
     if (fs.existsSync(easyPath)) {
         const easyContent = fs.readFileSync(easyPath, 'utf8');
         easyContent.split(/\r?\n/).forEach(line => {
