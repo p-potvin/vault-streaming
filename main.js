@@ -88,7 +88,7 @@ function createSplash() {
         width: 420, height: 320,
         frame: false, transparent: true, resizable: false,
         center: true, alwaysOnTop: true, skipTaskbar: true, show: false,
-        icon: path.join(__dirname, 'build', 'icon.ico'),
+        icon: path.join(__dirname, 'build', 'icon-drawn.ico'),
         webPreferences: { contextIsolation: true, nodeIntegration: false }
     });
     splashWindow.loadFile('splash.html');
@@ -207,7 +207,7 @@ async function cleanupAllVaultTempFiles() {
 
 function createTray() {
     if (tray) return;
-    const trayIconPath = path.join(__dirname, 'build', 'icon.ico');
+    const trayIconPath = path.join(__dirname, 'build', 'icon-drawn.ico');
     if (fs.existsSync(trayIconPath)) {
         tray = new Tray(trayIconPath);
         const contextMenu = Menu.buildFromTemplate([
@@ -228,7 +228,7 @@ function createWindow() {
     mainWindow = new BrowserWindow({
         width: 1200, height: 800,
         show: isE2E, // revealed by finishSplash() once ready in normal mode
-        icon: path.join(__dirname, 'build', 'icon.ico'),
+        icon: path.join(__dirname, 'build', 'icon-drawn.ico'),
         webPreferences: {
             preload: path.join(__dirname, 'preload.js'),
             nodeIntegration: false,
