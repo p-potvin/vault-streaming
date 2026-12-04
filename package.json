@@ -82,7 +82,7 @@
       "shortcutName": "Vault Streaming"
     },
     "electronDownload": {
-      "mirror": "https://github.com/castlabs/electron-releases/releases/download/v"
+      "mirror": "https://github.com/castlabs/electron-releases/releases/download/"
     },
     "productName": "Vault Streaming"
   },
