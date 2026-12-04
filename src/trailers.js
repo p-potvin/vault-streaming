@@ -14,8 +14,6 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { Readable } = require('stream');
-const { pipeline } = require('stream/promises');
 const { spawn } = require('child_process');
 const { pathToFileURL } = require('url');
 
@@ -28,8 +26,8 @@ const cacheDir = () => process.env.TRAILER_CACHE_DIR
 
 /**
  * vault-raggae on Clopeux-Desktop when this is another tailnet device (RAGGAE_URL not loopback), else null: its
- * /v1/trailers/<id>.mp4 serves the PC's trailer cache, so a trailer the PC already has is copied from it once
- * instead of being downloaded from YouTube here (operator, Fri 04 Dec 2026: the trailers come from the PC).
+ * /v1/trailers serves the PC's trailer cache and downloads into it (operator, Fri 04 Dec 2026: the PC downloads
+ * the trailers, other devices play them from its disk).
  */
 function pcTrailers() {
     const url = process.env.RAGGAE_URL || '';
@@ -192,34 +190,25 @@ function ffmpegDir() {
 const inFlight = new Map(); // youtubeId -> Promise
 
 /**
- * Copy the PC's trailer (vault-raggae /v1/trailers) into this cache. true when copied; false when this is the PC, or
- * the PC does not have it (404) or is not reachable, so the caller downloads it from YouTube itself.
+ * Another tailnet device: Clopeux-Desktop downloads the trailer into its own cache (vault-raggae
+ * POST /v1/trailers/<id>/download, which answers at once when it is already there) and this device plays it from
+ * the PC's disk, /v1/trailers/<id>.mp4 (operator, Fri 04 Dec 2026). Nothing is kept here; when the PC deletes it
+ * later, the next view asks the PC again. Resolves describe(...)-like { fileUrl, httpPath } (both the PC's URL), or
+ * { success: false, error }.
  */
-async function fetchFromPc(youtubeId, { fetchImpl = globalThis.fetch } = {}) {
+async function fromPc(youtubeId, { fetchImpl = globalThis.fetch } = {}) {
     const base = pcTrailers();
-    if (!base) return false;
-    let r;
     try {
-        r = await fetchImpl(`${base}/${encodeURIComponent(youtubeId)}.mp4`, {
-            headers: { 'X-Raggae-Project': 'vault-streaming' }, signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+        const r = await fetchImpl(`${base}/${encodeURIComponent(youtubeId)}/download`, {
+            method: 'POST', headers: { 'X-Raggae-Project': 'vault-streaming' }, signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS + 30000),
         });
+        const out = await r.json().catch(() => ({}));
+        if (!r.ok || !out.ready) return { success: false, error: `Clopeux-Desktop: ${out.detail || out.error || `HTTP ${r.status}`}` };
+        if (out.downloaded) console.log(`[Trailer] ${youtubeId} downloaded by Clopeux-Desktop (${(out.bytes / 1048576).toFixed(1)} MB, ${out.seconds} s)`);
+        const url = `${base}/${encodeURIComponent(youtubeId)}.mp4`;
+        return { success: true, youtubeId, file: `${youtubeId}.mp4`, path: null, fileUrl: url, httpPath: url, cached: !out.downloaded, from: 'pc' };
     } catch (e) {
-        console.warn(`[Trailer] ${youtubeId}: Clopeux-Desktop not reachable (${e.message})`);
-        return false;
-    }
-    if (!r.ok || !r.body) return false;
-    ensureDir();
-    const partDir = path.join(cacheDir(), '.part');
-    fs.mkdirSync(partDir, { recursive: true });
-    const tmp = path.join(partDir, `${youtubeId}.pc.mp4`);
-    try {
-        await pipeline(Readable.fromWeb(r.body), fs.createWriteStream(tmp));
-        fs.renameSync(tmp, fileFor(youtubeId));
-        return true;
-    } catch (e) {
-        try { fs.rmSync(tmp, { force: true }); } catch (_) { }
-        console.warn(`[Trailer] ${youtubeId}: copy from Clopeux-Desktop failed (${e.message})`);
-        return false;
+        return { success: false, error: `Clopeux-Desktop not reachable (${e.message})` };
     }
 }
 
@@ -266,6 +255,11 @@ function download(youtubeId) {
  */
 async function ensureFile(youtubeId, title = '') {
     if (!YT_ID.test(youtubeId || '')) return { success: false, error: 'Invalid YouTube id' };
+    if (pcTrailers()) {
+        // one request to the PC per id, however many callers
+        if (!inFlight.has(youtubeId)) inFlight.set(youtubeId, fromPc(youtubeId).finally(() => inFlight.delete(youtubeId)));
+        return inFlight.get(youtubeId);
+    }
     if (fs.existsSync(fileFor(youtubeId))) return { ...describe(youtubeId), cached: true };
 
     const failed = loadIndex().downloads[youtubeId];
@@ -276,12 +270,6 @@ async function ensureFile(youtubeId, title = '') {
     if (!inFlight.has(youtubeId)) {
         const job = (async () => {
             const t0 = Date.now();
-            if (await fetchFromPc(youtubeId)) {
-                const bytes = fs.statSync(fileFor(youtubeId)).size;
-                console.log(`[Trailer] ${youtubeId} copied from Clopeux-Desktop (${(bytes / 1048576).toFixed(1)} MB, ${((Date.now() - t0) / 1000).toFixed(1)} s)`);
-                inFlight.delete(youtubeId);
-                return { ...describe(youtubeId), cached: false, from: 'pc' };
-            }
             try {
                 await download(youtubeId);
                 const bytes = fs.statSync(fileFor(youtubeId)).size;
@@ -325,4 +313,4 @@ function stats() {
     return { dir: cacheDir(), files, bytes, keys: Object.keys(idx.keys).length };
 }
 
-module.exports = { cacheDir, configure, resolveKey, ensureFile, getTrailer, stats, _pickTmdbVideo: pickTmdbVideo, _fetchFromPc: fetchFromPc, _pcTrailers: pcTrailers };
+module.exports = { cacheDir, configure, resolveKey, ensureFile, getTrailer, stats, _pickTmdbVideo: pickTmdbVideo, _fromPc: fromPc, _pcTrailers: pcTrailers };
