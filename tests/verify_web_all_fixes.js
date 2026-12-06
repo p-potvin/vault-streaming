@@ -118,7 +118,7 @@ async function testAllFixes() {
     console.log('\n=== ALL VERIFICATION TESTS PASSED SUCCESSFULLY ===');
 }
 
-testAllFixes().catch(e => {
+require('./helpers/live-server').requireLiveServer('verify_web_all_fixes').then(testAllFixes).catch(e => {
     console.error('Test failed:', e);
     process.exit(1);
 });

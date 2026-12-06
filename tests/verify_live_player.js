@@ -128,7 +128,7 @@ async function verifyLivePlayback() {
     console.log('\n=== REAL CONDITIONS VERIFICATION COMPLETED SUCCESSFULLY ===');
 }
 
-verifyLivePlayback().catch(err => {
+require('./helpers/live-server').requireLiveServer('verify_live_player').then(verifyLivePlayback).catch(err => {
     console.error('Live playback verification failed:', err);
     process.exit(1);
 });

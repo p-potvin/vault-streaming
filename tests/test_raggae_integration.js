@@ -37,7 +37,8 @@ require('../src/tmdb').registerTmdbHandlers({ handle: (ch, fn) => { handlers[ch]
 const { _internals } = require('../src/tmdb');
 
 function item(id, title, category, extra = {}) {
-    return { catalog_id: `imdb:${id}`, title, category, year: 1999, votes: 0, genres: ['Drama'],
+    // a poster, as catalog items have: search shows the local hits with a poster first (posterless ones come last)
+    return { catalog_id: `imdb:${id}`, title, category, year: 1999, votes: 0, genres: ['Drama'], poster_url: `https://img.test/${id}.jpg`,
              external_ids: { imdb: id }, ...extra };
 }
 
@@ -172,7 +173,7 @@ async function run(name, fn) {
         ];
         await handlers['get-tmdb-tv'](null, { id: 1396 });
         await settle();
-        assert.deepStrictEqual(ingested()[0].external_ids, { tmdb: 1396, imdb: 'tt0903747' });
+        assert.deepStrictEqual(ingested()[0].external_ids, { tmdb: 1396, tmdb_type: 'tv', imdb: 'tt0903747' });
     });
 
     await run('details by IMDb id read that exact item; a bare title is resolved with its year', async () => {
