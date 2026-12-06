@@ -257,7 +257,15 @@ test('trailer key: an IMDb-only title still asks KinoCheck; a service that did n
     assert.strictEqual(idx.keys['movie:777:en-US'], undefined, 'no week-long miss after an outage');
 });
 
-test('trailer file: an existing local copy is served without yt-dlp, as file:// and /trailers/', async () => {
+// these two are the PC's own cache: a gateway on this machine (a remote RAGGAE_URL fetches trailers from the PC,
+// tests/test_trailers_from_pc.js)
+async function onThePc(fn) {
+    const url = process.env.RAGGAE_URL;
+    process.env.RAGGAE_URL = 'http://127.0.0.1:8750';
+    try { return await fn(); } finally { process.env.RAGGAE_URL = url; }
+}
+
+test('trailer file: an existing local copy is served without yt-dlp, as file:// and /trailers/', () => onThePc(async () => {
     const id = 'vKQi3bBA1y8';
     fs.writeFileSync(path.join(process.env.TRAILER_CACHE_DIR, `${id}.mp4`), Buffer.alloc(1024));
     const r = await handlers['trailer-cache:get']({}, id);
@@ -269,9 +277,9 @@ test('trailer file: an existing local copy is served without yt-dlp, as file:// 
     assert.strictEqual(bad.success, false, 'only YouTube ids');
     const stats = await handlers['trailer-cache:stats']();
     assert.strictEqual(stats.files, 1);
-});
+}));
 
-test('a failed download is remembered for a day (YouTube is not asked again)', async () => {
+test('a failed download is remembered for a day (YouTube is not asked again)', () => onThePc(async () => {
     const idx = path.join(process.env.TRAILER_CACHE_DIR, 'index.json');
     const j = JSON.parse(fs.readFileSync(idx, 'utf8'));
     j.downloads.AAAAAAAAAAA = { failed_at: new Date().toISOString(), error: 'HTTP 403' };
@@ -279,7 +287,7 @@ test('a failed download is remembered for a day (YouTube is not asked again)', a
     const r = await trailers.ensureFile('AAAAAAAAAAA');
     assert.strictEqual(r.success, false);
     assert.strictEqual(r.cachedFailure, true);
-});
+}));
 
 // ---- Deepbrid --------------------------------------------------------------------------------------------------
 test('Deepbrid: a season pack yields the requested episode, or fails; never another one', async () => {

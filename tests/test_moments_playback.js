@@ -29,7 +29,7 @@ const { _episodeSuffix } = require('../src/ipc/moments.ipc');
         season: 1, episode: 2, audioIndex: 1, language: 'fr', languageSource: 'title', durationSec: 2900, title: 'Breaking Bad' });
     assert.deepStrictEqual(ep, { success: true, key: 'stream:imdb:tt0903747:s01e02', state: 'queued' });
     assert.deepStrictEqual(posted[0], { key: 'stream:imdb:tt0903747:s01e02', url: 'https://comet.test/play/abc',
-        catalog_id: 'imdb:tt0903747', title: 'Breaking Bad', audio_index: 1, language: 'fr', language_source: 'title', duration: 2900 });
+        catalog_id: 'imdb:tt0903747', title: 'Breaking Bad', audio_index: 1, language: 'fr', language_source: 'title', duration: 2900, source_release: null });
 
     const film = await h['moments:index-playback']({}, { url: 'https://comet.test/play/m', tmdbId: 603, mediaType: 'movie' });
     assert.strictEqual(film.key, 'stream:imdb:tt0133093');

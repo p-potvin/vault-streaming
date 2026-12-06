@@ -118,7 +118,7 @@ const MIN_FEATURE_DURATION_SECONDS = 15 * 60;
 
 
 function ffprobePath() {
-    return utils.getFFmpegPath().replace('ffmpeg.exe', 'ffprobe.exe').replace(/ffmpeg$/, 'ffprobe');
+    return utils.getFFprobePath();
 }
 
 // Strip the Comet base64 config segment (it embeds the debrid API keys).

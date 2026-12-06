@@ -170,7 +170,7 @@ function runLowPriorityProcess(command, args) {
         if (command === 'ffmpeg') {
             execCmd = getFFmpegPath();
         } else if (command === 'ffprobe') {
-            execCmd = getFFmpegPath().replace('ffmpeg.exe', 'ffprobe.exe').replace('ffmpeg', 'ffprobe');
+            execCmd = getFFprobePath();
         }
 
         const child = spawn(execCmd, args, { windowsHide: true });
@@ -240,7 +240,7 @@ function runLowPriorityProcess(command, args) {
 
 function getVideoDuration(videoPath) {
     return new Promise((resolve) => {
-        const ffprobe = getFFmpegPath().replace('ffmpeg.exe', 'ffprobe.exe').replace('ffmpeg', 'ffprobe');
+        const ffprobe = getFFprobePath();
         execFile(ffprobe, ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', videoPath], (err, stdout) => {
             if (err) resolve(0);
             else {
@@ -253,7 +253,7 @@ function getVideoDuration(videoPath) {
 
 function checkAudioStream(videoPath) {
     return new Promise((resolve) => {
-        const ffprobe = getFFmpegPath().replace('ffmpeg.exe', 'ffprobe.exe').replace('ffmpeg', 'ffprobe');
+        const ffprobe = getFFprobePath();
         execFile(ffprobe, ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=codec_name', '-of', 'default=noprint_wrappers=1:nokey=1', videoPath], (_err, stdout) => {
             resolve(!!stdout.trim());
         });
@@ -464,40 +464,86 @@ function getPythonEnv(extraEnv = {}) {
     return env;
 }
 
-function getFFmpegPath() {
+/**
+ * Where an ffmpeg tool (`ffmpeg` / `ffprobe`) is, as a full path when one is found:
+ *   1. the override: VW_FFMPEG_PATH / FFMPEG_PATH (VW_FFPROBE_PATH / FFPROBE_PATH), when the file exists;
+ *   2. this user's WinGet / Scoop shims, the usual install folders, the app's own folders;
+ *   3. every folder on PATH;
+ *   4. every user profile's WinGet shims: a Windows service runs as LocalSystem, whose home is
+ *      C:\Windows\system32\config\systemprofile, so the operator's `winget install ffmpeg` is not in "this user's".
+ * The bare name is the last resort (left to the OS's own PATH lookup).
+ */
+function findFFmpegTool(name) {
     const fs = require('fs');
     const path = require('path');
     const os = require('os');
 
+    const exe = process.platform === 'win32' ? `${name}.exe` : name;
+    const envKeys = name === 'ffprobe' ? ['VW_FFPROBE_PATH', 'FFPROBE_PATH'] : ['VW_FFMPEG_PATH', 'FFMPEG_PATH'];
+    for (const key of envKeys) {
+        if (process.env[key] && fs.existsSync(process.env[key])) return process.env[key];
+    }
+
     const homeDir = os.homedir();
     const searchPaths = [
         // WinGet shims (common on modern Windows installs)
-        path.join(homeDir, 'AppData', 'Local', 'Microsoft', 'WinGet', 'Links', 'ffmpeg.exe'),
+        path.join(homeDir, 'AppData', 'Local', 'Microsoft', 'WinGet', 'Links', exe),
         // Standard install locations
-        'C:\\ffmpeg\\bin\\ffmpeg.exe',
-        'C:\\Program Files\\ffmpeg\\bin\\ffmpeg.exe',
-        'C:\\Program Files (x86)\\ffmpeg\\bin\\ffmpeg.exe',
-        path.join(process.env['ProgramW6432'] || 'C:\\Program Files', 'ffmpeg', 'bin', 'ffmpeg.exe'),
-        path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'ffmpeg', 'bin', 'ffmpeg.exe'),
+        `C:\\ffmpeg\\bin\\${exe}`,
+        `C:\\Program Files\\ffmpeg\\bin\\${exe}`,
+        `C:\\Program Files (x86)\\ffmpeg\\bin\\${exe}`,
+        path.join(process.env['ProgramW6432'] || 'C:\\Program Files', 'ffmpeg', 'bin', exe),
+        path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'ffmpeg', 'bin', exe),
         // Scoop / Chocolatey common paths
-        path.join(homeDir, 'scoop', 'shims', 'ffmpeg.exe'),
-        path.join('C:\\ProgramData', 'chocolatey', 'bin', 'ffmpeg.exe'),
+        path.join(homeDir, 'scoop', 'shims', exe),
+        path.join('C:\\ProgramData', 'chocolatey', 'bin', exe),
         // Portable / local project paths
-        path.join(process.cwd(), 'ffmpeg.exe'),
-        path.join(process.cwd(), 'bin', 'ffmpeg.exe'),
-        path.join(__dirname, '..', 'ffmpeg.exe'),
-        path.join(__dirname, '..', 'bin', 'ffmpeg.exe'),
-        resolveToolsDir('ffmpeg.exe')
+        path.join(process.cwd(), exe),
+        path.join(process.cwd(), 'bin', exe),
+        path.join(__dirname, '..', exe),
+        path.join(__dirname, '..', 'bin', exe),
+        resolveToolsDir(exe)
     ];
-
     for (const p of searchPaths) {
-        if (fs.existsSync(p)) {
-            return p;
+        if (fs.existsSync(p)) return p;
+    }
+
+    for (const dir of String(process.env.PATH || process.env.Path || '').split(path.delimiter)) {
+        if (!dir) continue;
+        const p = path.join(dir.replace(/^"|"$/g, ''), exe);
+        if (fs.existsSync(p)) return p;
+    }
+
+    if (process.platform === 'win32') {
+        const usersDir = path.join(process.env.SystemDrive || 'C:', 'Users');
+        let users = [];
+        try { users = fs.readdirSync(usersDir); } catch (_) { /* no profiles folder */ }
+        for (const user of users) {
+            const p = path.join(usersDir, user, 'AppData', 'Local', 'Microsoft', 'WinGet', 'Links', exe);
+            if (fs.existsSync(p)) return p;
         }
     }
 
     // Fallback: rely on PATH resolution (execFile will find it)
-    return 'ffmpeg';
+    return name;
+}
+
+function getFFmpegPath() {
+    return findFFmpegTool('ffmpeg');
+}
+
+/** ffprobe: the one beside the ffmpeg in use when there is one, else looked up on its own. */
+function getFFprobePath() {
+    const fs = require('fs');
+    for (const key of ['VW_FFPROBE_PATH', 'FFPROBE_PATH']) {
+        if (process.env[key] && fs.existsSync(process.env[key])) return process.env[key];
+    }
+    const ffmpeg = getFFmpegPath();
+    if (ffmpeg !== 'ffmpeg') {
+        const beside = ffmpeg.replace(/ffmpeg(\.exe)?$/i, (_, ext) => `ffprobe${ext || ''}`);
+        if (beside !== ffmpeg && fs.existsSync(beside)) return beside;
+    }
+    return findFFmpegTool('ffprobe');
 }
 
 function cleanupTemp(tempPath) {
@@ -539,6 +585,7 @@ module.exports = {
     getRobustPythonExe,
     getPythonEnv,
     getFFmpegPath,
+    getFFprobePath,
     getSystemMemoryInfo,
     cleanupTemp,
     promoteTempFile,

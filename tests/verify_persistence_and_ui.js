@@ -95,7 +95,7 @@ async function testPersistenceAndUI() {
     console.log('\n=== ALL STATE PERSISTENCE & UI GATES VERIFIED SUCCESSFULLY ===');
 }
 
-testPersistenceAndUI().catch(err => {
+require('./helpers/live-server').requireLiveServer('verify_persistence_and_ui').then(testPersistenceAndUI).catch(err => {
     console.error('Verification failed:', err);
     process.exit(1);
 });

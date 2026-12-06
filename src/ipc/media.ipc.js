@@ -11,7 +11,7 @@ const { cleanupTemp, promoteTempFile } = utils;
 
 function getFullProbeMetadata(filePath) {
     return new Promise((resolve) => {
-        child_process.execFile('ffprobe', ['-v', 'error', '-show_format', '-show_streams', '-of', 'json', filePath], (err, stdout) => {
+        child_process.execFile(utils.getFFprobePath(), ['-v', 'error', '-show_format', '-show_streams', '-of', 'json', filePath], (err, stdout) => {
             if (err) {
                 console.error('[media.ipc:ffprobe] Failed to probe:', err);
                 resolve(null);
