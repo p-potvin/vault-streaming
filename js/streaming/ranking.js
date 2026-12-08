@@ -164,8 +164,10 @@ function scoreTorrent(torrent, preferredLang) {
     if (/\b(atmos|truehd|dts-?hd|dts-?x)\b/.test(text)) score += 3;
 
     // ── Language scoring (regex with boundaries — no "vf"-in-"flavor" hits) ─
-    const isFR    = /\b(vf|vff|vfq|vfi|french|truefrench)\b/.test(text);
-    const isMulti = /\b(multi|dual|vostfr)\b/.test(text);
+    // (plus Comet's language flags, src/realdebrid/search.js streamLanguages: "Intouchables FR" names no "french")
+    const langs = Array.isArray(torrent.languages) ? torrent.languages : [];
+    const isFR    = /\b(vf|vff|vfq|vfi|french|truefrench)\b/.test(text) || (langs.includes('fr') && !langs.includes('multi'));
+    const isMulti = /\b(multi|dual|vostfr)\b/.test(text) || langs.includes('multi');
 
     if (preferredLang === 'fr') {
         if (isFR)               score += 40;

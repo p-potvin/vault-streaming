@@ -32,6 +32,7 @@
   --vault-signal-sync: #B07CFF;
   --vault-signal-warning: #F0B94B;
   --vault-signal-alert: #FF6B7A;
+  --vs-my-rating: var(--vault-signal-online);   /* the user's own score: never the accent IMDb's badge uses */
 
   /* Fallback map pointing to Warm state by default */
   --vault-ink: #161320;

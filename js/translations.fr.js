@@ -353,4 +353,18 @@ window.translationsFr = {
   tipSubLater: "Sous-titres 0,25 s plus tard",
   tipUpscale: "Mise à l'échelle RTX VSR",
   tipFullscreen: "Plein écran (F)",
+  // Autres sources : la liste d'emblée, ses langues (Tue 08 Dec 2026)
+  otherSources: "Autres sources…",
+  srcAvailableFor: "Sources disponibles pour",
+  srcRanked: "Classement",
+  srcLangAll: "Toutes",
+  srcLangFr: "Français",
+  srcLangEn: "Anglais",
+  srcLangMulti: "Multi",
+  srcBestMatch: "Meilleur choix",
+  srcNowPlaying: "En cours",
+  myRating: "Votre note",
+  myRatingNone: "Noter",
+  myRatingClear: "Retirer ma note",
+  myRatingCleared: "Note retirée",
 };

@@ -150,6 +150,8 @@ window.renderWatchHistoryTab = async function() {
                 </div>
             `;
 
+            if (window.MyRatings && item.tmdbId) window.MyRatings.applyToCard(card, { id: item.tmdbId, media_type: item.mediaType === 'tv' ? 'tv' : 'movie', title: item.title });
+
             // Append delete button
             card.appendChild(deleteBtn);
             grid.appendChild(card);

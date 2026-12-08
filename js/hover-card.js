@@ -195,6 +195,7 @@ window.showPremiumHoverCard = function(card, movie) {
         <div class="title-row" style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
           <span class="title" style="font-weight:700; font-size:14px; color:#fff; font-family:var(--font-mono); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1;">${window.escapeHtml(title)}</span>
           <span class="rating-badge" style="background:var(--vault-accent); color:var(--vt-primary); font-weight:800; font-size:9.5px; padding:1.5px 5px; border-radius:4px; font-family:var(--font-mono); white-space:nowrap;">${window.icons.star('', 'width:9px;height:9px;vertical-align:middle;', 'currentColor', 'currentColor')} ${rating}</span>
+          <span class="my-rating-slot">${window.MyRatings ? window.MyRatings.cardBadgeHtml(movie).replace('my-rating-badge', 'my-rating-badge inline') : ''}</span>
         </div>
         <div class="meta-row" style="font-size:10px; color:var(--vault-slate); margin-top:2px; font-weight:600; text-transform:uppercase;">${year} • ${window.escapeHtml(genres)}</div>
         <p class="overview" style="font-size:11px; color:#bbb; margin-top:6px; line-height:1.4; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; font-family:var(--font-body); height:46px; margin-bottom:0;">${window.escapeHtml(overview)}</p>
@@ -206,6 +207,9 @@ window.showPremiumHoverCard = function(card, movie) {
           </button>
           <button class="btn-hover-library" style="background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.12); color:#fff; width:28px; height:28px; border-radius:4px; cursor:pointer; display:flex; align-items:center; justify-content:center; transition:all 0.2s; padding:0;" title="${isSaved ? (t.removeFromLibrary || 'Remove from Library') : (t.addToLibrary || 'Add to Library')}">
             ${libraryIcon}
+          </button>
+          <button class="btn-hover-rate" title="${window.escapeHtml(window.MyRatings ? window.MyRatings.label(movie) : '')}">
+            ${window.MyRatings ? window.MyRatings.buttonHtml(movie) : ''}
           </button>
           <button class="btn-hover-details" style="background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.12); color:#fff; width:28px; height:28px; border-radius:4px; cursor:pointer; display:flex; align-items:center; justify-content:center; transition:all 0.2s; padding:0;" title="${t.moreDetails || 'More Details'}">
             ${window.icons ? window.icons.info('', 'width:12px; height:12px;') : ''}
@@ -275,6 +279,23 @@ window.showPremiumHoverCard = function(card, movie) {
         btnLib.title = isSavedNow ? (t.removeFromLibrary || 'Remove from Library') : (t.addToLibrary || 'Add to Library');
     });
     
+    // Rate: a 0-10 picker inside the hover card (a click never opens the details modal; see js/ratings.js).
+    const btnRate = popup.querySelector('.btn-hover-rate');
+    if (btnRate && window.MyRatings) {
+        btnRate.addEventListener('click', (e) => {
+            e.stopPropagation();
+            e.preventDefault();
+            window.MyRatings.togglePicker(popup.querySelector('.details-container'), movie, {
+                onDone: () => {
+                    btnRate.innerHTML = window.MyRatings.buttonHtml(movie);
+                    btnRate.title = window.MyRatings.label(movie);
+                    const slot = popup.querySelector('.my-rating-slot');
+                    if (slot) slot.innerHTML = window.MyRatings.cardBadgeHtml(movie).replace('my-rating-badge', 'my-rating-badge inline');
+                },
+            });
+        });
+    }
+
     const btnDet = popup.querySelector('.btn-hover-details');
     btnDet.addEventListener('click', (e) => {
         e.stopPropagation();

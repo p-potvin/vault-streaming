@@ -304,6 +304,7 @@ window.renderTMDB = async function (query = '', append = false) {
             `;
             card.setAttribute('data-id', String(movie.id));
             if (typeof window.applyWatchStatusCues === 'function') window.applyWatchStatusCues(card, movie);
+            if (window.MyRatings) window.MyRatings.applyToCard(card, movie);
             window.attachPremiumHoverCard(card, movie);
             if (typeof window.attachCardTouchInteractions === 'function') window.attachCardTouchInteractions(card, movie);
             grid.appendChild(card);

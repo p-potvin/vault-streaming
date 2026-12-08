@@ -49,6 +49,17 @@ window.showMediaDetails = async function(movie, startAtTime = 0, { trailerMuted 
     el('streaming-details-genres').textContent = movie.genres || '—';
     el('streaming-details-rating').innerHTML = `${window.icons.star('', 'width:13px;height:13px;vertical-align:middle;')} ${window.escapeHtml(String(movie.rating || '—'))}`;
     el('streaming-details-overview').textContent = movie.overview || '';
+    const btnMyRating = el('streaming-details-myrating');
+    const myRatingHost = el('streaming-details-myrating-host');
+    if (myRatingHost) myRatingHost.innerHTML = '';
+    if (btnMyRating && window.MyRatings) {
+        const paint = () => {
+            btnMyRating.innerHTML = window.MyRatings.buttonHtml(movie, { withText: true });
+            btnMyRating.title = window.MyRatings.label(movie);
+        };
+        paint();
+        btnMyRating.onclick = (e) => { e.stopPropagation(); window.MyRatings.togglePicker(myRatingHost, movie, { onDone: paint }); };
+    }
     el('streaming-details-poster').src = movie.poster || 'public/poster_placeholder.svg';
 
     // Reset action containers

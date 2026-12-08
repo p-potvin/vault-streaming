@@ -16,6 +16,14 @@
 // 10 pages = 200 titles a list, so Discover keeps loading past the first 60 as the page is scrolled (operator, Mon
 // 23 Nov 2026). A run that hits the cap still stores the titles it looked up (not the list), so the next run goes on.
 //
+// Trailers (operator, Tue 08 Dec 2026: "fetch trailers and embed them"): after the lists, the trailers of their first
+// titles (the first page of each list, trending first) are looked up and downloaded into the trailer cache
+// (src/trailers.js: KinoCheck / TMDB for the YouTube id, yt-dlp for the file, the id written onto the catalog item),
+// so the hover preview and the details modal play at once instead of downloading on the first open. Bounded: at
+// most --trailers titles a run that need an outside request (default 40; 0 turns it off), one every
+// --trailer-interval-ms (default 5000), per language in --trailer-languages (default en-US,fr-FR, what the app asks
+// for in English and French). Titles already prepared cost nothing and do not count; the next run goes on.
+//
 // Scheduled by scripts/Register-FrontPageTask.ps1 (twice a day). Stop: disable the task
 // "\VaultWares\Vault Streaming Front Page" (Disable-ScheduledTask), or unregister it.
 
@@ -47,6 +55,10 @@ const PAGES = Math.max(1, Math.min(10, parseInt(arg('pages', '10'), 10) || 10));
 const MAX_REQUESTS = Math.max(1, parseInt(arg('max-requests', '1500'), 10) || 1500);
 const INTERVAL_MS = Math.max(100, parseInt(arg('interval-ms', '250'), 10) || 250);
 const LANGUAGE = 'en-US';
+const TRAILERS = Math.max(0, parseInt(arg('trailers', '40'), 10) || 0);
+const TRAILER_INTERVAL_MS = Math.max(1000, parseInt(arg('trailer-interval-ms', '5000'), 10) || 5000);
+const TRAILER_LANGUAGES = String(arg('trailer-languages', 'en-US,fr-FR')).split(',').map(s => s.trim()).filter(l => /^[a-z]{2}-[A-Z]{2}$/.test(l));
+const TRAILER_TITLES_PER_LIST = 20;   // the first page: what Discover shows before any scroll
 
 const TOKEN = process.env.TMDB_BEARER_TOKEN;
 
@@ -162,6 +174,8 @@ async function main() {
         console.log(`  list pages: ${pageCalls} requests, plus one /external_ids per title the catalog does not know yet` +
             ` (at most ${pageCalls * 20} titles, far fewer after the first run); the run stops at ${MAX_REQUESTS}`);
         for (const l of lists) console.log(`  ${l.key}`);
+        console.log(`  trailers: the first ${TRAILER_TITLES_PER_LIST} titles of each list, at most ${TRAILERS} new a run` +
+            ` (${TRAILER_LANGUAGES.join(', ')}), one per ${TRAILER_INTERVAL_MS} ms`);
         return;
     }
     if (!TOKEN) throw new Error('TMDB_BEARER_TOKEN is not set (.env)');
@@ -169,6 +183,7 @@ async function main() {
     if (!health.available) throw new Error('vault-raggae is not reachable (127.0.0.1:8750)');
 
     const known = new Map(); // "movie:603" -> catalog_id
+    const firsts = [];       // [{ category, id, title }]: each stored list's first titles, for the trailers
     let created = 0;
     let written = 0;
     let stopped = null;
@@ -255,11 +270,53 @@ async function main() {
         }
         const out = await write(`${list.key} list`, () => raggae.setList(list.key, ids, GATEWAY));
         if (out) written++;
+        for (const hit of hits.slice(0, TRAILER_TITLES_PER_LIST)) {
+            const category = categoryOf(hit);
+            if (category && hit.id) firsts.push({ category, id: hit.id, title: hit.title || hit.name || '' });
+        }
         console.log(`  ${list.key}: ${out ? out.count : 'NOT stored'} titles`);
     }
+    const tr = TRAILERS ? await prepareTrailers(firsts) : null;
     console.log(`[front-page] ${written}/${lists.length} lists stored, ${created} new catalog items, ${requests} TMDB requests,` +
+        `${tr ? ` trailers: ${tr.ready} ready, ${tr.done} new (${tr.missing} without one), ${tr.left} left for the next run,` : ''}` +
         ` ${((Date.now() - t0) / 1000).toFixed(0)} s${stopped ? `; stopped: ${stopped}` : ''}`);
     if (stopped) process.exitCode = 2;
+}
+
+/**
+ * The trailers of the front page's first titles, prepared ahead (see the header): at most TRAILERS that need an
+ * outside request, one every TRAILER_INTERVAL_MS. -> { ready, done, missing, left }
+ */
+async function prepareTrailers(titles) {
+    require('../src/tmdb');                       // configures src/trailers.js (catalog, KinoCheck, TMDB read-through)
+    const trailers = require('../src/trailers');
+    const seen = new Set();
+    const todo = [];
+    let ready = 0;
+    for (const t of titles) {
+        for (const language of TRAILER_LANGUAGES) {
+            const k = `${t.category}:${t.id}:${language}`;
+            if (seen.has(k)) continue;
+            seen.add(k);
+            if (trailers.isPrepared({ id: t.id, mediaType: t.category, language })) ready++;
+            else todo.push({ ...t, language });
+        }
+    }
+    let done = 0, missing = 0, last = 0;
+    for (const t of todo.slice(0, TRAILERS)) {
+        const wait = last + TRAILER_INTERVAL_MS - Date.now();
+        if (wait > 0) await new Promise(r => setTimeout(r, wait));
+        last = Date.now();
+        try {
+            const r = await trailers.getTrailer({ id: t.id, mediaType: t.category, language: t.language, title: t.title });
+            if (r && r.success) done++;
+            else { missing++; console.log(`  trailer ${t.category}:${t.id} ${t.language} (${t.title}): ${(r && r.error) || 'none'}`); }
+        } catch (e) {
+            missing++;
+            console.warn(`  trailer ${t.category}:${t.id} ${t.language}: ${e.message}`);
+        }
+    }
+    return { ready, done, missing, left: Math.max(0, todo.length - TRAILERS) };
 }
 
 main().catch(e => {

@@ -5,13 +5,34 @@
 
 let _torrentRequestCounter = 0;
 
-/** Search for the active title's sources even though a last source exists (another release than the one saved). */
-window.findOtherSources = function () {
+/**
+ * "Other sources" (the player's quality menu): every source of the active title, listed at once for the viewer to
+ * pick (operator, Tue 08 Dec 2026: no automatic pick first). `{ auto: true }`: search and play the best one as a
+ * normal play does (a provider's error video, js/player/player.js statusVideoFound).
+ */
+window.findOtherSources = function (opts = {}) {
     const m = window.activeStreamingMedia;
     if (!m) return;
     window.triggerRDStream(m.title, m.tmdbId, m.mediaType || 'movie', m.season, m.episode,
-        { poster: m.poster, year: m.year, skipLastSource: true });
+        { poster: m.poster, year: m.year, skipLastSource: true, manual: !opts.auto });
 };
+
+/** A source's languages as short badges (Comet's flags, src/realdebrid/search.js streamLanguages). */
+const LANG_BADGE = { multi: 'MULTI', fr: 'FR', en: 'EN' };
+function langBadges(t) {
+    const langs = Array.isArray(t.languages) ? t.languages : [];
+    return langs.slice(0, 3).map(l => `<span class="src-lang src-lang-${l === 'fr' || l === 'multi' || l === 'en' ? l : 'other'}">${window.escapeHtml(LANG_BADGE[l] || l.toUpperCase())}</span>`).join('');
+}
+/** Which language filter a source falls under: fr (French audio, alone or with others), en, multi, or none. */
+function langGroups(t) {
+    const langs = Array.isArray(t.languages) ? t.languages : [];
+    const text = `${t.desc || ''} ${t.name || ''}`.toLowerCase();
+    const g = new Set();
+    if (langs.includes('fr') || /\b(vf|vff|vfq|vfi|french|truefrench)\b/.test(text)) g.add('fr');
+    if (langs.includes('multi') || /\b(multi|dual)\b/.test(text)) g.add('multi');
+    if (langs.includes('en') || (!langs.length && !g.size)) g.add('en');     // untagged: English, as most are
+    return [...g];
+}
 
 /** Stop the running stream request: the search / auto-pick (request counter) and the source tries (flow id). Used
  *  when the viewer cancels or opens the source list to choose (js/streaming/loading-card.js). */
@@ -165,7 +186,9 @@ window.triggerRDStream = async function(movieTitle, tmdbId = null, mediaType = '
         }
         if (prevMedia && vpEl && !vpEl.paused) vpEl.pause();
     }
-    window.activeStreamingMedia = {
+    // "Other sources" on what is playing: the title keeps its state (stream, position saving) until another is picked
+    const keepPlaying = !!(meta && meta.manual && sameItem && prevMedia && prevMedia.streamUrl);
+    window.activeStreamingMedia = keepPlaying ? prevMedia : {
         mediaType: mediaType || 'movie',
         tmdbId: tmdbId || null,
         title: movieTitle,
@@ -319,28 +342,57 @@ window.triggerRDStream = async function(movieTitle, tmdbId = null, mediaType = '
         const header = document.createElement('div');
         header.style.cssText = 'font-weight:700; font-size:12px; color:#fff; margin-bottom:6px; font-family:var(--font-mono); display:flex; justify-content:space-between; align-items:center;';
         header.innerHTML = `
-            <span>Available streams for "<em>${window.escapeHtml(title)}${epLabel}</em>"</span>
+            <span>${window.escapeHtml(tr('srcAvailableFor', 'Available streams for'))} "<em>${window.escapeHtml(title)}${epLabel}</em>"</span>
             <span style="font-size:9.5px; color:var(--vault-slate); font-weight:500;">
-                Ranked: ${preferredQuality} · ${preferredLang.toUpperCase()}
+                ${window.escapeHtml(tr('srcRanked', 'Ranked'))}: ${preferredQuality} · ${preferredLang.toUpperCase()}
             </span>`;
         torrentsList.appendChild(header);
+
+        // Language filter (Comet's flags): French releases were in the list but could not be told apart
+        const groupsOf = new Map(ranked.map(t => [t, langGroups(t)]));
+        const counts = { fr: 0, en: 0, multi: 0 };
+        for (const g of groupsOf.values()) for (const k of g) counts[k]++;
+        const filters = [['all', tr('srcLangAll', 'All'), ranked.length], ['fr', tr('srcLangFr', 'French'), counts.fr],
+            ['en', tr('srcLangEn', 'English'), counts.en], ['multi', tr('srcLangMulti', 'Multi'), counts.multi]]
+            .filter(([k, , n]) => k === 'all' || n > 0);
+        if (filters.length > 2) {
+            const bar = document.createElement('div');
+            bar.className = 'src-filter';
+            bar.setAttribute('role', 'group');
+            bar.innerHTML = filters.map(([k, label, n], i) => `<button type="button" class="src-filter-chip${i === 0 ? ' active' : ''}" data-lang="${k}" aria-pressed="${i === 0}">${window.escapeHtml(label)} <span>${n}</span></button>`).join('');
+            bar.addEventListener('click', (e) => {
+                const chip = e.target.closest('.src-filter-chip');
+                if (!chip) return;
+                e.stopPropagation();
+                bar.querySelectorAll('.src-filter-chip').forEach(c => { const on = c === chip; c.classList.toggle('active', on); c.setAttribute('aria-pressed', String(on)); });
+                const k = chip.dataset.lang;
+                torrentsList.querySelectorAll('button.ctrl-btn-sm[data-langs]').forEach((b) => {
+                    b.style.display = k === 'all' || b.dataset.langs.split(' ').includes(k) ? 'flex' : 'none';
+                });
+            });
+            torrentsList.appendChild(bar);
+        }
+        const playingHash = keepPlaying && prevMedia.lastSource && prevMedia.lastSource.hash;
 
         ranked.forEach((t, idx) => {
             const btn = document.createElement('button');
             btn.className = 'ctrl-btn-sm';
             btn.style.cssText = 'background:var(--vault-warm-card,#252535); border:1px solid var(--vault-border); border-radius:6px; padding:12px; color:var(--vault-text); font-family:var(--font-sans); text-align:left; cursor:pointer; display:flex; flex-direction:column; gap:4px; transition:all 0.2s; width:100%; position:relative;';
 
-            // Best match badge on first result
-            const isBest = idx === 0;
+            btn.dataset.langs = groupsOf.get(t).join(' ');
+            const isPlaying = !!(playingHash && t.hash && t.hash === playingHash);
+            // Best match badge on first result (the source playing, when "Other sources" was asked from the player)
+            const isBest = idx === 0 && !isPlaying;
             btn.innerHTML = `
-                ${isBest ? `<span style="position:absolute; top:6px; right:8px; background:var(--vault-accent); color:var(--vt-primary); font-size:8px; font-weight:800; padding:2px 6px; border-radius:3px; font-family:var(--font-mono); text-transform:uppercase;">Best Match</span>` : ''}
-                <div style="display:flex; justify-content:space-between; align-items:center; width:100%; padding-right:${isBest ? '80px' : '0'};">
+                ${isBest ? `<span style="position:absolute; top:6px; right:8px; background:var(--vault-accent); color:var(--vt-primary); font-size:8px; font-weight:800; padding:2px 6px; border-radius:3px; font-family:var(--font-mono); text-transform:uppercase;">${window.escapeHtml(tr('srcBestMatch', 'Best Match'))}</span>` : ''}
+                ${isPlaying ? `<span class="src-playing">● ${window.escapeHtml(tr('srcNowPlaying', 'Now playing'))}</span>` : ''}
+                <div style="display:flex; justify-content:space-between; align-items:center; width:100%; padding-right:${isBest || isPlaying ? '80px' : '0'};">
                     <strong style="color:var(--vault-accent); font-family:var(--font-mono); font-size:11px; display:inline-flex; align-items:center; gap:6px;">
                         ${t.isUsenet 
                             ? `<span title="Usenet NZB" style="display:inline-flex; align-items:center; gap:4px; background:rgba(168,85,247,0.15); color:#c084fc; font-size:8.5px; font-weight:800; padding:2px 5px; border-radius:3px; font-family:var(--font-mono); text-transform:uppercase; border:1px solid rgba(168,85,247,0.3);"><svg viewBox="0 0 24 24" width="10" height="10" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block; vertical-align:middle; margin-top:-1px;"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg> NZB</span>` 
                             : `<span title="Torrent Torrent" style="display:inline-flex; align-items:center; gap:4px; background:rgba(59,130,246,0.15); color:#60a5fa; font-size:8.5px; font-weight:800; padding:2px 5px; border-radius:3px; font-family:var(--font-mono); text-transform:uppercase; border:1px solid rgba(59,130,246,0.3);"><svg viewBox="0 0 24 24" width="10" height="10" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block; vertical-align:middle; margin-top:-1px;"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg> P2P</span>`
                         }
-                        ${window.escapeHtml(t.quality)} 
+                        ${window.escapeHtml(t.quality)} ${langBadges(t)}
                         <span style="color:var(--vault-slate); font-weight:400; font-size:9.5px;">(${window.escapeHtml(t.type.substring(0, 30).toUpperCase())})</span>
                     </strong>
                     <span style="font-size:9.5px; color:var(--vault-slate); font-weight:600; display:inline-flex; align-items:center; gap:3.5px;">${window.icons ? window.icons.folder('', 'width:10px; height:10px; display:inline-block; vertical-align:middle;') : ''} ${window.escapeHtml(t.size)}</span>
@@ -375,6 +427,13 @@ window.triggerRDStream = async function(movieTitle, tmdbId = null, mediaType = '
 
             torrentsList.appendChild(btn);
         });
+
+        // "Other sources": the list is the answer, nothing plays until the viewer picks
+        if (meta && meta.manual) {
+            loadingStatus.style.display = 'none';
+            torrentsList.style.display = 'flex';
+            return;
+        }
 
         // ── Auto-start the best result (filtering out CAM/3D/promo releases) ──
         statusText.innerHTML = `${window.icons ? window.icons.lightning('tab-icon spinner-inline', 'width:13px; height:13px; display:inline-block; vertical-align:middle; color:var(--vault-accent); margin-right:4px;') : ''} ${window.escapeHtml(tr('statusAutoSelecting', 'Auto-selecting the best {q} stream...').replace('{q}', `${preferredQuality}${preferredLang !== 'en' ? ' ' + preferredLang.toUpperCase() : ''}`))}`;

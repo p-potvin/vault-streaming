@@ -351,4 +351,18 @@ window.translationsEn = {
   tipSubLater: "Subtitles later by 0.25s",
   tipUpscale: "RTX VSR Upscale",
   tipFullscreen: "Fullscreen (F)",
+  // Other sources: the list at once, its languages (Tue 08 Dec 2026)
+  otherSources: "Other sources…",
+  srcAvailableFor: "Available streams for",
+  srcRanked: "Ranked",
+  srcLangAll: "All",
+  srcLangFr: "French",
+  srcLangEn: "English",
+  srcLangMulti: "Multi",
+  srcBestMatch: "Best Match",
+  srcNowPlaying: "Now playing",
+  myRating: "Your rating",
+  myRatingNone: "Rate it",
+  myRatingClear: "Remove my rating",
+  myRatingCleared: "Rating removed",
 };
