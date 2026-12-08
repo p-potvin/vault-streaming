@@ -466,42 +466,42 @@ function tmdbItemToCard(item) {
 }
 
 /**
- * A person's titles (the details modal's director / actor names): TMDB's combined credits, the most voted first.
- * `role` 'director' keeps what they directed or created, otherwise what they played in. With no TMDB person id, the
- * name is looked up first (one more request). At most two TMDB requests a click.
+ * A person's titles (the details modal's director / actor names), from vault-raggae's cast catalog: the person by
+ * their TMDB id (the modal has it from the title's credits), else by name; their credits, then the titles' catalog
+ * items (GET /v1/catalog/items) for the cards, the most voted first. `role` 'director' keeps what they directed or
+ * created, otherwise what they played in (guest spots left out). No TMDB request: the catalog holds it all.
  */
-async function personCredits({ id, name, role, language = 'en-US', limit = 40 } = {}) {
-    if (!TMDB_BEARER_TOKEN) return { success: false, error: 'TMDB is not configured' };
-    let pid = parseInt(id) || null;
-    let pname = name || '';
-    if (!pid && pname) {
-        const res = await fetchWithTimeout(`https://api.themoviedb.org/3/search/person?query=${encodeURIComponent(pname)}` +
-            `&include_adult=false&language=${language}`, { headers: tmdbHeaders() });
-        if (!res.ok) return { success: false, error: `TMDB HTTP ${res.status}` };
-        const hit = ((await res.json()).results || [])[0];
-        if (!hit) return { success: true, source: 'tmdb', person: { name: pname }, results: [] };
-        pid = hit.id;
-        pname = hit.name || pname;
+async function personCredits({ id, name, role, language = 'en-US', limit = 60 } = {}) {
+    let person = id ? await raggae.castPerson(`tmdb:${String(id).replace(/^tmdb:/, '')}`) : null;
+    if (!person && name) {
+        const hit = (await raggae.castSearch(name, { limit: 1 }))[0];
+        person = hit ? await raggae.castPerson(hit.person_id) : null;
     }
-    if (!pid) return { success: true, source: 'tmdb', person: { name: pname }, results: [] };
-    const res = await fetchWithTimeout(`https://api.themoviedb.org/3/person/${pid}/combined_credits?language=${language}`,
-        { headers: tmdbHeaders() });
-    if (!res.ok) return { success: false, error: `TMDB HTTP ${res.status}` };
-    const data = await res.json();
-    const list = role === 'director'
-        ? (data.crew || []).filter(c => c.job === 'Director' || c.job === 'Creator')
-        : (data.cast || []).filter(c => !(c.media_type === 'tv' && (c.genre_ids || []).some(g => g === 10767 || g === 10763 || g === 10764)));   // talk, news, reality
-    const seen = new Set();
-    const cards = list
-        .filter(c => (c.media_type === 'movie' || c.media_type === 'tv') && !c.adult)
-        .filter(c => { const k = `${c.media_type}:${c.id}`; if (seen.has(k)) return false; seen.add(k); return true; })
-        // award ceremonies and guest spots: series where they appear in one episode drop out
-        .filter(c => c.media_type !== 'tv' || role === 'director' || !c.episode_count || c.episode_count > 1)
-        .sort((a, b) => (b.vote_count || 0) - (a.vote_count || 0))
+    if (!person) {
+        if (raggae.isOffline()) return { success: false, error: 'catalog unavailable', results: [] };
+        return { success: true, source: 'raggae', person: { name: name || '' }, results: [] };
+    }
+    const directing = role === 'director';
+    const credits = (Array.isArray(person.credits) ? person.credits : []).filter(c =>
+        (c.category === 'movie' || c.category === 'tv')
+        && (directing ? c.kind === 'crew' && /^(director|creator)$/i.test(String(c.job || '')) : c.kind === 'cast'));
+    const ids = [...new Set(credits.map(c => c.catalog_id))];
+    // the items themselves (rating, votes, genres, overview); an older gateway without /v1/catalog/items: the credits'
+    // own names (title, year, poster) make the cards
+    const items = await raggae.getItems(ids);
+    const byId = new Map((items || []).map(it => [it.catalog_id, it]));
+    const rows = ids.map(cid => byId.get(cid) || (() => {
+        const c = credits.find(x => x.catalog_id === cid);
+        return { catalog_id: cid, category: c.category, title: c.title, year: c.year, poster_url: c.poster_url };
+    })());
+    const cards = rows
+        .sort((a, b) => (b.votes || 0) - (a.votes || 0))
         .slice(0, Math.max(1, Math.min(limit, 100)))
-        .map(tmdbItemToCard);
-    const results = await preferCatalogCards(cards, language);
-    return { success: true, source: 'tmdb', person: { id: pid, name: pname }, results };
+        .map(it => catalogToCard(it, language));
+    // posterless titles last, like the other catalog rows
+    const ordered = [...cards.filter(hasPoster), ...cards.filter(c => !hasPoster(c))];
+    const results = await localizeCards(ordered, language);
+    return { success: true, source: 'raggae', person: { id: person.person_id, name: person.name || name }, results };
 }
 
 async function searchOmdbApi(query, page = 1) {

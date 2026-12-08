@@ -496,7 +496,7 @@ function toDiscover() {
     if (typeof window.switchStreamingSubtab === 'function') window.switchStreamingSubtab('discover');
 }
 window.vsSearchFrom = {
-    // a director or actor: their titles from TMDB, the most voted first
+    // a director or actor: their titles from vault-raggae's cast catalog, the most voted first
     person(name, { id, role } = {}) {
         if (!name) return;
         toDiscover();
