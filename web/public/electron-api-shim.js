@@ -404,6 +404,7 @@
     raggaeSimilar: inv('raggae-similar'),
     raggaeEpisodes: inv('raggae-episodes'),
     raggaeAsk: inv('raggae-ask'),
+    personCredits: inv('tmdb-person-credits'),
     getTorrentStatus: inv('rd-torrent-status'),
     debridURL: inv('rd-unrestrict-url'),
     downloadDebridFile: inv('rd-download-file'),

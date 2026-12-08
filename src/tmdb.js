@@ -442,24 +442,66 @@ async function searchTmdbApi(query, page = 1, language = 'en-US') {
 
         return (data.results || [])
             .filter(item => item.media_type !== 'person')
-            .map(item => {
-                const dateStr = item.release_date || item.first_air_date || '';
-                return {
-                    id: item.id,
-                    media_type: item.media_type || 'movie',
-                    title: item.title || item.name || 'Untitled',
-                    year: dateStr ? dateStr.substring(0, 4) : '—',
-                    rating: item.vote_average ? item.vote_average.toFixed(1) : '—',
-                    genres: (item.genre_ids || []).map(id => GENRE_MAP[id]).filter(Boolean).slice(0, 3).join(', ') || 'General',
-                    poster: item.poster_path ? `https://image.tmdb.org/t/p/w500${item.poster_path}` : PLACEHOLDER_POSTER,
-                    overview: item.overview || 'No description available.',
-                    source: 'tmdb'
-                };
-            });
+            .map(tmdbItemToCard);
     } catch (e) {
         console.warn(`[TMDB] search failed (${e.message})`);
         return [];
     }
+}
+
+/** A TMDB list entry (search, credits) as a card. */
+function tmdbItemToCard(item) {
+    const dateStr = item.release_date || item.first_air_date || '';
+    return {
+        id: item.id,
+        media_type: item.media_type || 'movie',
+        title: item.title || item.name || 'Untitled',
+        year: dateStr ? dateStr.substring(0, 4) : '—',
+        rating: item.vote_average ? item.vote_average.toFixed(1) : '—',
+        genres: (item.genre_ids || []).map(id => GENRE_MAP[id]).filter(Boolean).slice(0, 3).join(', ') || 'General',
+        poster: item.poster_path ? `https://image.tmdb.org/t/p/w500${item.poster_path}` : PLACEHOLDER_POSTER,
+        overview: item.overview || 'No description available.',
+        source: 'tmdb'
+    };
+}
+
+/**
+ * A person's titles (the details modal's director / actor names): TMDB's combined credits, the most voted first.
+ * `role` 'director' keeps what they directed or created, otherwise what they played in. With no TMDB person id, the
+ * name is looked up first (one more request). At most two TMDB requests a click.
+ */
+async function personCredits({ id, name, role, language = 'en-US', limit = 40 } = {}) {
+    if (!TMDB_BEARER_TOKEN) return { success: false, error: 'TMDB is not configured' };
+    let pid = parseInt(id) || null;
+    let pname = name || '';
+    if (!pid && pname) {
+        const res = await fetchWithTimeout(`https://api.themoviedb.org/3/search/person?query=${encodeURIComponent(pname)}` +
+            `&include_adult=false&language=${language}`, { headers: tmdbHeaders() });
+        if (!res.ok) return { success: false, error: `TMDB HTTP ${res.status}` };
+        const hit = ((await res.json()).results || [])[0];
+        if (!hit) return { success: true, source: 'tmdb', person: { name: pname }, results: [] };
+        pid = hit.id;
+        pname = hit.name || pname;
+    }
+    if (!pid) return { success: true, source: 'tmdb', person: { name: pname }, results: [] };
+    const res = await fetchWithTimeout(`https://api.themoviedb.org/3/person/${pid}/combined_credits?language=${language}`,
+        { headers: tmdbHeaders() });
+    if (!res.ok) return { success: false, error: `TMDB HTTP ${res.status}` };
+    const data = await res.json();
+    const list = role === 'director'
+        ? (data.crew || []).filter(c => c.job === 'Director' || c.job === 'Creator')
+        : (data.cast || []).filter(c => !(c.media_type === 'tv' && (c.genre_ids || []).some(g => g === 10767 || g === 10763 || g === 10764)));   // talk, news, reality
+    const seen = new Set();
+    const cards = list
+        .filter(c => (c.media_type === 'movie' || c.media_type === 'tv') && !c.adult)
+        .filter(c => { const k = `${c.media_type}:${c.id}`; if (seen.has(k)) return false; seen.add(k); return true; })
+        // award ceremonies and guest spots: series where they appear in one episode drop out
+        .filter(c => c.media_type !== 'tv' || role === 'director' || !c.episode_count || c.episode_count > 1)
+        .sort((a, b) => (b.vote_count || 0) - (a.vote_count || 0))
+        .slice(0, Math.max(1, Math.min(limit, 100)))
+        .map(tmdbItemToCard);
+    const results = await preferCatalogCards(cards, language);
+    return { success: true, source: 'tmdb', person: { id: pid, name: pname }, results };
 }
 
 async function searchOmdbApi(query, page = 1) {
@@ -1108,6 +1150,15 @@ async function localHitsFor(query, language = 'en-US') {
 }
 
 function registerTmdbHandlers(ipcMain) {
+    ipcMain.handle('tmdb-person-credits', async (event, arg) => {
+        try {
+            return await personCredits(arg || {});
+        } catch (e) {
+            console.error('[TMDB] tmdb-person-credits failed:', e.message);
+            return { success: false, error: e.message };
+        }
+    });
+
     ipcMain.handle('search-tmdb', async (event, arg) => {
         try {
             let query = '';

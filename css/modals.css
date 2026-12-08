@@ -356,42 +356,38 @@
   width: 100%;
 }
 
+/* The modal's main action: big, filled, glowing (operator: "much more prominent") */
 #btn-stream-movie {
   background: var(--vault-accent);
   color: var(--vt-primary);
   border: none;
-  padding: 8px 12px;
-  border-radius: 4px;
-  font-weight: 800;
+  padding: 14px 12px;
+  border-radius: 6px;
+  font-weight: 900;
   cursor: pointer;
-  font-size: 11px;
+  font-size: 15px;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  transition: all 0.2s;
+  gap: 10px;
+  transition: transform 0.15s, box-shadow 0.2s, filter 0.2s;
   width: 100%;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--vault-accent) 60%, transparent),
+    0 6px 22px color-mix(in srgb, var(--vault-accent) 45%, transparent);
 }
 
-#btn-watch-trailer-browser {
-  background: transparent;
-  border: 1px solid var(--vault-accent);
-  color: var(--vault-accent);
-  padding: 8px 12px;
-  border-radius: 4px;
-  font-weight: 800;
-  cursor: pointer;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  display: none;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  transition: all 0.2s;
-  width: 100%;
+#btn-stream-movie svg {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+}
+
+#btn-stream-movie:hover {
+  transform: translateY(-1px) scale(1.02);
+  filter: brightness(1.08);
+  box-shadow: 0 0 0 1px var(--vault-accent), 0 10px 30px color-mix(in srgb, var(--vault-accent) 60%, transparent);
 }
 
 .streaming-details-right-col {
@@ -445,36 +441,12 @@
   overflow: hidden;
 }
 
-#streaming-external-links {
-  margin-top: 14px;
-  border-top: 1px dashed rgba(255, 255, 255, 0.08);
-  padding-top: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
 .streaming-external-links-header {
   font-family: var(--font-mono);
   font-size: 10px;
   text-transform: uppercase;
   color: var(--vault-slate);
   font-weight: bold;
-}
-
-.streaming-external-links-header-icon {
-  width: 11px;
-  height: 11px;
-  display: inline-block;
-  vertical-align: middle;
-  margin-right: 4.5px;
-  color: var(--vault-slate);
-}
-
-#external-links-badges {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
 }
 
 #movie-trailer-wrapper {
@@ -1949,3 +1921,72 @@
 }
 .my-rating-pick:hover, .my-rating-pick.active { background: var(--vs-my-rating); color: #111; border-color: var(--vs-my-rating); }
 .my-rating-clear:hover { border-color: var(--vault-signal-alert); color: var(--vault-signal-alert); }
+
+/* Details modal: every pill and name searches (js/streaming/details-modal.js) */
+.details-pill {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid transparent;
+  color: inherit;
+  font: inherit;
+  padding: 2px 7px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.details-pill:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: var(--vault-border);
+  color: #fff;
+}
+.details-pill:disabled { cursor: default; }
+.details-pill-group { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.streaming-details-meta { flex-wrap: wrap; }
+
+.streaming-details-people {
+  margin: -4px 0 12px 0;
+  font-size: 12px;
+  line-height: 1.5;
+  font-family: var(--font-body);
+  color: var(--vault-slate);
+}
+.details-people-line {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.details-people-label { margin-right: 6px; color: rgba(255, 255, 255, 0.55); }
+.details-person {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  border-bottom: 1px dotted transparent;
+  transition: border-color 0.15s, filter 0.15s;
+}
+.details-person.is-director { color: var(--vs-people-director); }
+.details-person.is-cast { color: var(--vs-people-cast); }
+.details-person:hover { border-bottom-color: currentColor; filter: brightness(1.15); }
+
+.streaming-similar-head { margin-bottom: 6px; }
+.streaming-similar-search {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--vault-border);
+  color: var(--vault-text);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  padding: 5px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.streaming-similar-search svg { width: 12px; height: 12px; }
+.streaming-similar-search:hover { background: rgba(255, 255, 255, 0.12); border-color: var(--vault-accent); color: var(--vault-accent); }
+
+.ask-chip.look { max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

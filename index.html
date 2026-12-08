@@ -607,15 +607,8 @@
             onerror="this.src='data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMCIgaGVpZ2h0PSIyMCIgdmlld0JveD0iMCAwIDI0IDI0Ij48cmVjdCB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIGZpbGw9IiMxMTEiIHJ4PSIyIiByeT0iMiIvPjxyZWN0IHg9IjgiIHk9IjgiIHdpZHRoPSI4IiBoZWlnaHQ9IjgiIGZpbGw9IiM5OTkiIHJ4PSIyIiByeT0iMiIvPjwvc3ZnPg==';" />
         </div>
 
-        <!-- Modal Actions: Library & Follow -->
+        <!-- Modal Actions: Play first, then Watchlist & Follow -->
         <div class="streaming-details-actions">
-          <button id="btn-modal-library" class="btn-modal-action">
-            <span data-i18n="addToLibrary">Add to Library</span>
-          </button>
-          <button id="btn-modal-follow" class="btn-modal-action">
-            <span data-i18n="followShow">Follow Show</span>
-          </button>
-
           <!-- Movie Actions Container inside Left Column -->
           <div id="movie-actions-container">
             <button id="btn-stream-movie" data-i18n="playMovie">
@@ -624,15 +617,14 @@
                 <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
               </svg>Play Movie
             </button>
-            <button id="btn-watch-trailer-browser" data-i18n="watchTrailerYoutube">
-              <svg class="tab-icon modal-header-icon-margin" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-                <polyline points="15 3 21 3 21 9" />
-                <line x1="10" y1="14" x2="21" y2="3" />
-              </svg>Watch Trailer on YouTube
-            </button>
           </div>
+          <button id="btn-modal-library" class="btn-modal-action">
+            <span data-i18n="addToWatchlist">Add to Watchlist</span>
+          </button>
+          <button id="btn-modal-follow" class="btn-modal-action">
+            <span data-i18n="followShow">Follow Show</span>
+          </button>
+
         </div>
       </div>
 
@@ -641,28 +633,16 @@
         <div>
           <h2 id="streaming-details-title">Title</h2>
           <div class="streaming-details-meta">
-            <span id="streaming-details-year">2026</span>
-            <span id="streaming-details-genres">Sci-Fi, Drama</span>
+            <button type="button" id="streaming-details-year" class="details-pill">2026</button>
+            <span id="streaming-details-genres" class="details-pill-group"></span>
             <span id="streaming-details-rating"><span data-icon="star"
                 data-icon-style="width:13px;height:13px;vertical-align:middle;"></span> 8.5</span>
             <button type="button" id="streaming-details-myrating" class="my-rating-modal-btn"></button>
           </div>
           <div id="streaming-details-myrating-host"></div>
           <p id="streaming-details-overview"></p>
-          <!-- Watch Options & External Links Container -->
-          <div id="streaming-external-links">
-            <div class="streaming-external-links-header">
-              <svg class="tab-icon streaming-external-links-header-icon" viewBox="0 0 24 24" fill="none"
-                stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="12" r="10" />
-                <line x1="2" y1="12" x2="22" y2="12" />
-                <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
-              </svg><span data-i18n="externalLinks">External Watch & Trailer Links</span>
-            </div>
-            <div id="external-links-badges">
-              <!-- Badges will be dynamically populated here -->
-            </div>
-          </div>
+          <!-- Director / creators and the first three actors; a click searches them (js/streaming/details-modal.js) -->
+          <div id="streaming-details-people" class="streaming-details-people"></div>
         </div>
 
         <!-- Embed YouTube Trailer at bottom of Right Column, size-restricted -->
@@ -730,7 +710,11 @@
 
     <!-- More like this: nearest titles by meaning, from vault-raggae's catalog (hidden when it has none) -->
     <div id="streaming-similar" hidden>
-      <div class="streaming-external-links-header"><span data-i18n="moreLikeThis">More like this</span></div>
+      <div class="streaming-similar-head"><button type="button" id="btn-more-like-this" class="streaming-similar-search"
+          data-i18n-title="moreLikeThisTip" title="Search the catalog for titles that mean the same"><span
+            data-i18n="moreLikeThis">More like this</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7" /><path
+              d="M21 21l-4.3-4.3" /></svg></button></div>
       <div class="streaming-similar-pager">
         <button type="button" class="streaming-similar-arrow prev" id="streaming-similar-prev" aria-label="Previous"
           hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"

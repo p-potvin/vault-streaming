@@ -83,6 +83,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   raggaeSimilar: (data) => ipcRenderer.invoke('raggae-similar', data),
   raggaeEpisodes: (data) => ipcRenderer.invoke('raggae-episodes', data),
   raggaeAsk: (data) => ipcRenderer.invoke('raggae-ask', data),
+  personCredits: (data) => ipcRenderer.invoke('tmdb-person-credits', data),
   searchTorrents: (movieTitle) => ipcRenderer.invoke('search-torrents', movieTitle),
   streamRDTorrent: (data) => ipcRenderer.invoke('rd-stream-torrent', data),
   // Deepbrid: the fallback when no Real-Debrid / Comet source plays (src/deepbrid/client.js)

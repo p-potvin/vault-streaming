@@ -205,7 +205,7 @@ window.showPremiumHoverCard = function(card, movie) {
             ${window.icons ? window.icons.play('', 'width:10px; height:10px; fill:currentColor;') : ''}
             <span class="btn-text-play">${t.streamUpper || 'STREAM'}</span>
           </button>
-          <button class="btn-hover-library" style="background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.12); color:#fff; width:28px; height:28px; border-radius:4px; cursor:pointer; display:flex; align-items:center; justify-content:center; transition:all 0.2s; padding:0;" title="${isSaved ? (t.removeFromLibrary || 'Remove from Library') : (t.addToLibrary || 'Add to Library')}">
+          <button class="btn-hover-library" style="background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.12); color:#fff; width:28px; height:28px; border-radius:4px; cursor:pointer; display:flex; align-items:center; justify-content:center; transition:all 0.2s; padding:0;" title="${isSaved ? (t.removeFromWatchlist || 'Remove from Watchlist') : (t.addToWatchlist || 'Add to Watchlist')}">
             ${libraryIcon}
           </button>
           <button class="btn-hover-rate" title="${window.escapeHtml(window.MyRatings ? window.MyRatings.label(movie) : '')}">
@@ -244,10 +244,10 @@ window.showPremiumHoverCard = function(card, movie) {
         const t = window.translations[window.currentLang === 'fr' ? 'fr' : 'en'] || {};
         if (idx !== -1) {
             window.appSettings.library.splice(idx, 1);
-            window.showToast(t.removedFromLibrary || 'Removed from Library', 'info');
+            window.showToast(t.removedFromWatchlist || 'Removed from Watchlist', 'info');
         } else {
             window.appSettings.library.push(movie);
-            window.showToast(t.addedToLibrary || 'Added to Library', 'success');
+            window.showToast(t.addedToWatchlist || 'Added to Watchlist', 'success');
         }
         await window.electronAPI.saveSettings(window.appSettings);
         
@@ -276,7 +276,7 @@ window.showPremiumHoverCard = function(card, movie) {
         btnLib.innerHTML = isSavedNow ? 
             (window.icons ? window.icons.checkmark('', 'width:14px; height:14px; stroke:var(--vault-gold);') : '') : 
             (window.icons ? window.icons.plus('', 'width:14px; height:14px;') : '');
-        btnLib.title = isSavedNow ? (t.removeFromLibrary || 'Remove from Library') : (t.addToLibrary || 'Add to Library');
+        btnLib.title = isSavedNow ? (t.removeFromWatchlist || 'Remove from Watchlist') : (t.addToWatchlist || 'Add to Watchlist');
     });
     
     // Rate: a 0-10 picker inside the hover card (a click never opens the details modal; see js/ratings.js).
