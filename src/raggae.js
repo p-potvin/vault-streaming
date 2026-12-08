@@ -412,8 +412,42 @@ function posterFor(item) {
     return null;
 }
 
+/** People by name in the cast catalog (GET /v1/cast/search): [{ person_id, name, title_count, ... }], [] on failure. */
+async function castSearch(q, { limit = 5, timeoutMs = 15000 } = {}) {
+    if (!q || !String(q).trim()) return [];
+    const data = await call('GET', `/v1/cast/search?q=${encodeURIComponent(String(q).trim())}&limit=${limit}`,
+        { timeoutMs, tripOnTimeout: false, quiet404: true });
+    return (data && Array.isArray(data.hits)) ? data.hits : [];
+}
+
+/** One person and their credits (GET /v1/cast/person/{id}: "tmdb:6384" or a person id), each credit named (title,
+ *  year, category, poster_url). null when the cast catalog does not know them or did not answer. */
+async function castPerson(personId, { credits = 300, timeoutMs = 30000 } = {}) {
+    if (!personId) return null;
+    return call('GET', `/v1/cast/person/${encodeURIComponent(String(personId)).replace(/%3A/gi, ':')}?credits=${credits}`,
+        { timeoutMs, tripOnTimeout: false, quiet404: true });
+}
+
+/** Many catalog items at once (GET /v1/catalog/items, vault-raggae 0.59.0+), 200 ids a request, in the order asked.
+ *  null when the gateway does not have the route or did not answer (the caller keeps what it had). */
+async function getItems(catalogIds, { timeoutMs = 20000 } = {}) {
+    const ids = [...new Set((catalogIds || []).filter(Boolean))];
+    const out = [];
+    for (let i = 0; i < ids.length; i += 200) {
+        const chunk = ids.slice(i, i + 200);
+        const data = await call('GET', `/v1/catalog/items?ids=${chunk.map(encodeURIComponent).join(',')}`,
+            { timeoutMs, tripOnTimeout: false, quiet404: true });
+        if (!data || !Array.isArray(data.items)) return null;
+        out.push(...data.items);
+    }
+    return out;
+}
+
 module.exports = {
     RAGGAE_URL,
+    castSearch,
+    castPerson,
+    getItems,
     health,
     resolve,
     byPath,
