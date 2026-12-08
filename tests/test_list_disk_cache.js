@@ -24,22 +24,27 @@ raggae.getList = async (key, { limit }) => {
 };
 raggae.byExternal = async () => null;
 
-const urls = [];
-global.fetch = async url => {
-    urls.push(String(url).replace(/\?.*$/, '').replace('https://api.themoviedb.org/3', ''));
-    if (/\/search\/person/.test(url)) return { ok: true, status: 200, json: async () => ({ results: [{ id: 6384, name: 'Keanu Reeves' }] }) };
-    if (/\/person\/6384\/combined_credits/.test(url)) return { ok: true, status: 200, json: async () => ({
-        cast: [
-            { id: 603, media_type: 'movie', title: 'The Matrix', vote_count: 26000, release_date: '1999-03-31', genre_ids: [28] },
-            { id: 245891, media_type: 'movie', title: 'John Wick', vote_count: 19000, genre_ids: [28] },
-            { id: 603, media_type: 'movie', title: 'The Matrix', vote_count: 26000 },                          // twice in the list
-            { id: 1, media_type: 'tv', name: 'An awards show', vote_count: 900, episode_count: 1 },           // one episode
-            { id: 2, media_type: 'tv', name: 'A talk show', vote_count: 500, episode_count: 40, genre_ids: [10767] },
-        ],
-        crew: [{ id: 99, media_type: 'movie', title: 'Man of Tai Chi', job: 'Director', vote_count: 700 }],
-    }) };
-    return { ok: false, status: 404, json: async () => ({}) };
+// the cast catalog (vault-raggae): Keanu Reeves's credits, named as /v1/cast/person names them
+const castCalls = [];
+raggae.castSearch = async (q) => { castCalls.push(`search:${q}`); return [{ person_id: 'tmdb:6384', name: 'Keanu Reeves' }]; };
+raggae.castPerson = async (pid) => {
+    castCalls.push(`person:${pid}`);
+    if (pid !== 'tmdb:6384') return null;
+    return { person_id: 'tmdb:6384', name: 'Keanu Reeves', credits: [
+        { catalog_id: 'imdb:tt0133093', category: 'movie', kind: 'cast', title: 'The Matrix', year: 1999, poster_url: 'https://image.tmdb.org/t/p/w500/m.jpg' },
+        { catalog_id: 'imdb:tt2911666', category: 'movie', kind: 'cast', title: 'John Wick', year: 2014, poster_url: 'https://image.tmdb.org/t/p/w500/j.jpg' },
+        { catalog_id: 'imdb:tt0133093', category: 'movie', kind: 'crew', job: 'Producer', title: 'The Matrix', year: 1999 },
+        { catalog_id: 'imdb:tt9999999', category: 'tv', kind: 'guest', title: 'A talk show', year: 2020 },
+        { catalog_id: 'imdb:tt2321405', category: 'movie', kind: 'crew', job: 'Director', title: 'Man of Tai Chi', year: 2013, poster_url: 'https://image.tmdb.org/t/p/w500/t.jpg' },
+    ] };
 };
+let itemsRoute = true;
+raggae.getItems = async (ids) => itemsRoute ? ids.filter(i => i !== 'imdb:tt2321405').map(cid => ({
+    catalog_id: cid, category: 'movie', title: cid === 'imdb:tt0133093' ? 'The Matrix' : 'John Wick',
+    votes: cid === 'imdb:tt0133093' ? 2000000 : 700000, rating: 8.7, genres: ['Action'],
+    poster_url: 'https://image.tmdb.org/t/p/w500/x.jpg', external_ids: { imdb: cid.slice(5) } })) : null;
+const tmdbCalls = [];
+global.fetch = async url => { tmdbCalls.push(String(url)); return { ok: false, status: 404, json: async () => ({}) }; };
 
 const tmdb = require('../src/tmdb');
 const { cachedList, listCache, personCredits } = tmdb._internals;
@@ -81,16 +86,21 @@ const { cachedList, listCache, personCredits } = tmdb._internals;
         assert.strictEqual((await cachedList('vs:discover:movie:all:CA'))[0].title, 'Two', 'the refreshed copy next time');
         console.log('✓ an old copy is answered at once and refreshed in the background');
 
-        // 4. A person's titles: looked up by name, most voted first, no duplicates, no one-episode or talk shows
-        const cast = await personCredits({ name: 'Keanu Reeves', role: 'cast' });
+        // 4. A person's titles: from the cast catalog (by TMDB id, else by name), most voted first, cast or directed
+        const cast = await personCredits({ id: 6384, name: 'Keanu Reeves', role: 'cast' });
         assert.ok(cast.success);
-        assert.deepStrictEqual(cast.results.map(c => c.title), ['The Matrix', 'John Wick']);
-        assert.deepStrictEqual(urls.slice(0, 2), ['/search/person', '/person/6384/combined_credits']);
-        urls.length = 0;
-        const directed = await personCredits({ id: 6384, name: 'Keanu Reeves', role: 'director' });
-        assert.deepStrictEqual(directed.results.map(c => c.title), ['Man of Tai Chi']);
-        assert.deepStrictEqual(urls, ['/person/6384/combined_credits'], 'an id skips the name lookup');
-        console.log('✓ a person\'s titles: by name or id, cast or directed');
+        assert.deepStrictEqual(cast.results.map(c => c.title), ['The Matrix', 'John Wick'], 'no guest spot, no crew credit');
+        assert.strictEqual(cast.results[0].rating, '8.7', 'the catalog item makes the card');
+        assert.deepStrictEqual(castCalls, ['person:tmdb:6384'], 'the TMDB id is enough');
+        castCalls.length = 0;
+        const byName = await personCredits({ name: 'Keanu Reeves', role: 'director' });
+        assert.deepStrictEqual(byName.results.map(c => c.title), ['Man of Tai Chi'], 'named from the credit itself');
+        assert.deepStrictEqual(castCalls, ['search:Keanu Reeves', 'person:tmdb:6384']);
+        itemsRoute = false;   // a gateway older than 0.59.0: the credits' own names
+        const older = await personCredits({ id: 6384, role: 'cast' });
+        assert.deepStrictEqual(older.results.map(c => c.title).sort(), ['John Wick', 'The Matrix']);
+        assert.strictEqual(tmdbCalls.length, 0, 'TMDB is never asked');
+        console.log('✓ a person’s titles come from the cast catalog: by TMDB id or name, cast or directed');
     } finally {
         await new Promise(r => setTimeout(r, 50));   // the last background write
         fs.rmSync(dir, { recursive: true, force: true });
