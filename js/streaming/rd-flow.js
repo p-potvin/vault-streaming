@@ -430,6 +430,8 @@ window.triggerRDStream = async function(movieTitle, tmdbId = null, mediaType = '
 
         // "Other sources": the list is the answer, nothing plays until the viewer picks
         if (meta && meta.manual) {
+            // the card above the list says the search is over (it read "Querying Comet" until the list was closed)
+            statusText.innerHTML = `${window.escapeHtml(tr('srcChooseOne', 'Choose a source'))}<br>${window.escapeHtml(tr('srcFound', '{n} found').replace('{n}', String(torrentsList.querySelectorAll('button.ctrl-btn-sm[data-langs]').length)))} · 100%`;
             loadingStatus.style.display = 'none';
             torrentsList.style.display = 'flex';
             return;

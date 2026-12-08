@@ -279,7 +279,10 @@ async function _loadSimilar(movie) {
     const row = el('streaming-similar-row');
     if (!box || !row) return;
     const token = ++_similarToken;
-    box.hidden = true;
+    // the section (its search button) is always shown; only the row of posters waits for the gateway's answer
+    const pager = box.querySelector('.streaming-similar-pager');
+    box.hidden = false;
+    if (pager) pager.hidden = true;
     row.innerHTML = '';
     if (!window.electronAPI || !window.electronAPI.raggaeSimilar || !movie || !movie.id) return;
     let cards = [];
@@ -327,7 +330,7 @@ async function _loadSimilar(movie) {
         };
         row.append(btn);
     }
-    box.hidden = false;
+    if (pager) pager.hidden = false;
     _similarPage = 0;
     _layoutSimilar();
 }

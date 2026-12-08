@@ -499,6 +499,10 @@
   display: none;
 }
 
+.streaming-similar-pager[hidden] {
+  display: none;
+}
+
 /* One page of cards at a time (as many as fit); the arrows slide the track by a page (js/streaming/details-modal.js) */
 .streaming-similar-pager {
   position: relative;
@@ -1963,6 +1967,8 @@
   font-weight: 700;
   cursor: pointer;
   border-bottom: 1px dotted transparent;
+  text-transform: none;
+  letter-spacing: normal;
   transition: border-color 0.15s, filter 0.15s;
 }
 .details-person.is-director { color: var(--vs-people-director); }

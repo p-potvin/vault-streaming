@@ -153,7 +153,7 @@ window.translationsEn = {
   countryCA: "Canada",
   countryJP: "Japan",
   countryKR: "South Korea",
-  settingsGeneralHeading: "General & Subtitles",
+  settingsGeneralHeading: "General",
   subOriginal: "Original Language (Default)",
   subNone: "None / Off",
   sizeSmall: "12px (Small)",
@@ -377,4 +377,7 @@ window.translationsEn = {
   searchThisYear: "Search titles from this year",
   searchThisGenre: "Search this genre",
   moreLikeThisTip: "Search the catalog for titles that mean the same",
+  subtitlesHeading: "Subtitles",
+  srcChooseOne: "Choose a source",
+  srcFound: "{n} found",
 };

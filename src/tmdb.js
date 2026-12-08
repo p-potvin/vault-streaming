@@ -1033,14 +1033,86 @@ const listCache = new Map(); // key -> { ts, items }
 const browseCache = new Map(); // filtered catalog browse (slow on the gateway) -> { ts, results }
 const LIST_CACHE_MS = 10 * 60 * 1000;
 
+// The front-page lists change twice a day (scripts/ingest-front-page.js), but the gateway takes 9 s to send one
+// (500 titles) and 15 s with the TMDB copies a French page needs (11 MB; measured Tue 08 Dec 2026), so opening Movies
+// or Series waited on it whenever the 10-minute memory copy had expired. The last copy is now also kept on disk
+// (userData/catalog-lists) and answered at once; one older than LIST_CACHE_MS is fetched again in the background
+// (one fetch per list at a time). Only a list never fetched on this device waits for the gateway.
+const listFetches = new Map();   // cache key -> the fetch in flight
+const LIST_HEAD = 60;            // titles read first when a list was never read here
+
+function listCacheDir() {
+    if (process.env.VS_LIST_CACHE_DIR) return process.env.VS_LIST_CACHE_DIR;
+    try {
+        const { app } = require('electron');
+        if (app && typeof app.getPath === 'function') return path.join(app.getPath('userData'), 'catalog-lists');
+    } catch (_) { /* node without electron (tests, scripts) */ }
+    return null;
+}
+
+function listCacheFile(cacheKey) {
+    const dir = listCacheDir();
+    return dir ? path.join(dir, `${cacheKey.replace(/[^A-Za-z0-9._-]+/g, '_')}.json`) : null;
+}
+
+function readListFromDisk(cacheKey) {
+    const file = listCacheFile(cacheKey);
+    if (!file) return null;
+    try {
+        const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+        return data && Array.isArray(data.items) && data.items.length && Number.isFinite(data.ts) ? data : null;
+    } catch (_) {
+        return null;   // none yet, or unreadable: fetched again
+    }
+}
+
+function writeListToDisk(cacheKey, entry) {
+    const file = listCacheFile(cacheKey);
+    if (!file) return;
+    const tmp = `${file}.${process.pid}.tmp`;
+    fs.promises.mkdir(path.dirname(file), { recursive: true })
+        .then(() => fs.promises.writeFile(tmp, JSON.stringify(entry)))
+        .then(() => fs.promises.rename(tmp, file))
+        .catch(e => console.warn(`[catalog] list ${cacheKey} not kept on disk (${e.message})`));
+}
+
+function fetchList(key, raw, cacheKey) {
+    if (listFetches.has(cacheKey)) return listFetches.get(cacheKey);
+    const p = (async () => {
+        const out = await raggae.getList(key, { limit: 500, raw });
+        const items = (out && Array.isArray(out.items)) ? out.items : null;
+        if (!items || !items.length) return null;
+        const entry = { ts: Date.now(), items };
+        listCache.set(cacheKey, entry);
+        writeListToDisk(cacheKey, entry);
+        return items;
+    })().finally(() => listFetches.delete(cacheKey));
+    listFetches.set(cacheKey, p);
+    return p;
+}
+
 async function cachedList(key, { raw = false } = {}) {
     const cacheKey = `${key}|${raw ? 'raw' : 'slim'}`;
-    const hit = listCache.get(cacheKey);
-    if (hit && Date.now() - hit.ts < LIST_CACHE_MS) return hit.items;
-    const out = await raggae.getList(key, { limit: 500, raw });
-    const items = (out && Array.isArray(out.items)) ? out.items : null;
-    if (items && items.length) listCache.set(cacheKey, { ts: Date.now(), items });
-    return items && items.length ? items : null;
+    let hit = listCache.get(cacheKey);
+    if (!hit) {
+        hit = readListFromDisk(cacheKey);
+        if (hit) listCache.set(cacheKey, hit);
+    }
+    if (hit) {
+        if (Date.now() - hit.ts >= LIST_CACHE_MS) {
+            fetchList(key, raw, cacheKey).catch(e => console.warn(`[catalog] list ${key} refresh failed (${e.message})`));
+        }
+        return hit.items;
+    }
+    // Never read on this device: the head of the list first (page 1 needs 20; a series list of 500 took over 45 s on
+    // Tue 08 Dec 2026), the whole list behind it. The head is kept in memory only, as an expired copy.
+    // (one after the other: the head is not queued behind the whole list on a busy gateway)
+    const head = await raggae.getList(key, { limit: LIST_HEAD, raw }).catch(() => null);
+    const headItems = head && Array.isArray(head.items) && head.items.length ? head.items : null;
+    if (!headItems) return fetchList(key, raw, cacheKey);
+    if (!listCache.has(cacheKey)) listCache.set(cacheKey, { ts: 0, items: headItems });
+    fetchList(key, raw, cacheKey).catch(e => console.warn(`[catalog] list ${key} not read (${e.message})`));
+    return listCache.get(cacheKey).items;
 }
 
 /**
@@ -1150,6 +1222,20 @@ async function localHitsFor(query, language = 'en-US') {
 }
 
 function registerTmdbHandlers(ipcMain) {
+    // Discover's first page (Movies and Series, every provider) is read once soon after start, so a device that has
+    // never opened them does not wait on the gateway either (two list reads; nothing when there is no disk cache).
+    if (listCacheDir()) {
+        const warm = setTimeout(async () => {
+            try {
+                const wr = (await geoWatchRegion() || DEFAULT_WATCH_REGION).toUpperCase();
+                for (const category of ['movie', 'tv']) await cachedList(listKeys.discover(category, 'all', wr));
+            } catch (e) {
+                console.warn(`[catalog] Discover lists not read ahead (${e.message})`);
+            }
+        }, 5000);
+        if (warm.unref) warm.unref();
+    }
+
     ipcMain.handle('tmdb-person-credits', async (event, arg) => {
         try {
             return await personCredits(arg || {});
@@ -1436,6 +1522,6 @@ module.exports = {
     askCards,
     // for tests/test_raggae_integration.js
     _internals: { catalogToCard, localIsEnough, mergeAfterLocal, redact, toTmdbId, toTmdbRef, localSearchCache, tmdbIdCache,
-                  slimDetails, slimSeason, slimCredits, slimPerson, catalogDetails, listItemMatches, GENRE_CODES, genreSpec, isReleased, decadeRange, discoverFromCatalog,
+                  slimDetails, slimSeason, slimCredits, slimPerson, catalogDetails, listItemMatches, GENRE_CODES, genreSpec, isReleased, decadeRange, discoverFromCatalog, cachedList, listCache, personCredits,
                   trendingFromCatalog, detailsToIngest, tmdbImage }
 };

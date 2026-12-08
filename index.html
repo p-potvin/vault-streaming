@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- v2.19.0 -->
+<!-- v2.20.0 -->
 <html lang="en">
 
 <head>
@@ -333,34 +333,14 @@
         class="settings-panel-close"><span data-icon="close"></span></button>
     </div>
     <div class="settings-panel-grid">
-      <!-- Column A: General & Subtitles -->
+      <!-- Column A: General (the subtitle settings moved to column B: the two columns are about as long) -->
       <div class="settings-col">
-        <span class="settings-section-heading" data-i18n="settingsGeneralHeading">General &amp; Subtitles</span>
+        <span class="settings-section-heading" data-i18n="settingsGeneralHeading">General</span>
         <div>
           <label for="settings-default-lang" data-i18n="settingAppLanguage" class="settings-label">App Language:</label>
           <select id="settings-default-lang" class="settings-select">
             <option value="en">English</option>
             <option value="fr">Français (fr-CA)</option>
-          </select>
-        </div>
-
-        <div>
-          <label for="settings-default-sub-lang" data-i18n="settingDefaultSubtitle" class="settings-label">Default Subtitle:</label>
-          <select id="settings-default-sub-lang" class="settings-select">
-            <option value="original" data-i18n="subOriginal">Original Language (Default)</option>
-            <option value="und" data-i18n="subNone">None / Off</option>
-            <option value="en">English (EN)</option>
-            <option value="fr">French (fr-CA)</option>
-          </select>
-        </div>
-
-        <div>
-          <label for="settings-sub-font-size" data-i18n="settingSubtitleFontSize" class="settings-label">Subtitle Font Size:</label>
-          <select id="settings-sub-font-size" class="settings-select">
-            <option value="12px" data-i18n="sizeSmall">12px (Small)</option>
-            <option value="16px" selected data-i18n="sizeMedium">16px (Medium)</option>
-            <option value="24px" data-i18n="sizeLarge">24px (Large)</option>
-            <option value="28px" data-i18n="sizeXLarge">28px (Extra Large)</option>
           </select>
         </div>
 
@@ -425,14 +405,8 @@
         </div>
 
 
-        <div>
-          <label for="settings-opensubtitles-key" data-i18n="settingOpenSubtitlesKey" class="settings-label">OpenSubtitles API Key:</label>
-          <input type="password" id="settings-opensubtitles-key" data-i18n-placeholder="openSubtitlesPlaceholder" class="search-box settings-api-key-input"
-            placeholder="Paste OpenSubtitles API Key here..." />
-        </div>
-
       </div>
-      <!-- Column B: Streaming & RTX VSR -->
+      <!-- Column B: Streaming, Subtitles & RTX VSR -->
       <div class="settings-col">
         <div class="settings-sub-group">
           <span id="label-stream-heading" class="settings-sub-heading" data-i18n="streamHeading">Streaming Settings</span>
@@ -462,6 +436,36 @@
             <select id="settings-watch-region" class="settings-select">
               <option value="US">United States</option>
             </select>
+          </div>
+        </div>
+
+        <div class="settings-sub-group">
+          <span class="settings-sub-heading" data-i18n="subtitlesHeading">Subtitles</span>
+
+          <div>
+            <label for="settings-default-sub-lang" data-i18n="settingDefaultSubtitle" class="settings-label">Default Subtitle:</label>
+            <select id="settings-default-sub-lang" class="settings-select">
+              <option value="original" data-i18n="subOriginal">Original Language (Default)</option>
+              <option value="und" data-i18n="subNone">None / Off</option>
+              <option value="en">English (EN)</option>
+              <option value="fr">French (fr-CA)</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="settings-sub-font-size" data-i18n="settingSubtitleFontSize" class="settings-label">Subtitle Font Size:</label>
+            <select id="settings-sub-font-size" class="settings-select">
+              <option value="12px" data-i18n="sizeSmall">12px (Small)</option>
+              <option value="16px" selected data-i18n="sizeMedium">16px (Medium)</option>
+              <option value="24px" data-i18n="sizeLarge">24px (Large)</option>
+              <option value="28px" data-i18n="sizeXLarge">28px (Extra Large)</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="settings-opensubtitles-key" data-i18n="settingOpenSubtitlesKey" class="settings-label">OpenSubtitles API Key:</label>
+            <input type="password" id="settings-opensubtitles-key" data-i18n-placeholder="openSubtitlesPlaceholder" class="search-box settings-api-key-input"
+              placeholder="Paste OpenSubtitles API Key here..." />
           </div>
         </div>
 
