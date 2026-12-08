@@ -73,6 +73,7 @@ const { execFile } = child_process;
 const tmdbHandlers = require('./src/tmdb');
 const realDebridHandlers = require('./src/realdebrid');
 const watchHistoryHandlers = require('./src/watch-history');
+const tasteHistory = require('./src/taste-history');
 const liveSubtitlesHandlers = require('./src/live-subtitles');
 // usenet disabled — VaultWares single-IP/Comet-only policy
 
@@ -469,4 +470,8 @@ registerNormalizationHandlers(ipcMain);
 tmdbHandlers.registerTmdbHandlers(ipcMain);
 realDebridHandlers.registerRealDebridHandlers(ipcMain);
 watchHistoryHandlers.registerWatchHistoryHandlers(ipcMain, app);
+// taste history (VaultWares Taste Profile template): vault-streaming-taste.db in userData; the older JSON history is
+// imported once, then kept as it is (continue watching still reads it)
+tasteHistory.registerTasteHandlers(ipcMain, app, 'vault-streaming');
+tasteHistory.importWatchHistory(watchHistoryHandlers.loadHistory);
 liveSubtitlesHandlers.registerLiveSubtitlesHandlers(ipcMain);
