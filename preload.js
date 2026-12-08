@@ -122,6 +122,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   markWatched: (data) => ipcRenderer.invoke('watch-history:mark-watched', data),
   removeWatchHistory: (data) => ipcRenderer.invoke('watch-history:remove', data),
   clearWatchHistory: () => ipcRenderer.invoke('watch-history:clear'),
+  tasteEvents: (batch) => ipcRenderer.invoke('taste:events', batch),
+  tasteSummary: (opts) => ipcRenderer.invoke('taste:summary', opts),
   enhanceImageThumbnails: (paths) => ipcRenderer.invoke('enhance-image-thumbnails', paths),
   enhanceImageRealESRGAN: (path) => ipcRenderer.invoke('enhance-image-realesrgan', path),
   enhanceImageMagick: (path, operation) => ipcRenderer.invoke('enhance-image-magick', { path, operation }),
