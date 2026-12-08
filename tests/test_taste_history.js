@@ -6,6 +6,15 @@ const os = require('os');
 const path = require('path');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'taste-'));
+{
+    const { DatabaseSync } = require('node:sqlite');
+    const old = new DatabaseSync(path.join(dir, 'test-app-taste.db'));
+    old.exec('CREATE TABLE plays (play_id TEXT PRIMARY KEY, item_id TEXT, session TEXT, context TEXT, started_at TEXT,'
+        + ' ended_at TEXT, start_pos_s REAL, end_pos_s REAL, max_pos_s REAL, length_s REAL, played_s REAL, coverage REAL,'
+        + ' segments TEXT, seeks INTEGER, seek_back_s REAL, seek_fwd_s REAL, pauses INTEGER, rate_max REAL, muted_s REAL,'
+        + ' fullscreen INTEGER, end_reason TEXT)');
+    old.close();
+}
 const th = require('../src/taste-history');
 const handlers = {};
 const app = { getPath: () => dir, getVersion: () => '0.0.0-test', on: () => { } };
@@ -58,6 +67,10 @@ assert.strictEqual(play.end_reason, 'closed');
 assert.strictEqual(play.seeks, 1);
 assert.ok(play.seek_back_s >= 29, 'seek back counted');
 assert.strictEqual(play.pauses, 1);
+assert.strictEqual(play.replays, 1, 'the replay is on the playback row');
+// progress events carry the seconds since the previous one: together they make the playback's played_s
+const progressSum = db.prepare("SELECT sum(played_s) AS s FROM events WHERE play_id = ? AND kind = 'progress'").get(play.play_id).s;
+assert.ok(Math.abs(progressSum - play.played_s) < 0.5, `progress ${progressSum} vs played ${play.played_s}`);
 assert.strictEqual(play.rate_max, 1.5);
 assert.ok(Math.abs(play.coverage - 0.4) < 0.02, `coverage ${play.coverage}`);
 assert.deepStrictEqual(JSON.parse(play.segments), [[0, 40]]);
@@ -79,6 +92,17 @@ const c = db.prepare("SELECT end_reason FROM plays WHERE item_id = 'G:/videos/c.
 assert.strictEqual(c.end_reason, 'next');
 assert.strictEqual(db.prepare("SELECT early_closes FROM daily WHERE item_id = 'G:/videos/c.mp4'").get().early_closes, 1);
 
+// muted at 2x: muted_s is in the same (wall) seconds as played_s
+item = { item_id: 'G:/videos/e.mp4', kind: 'video', title: 'e.mp4', context: 'folder' };
+vp.attrs.src = 'file:///G:/videos/e.mp4'; vp.fire('loadstart'); vp.currentTime = 0; vp.fire('playing');
+vp.playbackRate = 2; vp.muted = true;
+for (let t = 2; t <= 20; t += 2) { vp.currentTime = t; vp.fire('timeupdate'); }
+vp.playbackRate = 1; vp.muted = false;
+delete vp.attrs.src; vp.fire('emptied');
+const e = db.prepare("SELECT played_s, muted_s FROM plays WHERE item_id = 'G:/videos/e.mp4'").get();
+assert.strictEqual(e.played_s, 10);
+assert.strictEqual(e.muted_s, 10);
+
 // explicit marks
 window.tasteTracker.mark('not_for_me', { target: 'folder', value: 'G:/videos' });
 window.tasteTracker.mark('favorite', { item_id: 'G:/videos/b.mp4' });
@@ -86,6 +110,10 @@ window.tasteTracker.mark('unfavorite', { item_id: 'G:/videos/b.mp4' });
 const marks = db.prepare('SELECT mark, value, cleared_at FROM marks ORDER BY mark').all();
 assert.deepStrictEqual(marks.map((m) => [m.mark, m.value, !!m.cleared_at]),
     [['favorite', 'G:/videos/b.mp4', true], ['not_for_me', 'G:/videos', false]]);
+window.tasteTracker.mark('like', { item_id: 'movie:603' });
+window.tasteTracker.mark('removed', { item_id: 'movie:603', extra: { from: 'library' } });
+assert.ok(db.prepare("SELECT cleared_at FROM marks WHERE mark = 'like' AND value = 'movie:603'").get().cleared_at,
+    'a removal clears the like');
 
 db.close();
 th.close();

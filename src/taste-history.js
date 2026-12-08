@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS plays (
   play_id TEXT PRIMARY KEY, item_id TEXT, session TEXT, context TEXT, started_at TEXT, ended_at TEXT,
   start_pos_s REAL, end_pos_s REAL, max_pos_s REAL, length_s REAL, played_s REAL, coverage REAL, segments TEXT,
   seeks INTEGER, seek_back_s REAL, seek_fwd_s REAL, pauses INTEGER, rate_max REAL, muted_s REAL, fullscreen INTEGER,
-  end_reason TEXT);
+  end_reason TEXT, replays INTEGER);
 CREATE INDEX IF NOT EXISTS plays_item ON plays(item_id, started_at);
 CREATE TABLE IF NOT EXISTS marks (
   target TEXT NOT NULL, value TEXT NOT NULL, mark TEXT NOT NULL, score REAL, at TEXT, cleared_at TEXT,
@@ -45,10 +45,12 @@ const EVENT_COLS = ['at', 'session', 'play_id', 'item_id', 'kind', 'context', 't
     'played_s', 'length_s', 'rate', 'volume', 'muted', 'fullscreen', 'pip', 'source', 'ext_id', 'extra'];
 const PLAY_COLS = ['play_id', 'item_id', 'session', 'context', 'started_at', 'ended_at', 'start_pos_s', 'end_pos_s',
     'max_pos_s', 'length_s', 'played_s', 'coverage', 'segments', 'seeks', 'seek_back_s', 'seek_fwd_s', 'pauses',
-    'rate_max', 'muted_s', 'fullscreen', 'end_reason'];
+    'rate_max', 'muted_s', 'fullscreen', 'end_reason', 'replays'];
 const MARK_KINDS = { favorite: ['favorite', false], unfavorite: ['favorite', true], like: ['like', false],
     dislike: ['dislike', false], rating: ['rating', false], not_for_me: ['not_for_me', false],
-    not_for_me_clear: ['not_for_me', true] };
+    not_for_me_clear: ['not_for_me', true],
+    // taken off a list the save had liked (vault-streaming's library): the like is cleared; the event stays
+    removed: ['like', true] };
 // an early close (template: "Signals"): closed / skipped within 30 s having seen under a tenth of it
 const EARLY_S = 30;
 const EARLY_COVERAGE = 0.1;
@@ -70,6 +72,9 @@ function open(app, appName) {
     db = new DatabaseSync(path.join(app.getPath('userData'), `${appName}-taste.db`));
     db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000;');
     db.exec(SCHEMA);
+    if (!db.prepare('PRAGMA table_info(plays)').all().some((c) => c.name === 'replays')) {
+        db.exec('ALTER TABLE plays ADD COLUMN replays INTEGER');
+    }
     const setMeta = db.prepare('INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)');
     setMeta.run('template_version', TEMPLATE_VERSION);
     setMeta.run('app', appName);
@@ -90,6 +95,7 @@ function open(app, appName) {
             completes = completes + excluded.completes, early_closes = early_closes + excluded.early_closes,
             played_s = played_s + excluded.played_s, seeks = seeks + excluded.seeks, replays = replays + excluded.replays`),
         endSession: db.prepare('UPDATE sessions SET ended_at = ? WHERE session = ?'),
+        playEnded: db.prepare('SELECT ended_at FROM plays WHERE play_id = ?'),
     };
     session = crypto.randomUUID();
     db.prepare('INSERT INTO sessions (session, started_at, app_version, device) VALUES (?, ?, ?, ?)')
@@ -132,12 +138,13 @@ function insertEvent(e) {
 // The playback's rollup, as the tracker sees it; on its last snapshot (ended_at set) the day's rollup is counted.
 function upsertPlay(p) {
     if (!p || !p.play_id) return;
-    const prev = db.prepare('SELECT ended_at FROM plays WHERE play_id = ?').get(String(p.play_id));
+    const prev = stmts.playEnded.get(String(p.play_id));
     stmts.play.run(...PLAY_COLS.map((c) => {
         const v = c === 'session' ? (p.session || session) : p[c];
         if (c === 'segments') return json(v);
         if (['play_id', 'item_id', 'session', 'context', 'started_at', 'ended_at', 'end_reason'].includes(c)) return str(v);
         if (c === 'fullscreen') return v ? 1 : 0;
+        if (c === 'replays') return num(v) || 0;
         return num(v);
     }));
     if (p.ended_at && !(prev && prev.ended_at)) {
@@ -149,14 +156,20 @@ function upsertPlay(p) {
     }
 }
 
+function write(batch) {
+    let stored = 0;
+    for (const it of [].concat(batch.items || [], batch.item ? [batch.item] : [])) upsertItem(it);
+    for (const e of batch.events || []) if (e && e.kind) stored += insertEvent(e);
+    for (const p of [].concat(batch.plays || [], batch.play ? [batch.play] : [])) upsertPlay(p);
+    return stored;
+}
+
 function record(batch = {}) {
     if (!db) return { success: false, error: 'taste history not open' };
     let stored = 0;
     try {
         db.exec('BEGIN');
-        for (const it of [].concat(batch.items || [], batch.item ? [batch.item] : [])) upsertItem(it);
-        for (const e of batch.events || []) if (e && e.kind) stored += insertEvent(e);
-        for (const p of [].concat(batch.plays || [], batch.play ? [batch.play] : [])) upsertPlay(p);
+        stored = write(batch);
         db.exec('COMMIT');
     } catch (err) {
         try { db.exec('ROLLBACK'); } catch { /* not in a transaction */ }
@@ -173,14 +186,22 @@ function importLegacy(entries, toRows) {
     const done = db.prepare("SELECT value FROM meta WHERE key = 'legacy_import_at'").get();
     if (done) return { imported: 0, already: done.value };
     let imported = 0;
-    for (const entry of entries) {
-        const rows = toRows(entry);
-        if (!rows) continue;
-        const r = record({ item: rows.item, events: rows.events.map((e) => ({ ...e, source: 'legacy-import', session: 'legacy' })),
-            play: rows.play && { ...rows.play, session: 'legacy' } });
-        if (r.success && r.stored) imported += 1;
+    db.exec('BEGIN');
+    try {
+        for (const entry of entries) {
+            const rows = toRows(entry);
+            if (!rows) continue;
+            const stored = write({ item: rows.item,
+                events: rows.events.map((e) => ({ ...e, source: 'legacy-import', session: 'legacy' })),
+                play: rows.play && { ...rows.play, session: 'legacy' } });
+            if (stored) imported += 1;
+        }
+        db.prepare('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)').run('legacy_import_at', nowIso());
+        db.exec('COMMIT');
+    } catch (err) {
+        try { db.exec('ROLLBACK'); } catch { /* not in a transaction */ }
+        throw err;
     }
-    db.prepare('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)').run('legacy_import_at', nowIso());
     console.log(`[taste-history] imported ${imported} entries from the older watch history`);
     return { imported };
 }
@@ -230,7 +251,7 @@ function importWatchHistory(loadHistory) {
 function summary(days = 30) {
     if (!db) return { success: false };
     const since = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
-    const tot = db.prepare(`SELECT count(*) AS items, sum(starts) AS starts, sum(completes) AS completes,
+    const tot = db.prepare(`SELECT count(DISTINCT item_id) AS items, sum(starts) AS starts, sum(completes) AS completes,
         sum(early_closes) AS early_closes, round(sum(played_s) / 3600.0, 1) AS hours FROM daily WHERE day >= ?`).get(since);
     const marks = db.prepare('SELECT mark, count(*) AS n FROM marks WHERE cleared_at IS NULL GROUP BY mark').all();
     return { success: true, days, ...tot, marks: Object.fromEntries(marks.map((m) => [m.mark, m.n])),

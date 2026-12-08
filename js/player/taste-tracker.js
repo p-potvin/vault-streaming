@@ -73,6 +73,7 @@
             segments: [], segStart: null, lastPos: vp.currentTime || 0, maxPos: 0, start_pos: null, played: 0,
             seeks: 0, seekBack: 0, seekFwd: 0, replays: 0, pauses: 0, rateMax: vp.playbackRate || 1, mutedS: 0,
             fullscreen: !!document.fullscreenElement, reason: null, reloads: 0, seeking: false, len: null,
+            playedReported: 0,
         };
         delete item.context;
         pendingReason = null;
@@ -91,7 +92,10 @@
         closeSegment();
         cur.reason = reason;
         cur.closed = true;
-        if (cur.started) push(reason === 'ended' ? 'end' : 'close', { extra: { reason, reloads: cur.reloads } });
+        if (cur.started) {
+            progress();
+            push(reason === 'ended' ? 'end' : 'close', { extra: { reason, reloads: cur.reloads } });
+        }
         flush(true);
         cur = null;
     }
@@ -102,8 +106,9 @@
         const t = vp.currentTime;
         const dt = t - cur.lastPos;
         if (!vp.paused && dt > 0 && dt < 3 * Math.max(1, vp.playbackRate)) {
-            cur.played += dt / Math.max(0.1, vp.playbackRate);
-            if (vp.muted || vp.volume === 0) cur.mutedS += dt;
+            const wall = dt / Math.max(0.1, vp.playbackRate);
+            cur.played += wall;
+            if (vp.muted || vp.volume === 0) cur.mutedS += wall;
             if (cur.segStart === null) cur.segStart = cur.lastPos;
         }
         cur.lastPos = t;
@@ -111,8 +116,16 @@
         const n = Date.now();
         if (n - lastProgress >= PROGRESS_MS) {
             lastProgress = n;
-            push('progress', { played_s: Math.round(cur.played * 10) / 10 });
+            progress();
         }
+    }
+
+    // played_s: the seconds played since the previous progress event (template "Events")
+    function progress() {
+        const since = cur.played - cur.playedReported;
+        if (since <= 0) return;
+        cur.playedReported = cur.played;
+        push('progress', { played_s: Math.round(since * 10) / 10 });
     }
 
     function init(opts = {}) {
