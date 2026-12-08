@@ -293,6 +293,23 @@ async function ensureFile(youtubeId, title = '') {
     return inFlight.get(youtubeId);
 }
 
+/**
+ * Whether a title's trailer needs no outside request: its key is known and its file is here (or failed / was missing
+ * recently, so it is not asked again yet). The front-page job (scripts/ingest-front-page.js) counts only the others
+ * against its cap. Reads index.json only; the catalog item's key is not looked at (that would be a gateway call).
+ */
+function isPrepared({ id, mediaType, language } = {}) {
+    const k = titleKey(mediaType === 'tv' ? 'tv' : 'movie', id, language || 'en-US');
+    const idx = loadIndex();
+    const known = idx.keys[k];
+    if (!known) return false;
+    if (known.none) return Date.now() - Date.parse(known.resolved_at || 0) < NEGATIVE_TTL_MS;
+    if (!YT_ID.test(known.youtube_id || '')) return false;
+    if (fs.existsSync(fileFor(known.youtube_id))) return true;
+    const d = idx.downloads[known.youtube_id];
+    return !!(d && d.failed_at && Date.now() - Date.parse(d.failed_at) < FAILED_TTL_MS);
+}
+
 /** Key + file in one call: what the details modal and the hover card ask for. */
 async function getTrailer({ id, mediaType, language, title } = {}) {
     const key = await resolveKey({ id, mediaType, language });
@@ -313,4 +330,4 @@ function stats() {
     return { dir: cacheDir(), files, bytes, keys: Object.keys(idx.keys).length };
 }
 
-module.exports = { cacheDir, configure, resolveKey, ensureFile, getTrailer, stats, _pickTmdbVideo: pickTmdbVideo, _fromPc: fromPc, _pcTrailers: pcTrailers };
+module.exports = { cacheDir, configure, resolveKey, ensureFile, getTrailer, isPrepared, stats, _pickTmdbVideo: pickTmdbVideo, _fromPc: fromPc, _pcTrailers: pcTrailers };

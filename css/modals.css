@@ -356,42 +356,38 @@
   width: 100%;
 }
 
+/* The modal's main action: big, filled, glowing (operator: "much more prominent") */
 #btn-stream-movie {
   background: var(--vault-accent);
   color: var(--vt-primary);
   border: none;
-  padding: 8px 12px;
-  border-radius: 4px;
-  font-weight: 800;
+  padding: 14px 12px;
+  border-radius: 6px;
+  font-weight: 900;
   cursor: pointer;
-  font-size: 11px;
+  font-size: 15px;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  transition: all 0.2s;
+  gap: 10px;
+  transition: transform 0.15s, box-shadow 0.2s, filter 0.2s;
   width: 100%;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--vault-accent) 60%, transparent),
+    0 6px 22px color-mix(in srgb, var(--vault-accent) 45%, transparent);
 }
 
-#btn-watch-trailer-browser {
-  background: transparent;
-  border: 1px solid var(--vault-accent);
-  color: var(--vault-accent);
-  padding: 8px 12px;
-  border-radius: 4px;
-  font-weight: 800;
-  cursor: pointer;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  display: none;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  transition: all 0.2s;
-  width: 100%;
+#btn-stream-movie svg {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+}
+
+#btn-stream-movie:hover {
+  transform: translateY(-1px) scale(1.02);
+  filter: brightness(1.08);
+  box-shadow: 0 0 0 1px var(--vault-accent), 0 10px 30px color-mix(in srgb, var(--vault-accent) 60%, transparent);
 }
 
 .streaming-details-right-col {
@@ -445,36 +441,12 @@
   overflow: hidden;
 }
 
-#streaming-external-links {
-  margin-top: 14px;
-  border-top: 1px dashed rgba(255, 255, 255, 0.08);
-  padding-top: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
 .streaming-external-links-header {
   font-family: var(--font-mono);
   font-size: 10px;
   text-transform: uppercase;
   color: var(--vault-slate);
   font-weight: bold;
-}
-
-.streaming-external-links-header-icon {
-  width: 11px;
-  height: 11px;
-  display: inline-block;
-  vertical-align: middle;
-  margin-right: 4.5px;
-  color: var(--vault-slate);
-}
-
-#external-links-badges {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
 }
 
 #movie-trailer-wrapper {
@@ -524,6 +496,10 @@
 }
 
 #streaming-similar[hidden] {
+  display: none;
+}
+
+.streaming-similar-pager[hidden] {
   display: none;
 }
 
@@ -1903,3 +1879,120 @@
 #btn-who.active {
   color: var(--vault-accent, #B07CFF);
 }
+
+/* ===== Source list: language badges and filter, the source playing (js/streaming/rd-flow.js, Tue 08 Dec 2026) ===== */
+.src-lang { display: inline-block; font-family: var(--font-mono); font-size: 8.5px; font-weight: 800; padding: 1px 5px; border-radius: 3px;
+  letter-spacing: 0.04em; border: 1px solid var(--vault-border); color: var(--vault-slate); }
+.src-lang-fr { color: var(--vault-signal-sync); border-color: var(--vault-signal-sync); }
+.src-lang-multi { color: var(--vault-signal-relay); border-color: var(--vault-signal-relay); }
+.src-lang-en { color: var(--vault-text); }
+.src-filter { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; }
+.src-filter-chip { font-family: var(--font-mono); font-size: 10px; font-weight: 600; padding: 4px 10px; border-radius: 999px; cursor: pointer;
+  background: transparent; color: var(--vault-slate); border: 1px solid var(--vault-border); transition: color 0.15s, border-color 0.15s, background 0.15s; }
+.src-filter-chip span { opacity: 0.7; font-weight: 400; margin-left: 2px; }
+.src-filter-chip:hover { color: var(--vault-text); border-color: var(--vault-accent); }
+.src-filter-chip.active { color: var(--vault-accent); border-color: var(--vault-accent); background: rgba(245,185,41,0.10); }
+.src-playing { position: absolute; top: 6px; right: 8px; font-family: var(--font-mono); font-size: 8px; font-weight: 800; padding: 2px 6px;
+  border-radius: 3px; text-transform: uppercase; color: var(--vault-accent); border: 1px solid var(--vault-accent); }
+
+/* Personal ratings (js/ratings.js): the user's own score beside IMDb's, its star --vs-my-rating */
+.my-rating-badge {
+  background: rgba(0, 0, 0, 0.72); color: #fff; border: 1px solid var(--vs-my-rating);
+  width: 28px; height: 28px; border-radius: 4px; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; font-size: 8.5px; font-weight: 800; line-height: 1.1; box-shadow: 0 2px 6px rgba(0,0,0,0.4);
+}
+.my-rating-badge svg { color: var(--vs-my-rating); }
+.tmdb-movie-card .card-badge-row .my-rating-badge { margin-left: 6px; margin-right: auto; }
+.my-rating-badge.inline { display: inline-flex; flex-direction: row; gap: 3px; width: auto; height: auto; padding: 1.5px 5px; font-size: 9.5px; font-family: var(--font-mono); }
+.my-rating-slot:empty { display: none; }
+.btn-hover-rate, .my-rating-modal-btn {
+  background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12); color: var(--vs-my-rating);
+  min-width: 28px; height: 28px; border-radius: 4px; cursor: pointer; display: flex; align-items: center;
+  justify-content: center; gap: 3px; padding: 0 5px; font-size: 10px; font-weight: 800; transition: background 0.15s;
+}
+.btn-hover-rate:hover, .my-rating-modal-btn:hover { background: rgba(255,255,255,0.16); }
+.my-rating-modal-btn { height: 22px; font-family: var(--font-mono); }
+.my-rating-btn-text { color: #fff; }
+.my-rating-picker { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+.premium-hover-popup .details-container { position: relative; }
+.premium-hover-popup .my-rating-picker {
+  position: absolute; left: 10px; right: 10px; bottom: 48px; margin: 0; padding: 6px; z-index: 20;
+  background: var(--vault-console-bg); border: 1px solid var(--vs-my-rating); border-radius: 6px;
+}
+.my-rating-pick, .my-rating-clear {
+  min-width: 22px; height: 22px; border-radius: 4px; border: 1px solid var(--vault-border);
+  background: rgba(255,255,255,0.06); color: #fff; font-size: 10px; font-weight: 700; cursor: pointer; padding: 0 4px;
+}
+.my-rating-pick:hover, .my-rating-pick.active { background: var(--vs-my-rating); color: #111; border-color: var(--vs-my-rating); }
+.my-rating-clear:hover { border-color: var(--vault-signal-alert); color: var(--vault-signal-alert); }
+
+/* Details modal: every pill and name searches (js/streaming/details-modal.js) */
+.details-pill {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid transparent;
+  color: inherit;
+  font: inherit;
+  padding: 2px 7px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.details-pill:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: var(--vault-border);
+  color: #fff;
+}
+.details-pill:disabled { cursor: default; }
+.details-pill-group { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.streaming-details-meta { flex-wrap: wrap; }
+
+.streaming-details-people {
+  margin: -4px 0 12px 0;
+  font-size: 12px;
+  line-height: 1.5;
+  font-family: var(--font-body);
+  color: var(--vault-slate);
+}
+.details-people-line {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.details-people-label { margin-right: 6px; color: rgba(255, 255, 255, 0.55); }
+.details-person {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  border-bottom: 1px dotted transparent;
+  text-transform: none;
+  letter-spacing: normal;
+  transition: border-color 0.15s, filter 0.15s;
+}
+.details-person.is-director { color: var(--vs-people-director); }
+.details-person.is-cast { color: var(--vs-people-cast); }
+.details-person:hover { border-bottom-color: currentColor; filter: brightness(1.15); }
+
+.streaming-similar-head { margin-bottom: 6px; }
+.streaming-similar-search {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--vault-border);
+  color: var(--vault-text);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  padding: 5px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.streaming-similar-search svg { width: 12px; height: 12px; }
+.streaming-similar-search:hover { background: rgba(255, 255, 255, 0.12); border-color: var(--vault-accent); color: var(--vault-accent); }
+
+.ask-chip.look { max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

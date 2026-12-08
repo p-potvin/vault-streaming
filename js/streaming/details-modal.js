@@ -45,10 +45,21 @@ window.showMediaDetails = async function(movie, startAtTime = 0, { trailerMuted 
     // Reset modal state
     el('streaming-details-header-title').textContent = resolvedTitle;
     el('streaming-details-title').textContent = resolvedTitle;
-    el('streaming-details-year').textContent = movie.year || (movie.release_date ? movie.release_date.substring(0,4) : (movie.first_air_date ? movie.first_air_date.substring(0,4) : '—'));
-    el('streaming-details-genres').textContent = movie.genres || '—';
+    _renderPills(movie);
+    _renderPeople(null, movie);
     el('streaming-details-rating').innerHTML = `${window.icons.star('', 'width:13px;height:13px;vertical-align:middle;')} ${window.escapeHtml(String(movie.rating || '—'))}`;
     el('streaming-details-overview').textContent = movie.overview || '';
+    const btnMyRating = el('streaming-details-myrating');
+    const myRatingHost = el('streaming-details-myrating-host');
+    if (myRatingHost) myRatingHost.innerHTML = '';
+    if (btnMyRating && window.MyRatings) {
+        const paint = () => {
+            btnMyRating.innerHTML = window.MyRatings.buttonHtml(movie, { withText: true });
+            btnMyRating.title = window.MyRatings.label(movie);
+        };
+        paint();
+        btnMyRating.onclick = (e) => { e.stopPropagation(); window.MyRatings.togglePicker(myRatingHost, movie, { onDone: paint }); };
+    }
     el('streaming-details-poster').src = movie.poster || 'public/poster_placeholder.svg';
 
     // Reset action containers
@@ -82,8 +93,8 @@ window.showMediaDetails = async function(movie, startAtTime = 0, { trailerMuted 
         const minusSvg = window.icons ? window.icons.minus('tab-icon', 'width:12px; height:12px; margin-right:4.5px; display:inline-block; vertical-align:middle;') : '';
         
         btnLib.innerHTML = isCurrentlySaved 
-            ? `${minusSvg}<span>${window.currentLang === 'fr' ? 'Retirer de la bibliothèque' : 'Remove from Library'}</span>` 
-            : `${plusSvg}<span>${window.currentLang === 'fr' ? 'Ajouter à la bibliothèque' : 'Add to Library'}</span>`;
+            ? `${minusSvg}<span>${tr('removeFromWatchlist', 'Remove from Watchlist')}</span>` 
+            : `${plusSvg}<span>${tr('addToWatchlist', 'Add to Watchlist')}</span>`;
         btnLib.style.background = isCurrentlySaved ? 'rgba(245,185,41,0.15)' : 'rgba(255,255,255,0.06)';
         btnLib.style.borderColor = isCurrentlySaved ? 'var(--vault-gold)' : 'var(--vault-border)';
         
@@ -93,10 +104,10 @@ window.showMediaDetails = async function(movie, startAtTime = 0, { trailerMuted 
             let added = false;
             if (idx !== -1) {
                 window.appSettings.library.splice(idx, 1);
-                window.showToast(window.currentLang === 'fr' ? 'Retiré de la bibliothèque' : 'Removed from Library', 'success');
+                window.showToast(tr('removedFromWatchlist', 'Removed from Watchlist'), 'success');
             } else {
                 window.appSettings.library.push(movie);
-                window.showToast(window.currentLang === 'fr' ? 'Ajouté à la bibliothèque' : 'Added to Library', 'success');
+                window.showToast(tr('addedToWatchlist', 'Added to Watchlist'), 'success');
                 added = true;
             }
             
@@ -110,8 +121,8 @@ window.showMediaDetails = async function(movie, startAtTime = 0, { trailerMuted 
                 btnLib.style.background = added ? 'rgba(245,185,41,0.15)' : 'rgba(255,255,255,0.06)';
                 btnLib.style.borderColor = added ? 'var(--vault-gold)' : 'var(--vault-border)';
                 btnLib.innerHTML = added 
-                    ? `${minusSvg}<span>${window.currentLang === 'fr' ? 'Retirer de la bibliothèque' : 'Remove from Library'}</span>` 
-                    : `${plusSvg}<span>${window.currentLang === 'fr' ? 'Ajouter à la bibliothèque' : 'Add to Library'}</span>`;
+                    ? `${minusSvg}<span>${tr('removeFromWatchlist', 'Remove from Watchlist')}</span>` 
+                    : `${plusSvg}<span>${tr('addToWatchlist', 'Add to Watchlist')}</span>`;
             }, 200);
             
             // Save settings persistently
@@ -153,6 +164,110 @@ window.showMediaDetails = async function(movie, startAtTime = 0, { trailerMuted 
     _fetchAndInjectTrailer(movie.id, movie.media_type);
 };
 
+// ─── Pills and people: each one searches ─────────────────────────────────────
+// The year and every genre are buttons that ask the catalog (the Ask bar: "films 1999", "series Drama"); the director
+// (a series' creators) and the first three actors list that person's titles. Each closes the modal.
+function _kindWord(movie) { return movie && movie.media_type === 'tv' ? 'series' : 'films'; }
+
+function _renderPills(movie) {
+    const year = movie.year || (movie.release_date ? movie.release_date.substring(0, 4) : (movie.first_air_date ? movie.first_air_date.substring(0, 4) : ''));
+    const yearBtn = el('streaming-details-year');
+    if (yearBtn) {
+        yearBtn.textContent = year || '—';
+        yearBtn.disabled = !/^\d{4}$/.test(String(year));
+        yearBtn.title = yearBtn.disabled ? '' : tr('searchThisYear', 'Search titles from this year');
+        yearBtn.onclick = (e) => { e.stopPropagation(); if (window.vsSearchFrom) window.vsSearchFrom.ask(`${_kindWord(movie)} ${year}`); };
+    }
+    const box = el('streaming-details-genres');
+    if (!box) return;
+    box.innerHTML = '';
+    const genres = String(movie.genres || '').split(',').map(g => g.trim()).filter(g => g && g !== 'General' && g !== '—');
+    for (const g of genres) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'details-pill';
+        b.textContent = g;
+        b.title = tr('searchThisGenre', 'Search this genre');
+        b.onclick = (e) => { e.stopPropagation(); if (window.vsSearchFrom) window.vsSearchFrom.ask(`${_kindWord(movie)} ${g}`); };
+        box.appendChild(b);
+    }
+}
+
+/** Directors (a series' creators first) and the three first-billed actors, from the details answer: TMDB credits when
+ *  the catalog holds them, else the catalog's "Name (director)" / "Name as Role" list. */
+function _peopleOf(data, isTV) {
+    const d = data || {};
+    const c = d.credits && typeof d.credits === 'object' ? d.credits : null;
+    let directors = [];
+    if (isTV && Array.isArray(d.created_by)) directors = d.created_by.map(p => ({ id: p.id, name: p.name }));
+    if (!directors.length && !isTV && c && Array.isArray(c.crew)) {
+        directors = c.crew.filter(p => p.job === 'Director').map(p => ({ id: p.id, name: p.name }));
+    }
+    const list = Array.isArray(d.cast_or_credits) ? d.cast_or_credits.map(String) : [];
+    const isDir = s => /\(director\)|^director:/i.test(s);
+    if (!directors.length && !isTV) directors = list.filter(isDir).map(s => ({ name: s.replace(/\s*\(director\)|^director:\s*/i, '').trim() }));
+    let cast = [];
+    if (c && Array.isArray(c.cast) && c.cast.length) {
+        cast = [...c.cast].sort((a, b) => (a.order ?? 999) - (b.order ?? 999)).map(p => ({ id: p.id, name: p.name }));
+    } else {
+        cast = list.filter(s => !isDir(s) && !/\((writer|producer|composer|creator)\)/i.test(s))
+            .map(s => ({ name: s.replace(/\s+as\s+.*$/i, '').trim() }));
+    }
+    const uniq = arr => { const seen = new Set(); return arr.filter(p => p.name && !seen.has(p.name) && seen.add(p.name)); };
+    return { directors: uniq(directors).slice(0, 2), cast: uniq(cast).slice(0, 3) };
+}
+
+function _renderPeople(data, movie) {
+    const box = el('streaming-details-people');
+    if (!box) return;
+    box.innerHTML = '';
+    if (!data) return;
+    const isTV = movie.media_type === 'tv';
+    const { directors, cast } = _peopleOf(data, isTV);
+    const line = (label, people, cls, role) => {
+        if (!people.length) return;
+        const row = document.createElement('div');
+        row.className = 'details-people-line';
+        const lab = document.createElement('span');
+        lab.className = 'details-people-label';
+        lab.textContent = label;
+        row.appendChild(lab);
+        people.forEach((p, i) => {
+            if (i) row.appendChild(document.createTextNode(', '));
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = `details-person ${cls}`;
+            b.textContent = p.name;
+            b.title = tr('searchThisPerson', 'Show their titles');
+            b.onclick = (e) => { e.stopPropagation(); if (window.vsSearchFrom) window.vsSearchFrom.person(p.name, { id: p.id, role }); };
+            row.appendChild(b);
+        });
+        box.appendChild(row);
+    };
+    line(isTV ? tr('createdBy', 'Created by') : (directors.length > 1 ? tr('directors', 'Directors') : tr('director', 'Director')),
+        directors, 'is-director', 'director');
+    line(tr('starring', 'Starring'), cast, 'is-cast', 'cast');
+}
+
+// "More like this" searches the catalog by meaning (its EmbeddingGemma 2 text vectors, through the Ask bar) with the
+// title's own description; the row under it stays the nearest titles by their stored vectors.
+(function _wireMoreLikeThis() {
+    const wire = () => {
+        const btn = el('btn-more-like-this');
+        if (!btn) return;
+        btn.onclick = (e) => {
+            e.stopPropagation();
+            const text = String((el('streaming-details-overview') || {}).textContent || '').replace(/["“”«»]/g, ' ').replace(/\s+/g, ' ').trim();
+            const title = String((el('streaming-details-title') || {}).textContent || '').replace(/["“”«»]/g, ' ').trim();
+            const look = (text || title).slice(0, 400);
+            if (!look || !window.vsSearchFrom) return;
+            window.vsSearchFrom.ask(`${_currentModalMediaType === 'tv' ? 'series' : 'films'} "${look}"`);
+        };
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire);
+    else wire();
+})();
+
 // ─── More like this ──────────────────────────────────────────────────────────
 // The nearest titles by meaning (vault-raggae's /v1/catalog/similar, known titles only), as one row of small
 // posters; a click opens that title in this modal. Hidden when the gateway is down or the title has no vector.
@@ -164,7 +279,10 @@ async function _loadSimilar(movie) {
     const row = el('streaming-similar-row');
     if (!box || !row) return;
     const token = ++_similarToken;
-    box.hidden = true;
+    // the section (its search button) is always shown; only the row of posters waits for the gateway's answer
+    const pager = box.querySelector('.streaming-similar-pager');
+    box.hidden = false;
+    if (pager) pager.hidden = true;
     row.innerHTML = '';
     if (!window.electronAPI || !window.electronAPI.raggaeSimilar || !movie || !movie.id) return;
     let cards = [];
@@ -212,7 +330,7 @@ async function _loadSimilar(movie) {
         };
         row.append(btn);
     }
-    box.hidden = false;
+    if (pager) pager.hidden = false;
     _similarPage = 0;
     _layoutSimilar();
 }
@@ -289,6 +407,7 @@ async function _setupMovieModal(movie) {
         const movieRes = await window.electronAPI.getTMDBMovie({ id: movie.id, language: window.tmdbLanguage() });
         if (movieRes && movieRes.success && movieRes.data) {
             window._currentModalImdbId = movieRes.data.imdb_id;
+            if (_currentModalTvId === movie.id) _renderPeople(movieRes.data, movie);
             _populateExternalBadges(movie.title, movie.id, 'movie', window._currentTrailerKey);
         }
     } catch (e) {
@@ -380,6 +499,7 @@ async function _setupTVModal(movie) {
         }
 
         const tvData = tvRes.data;
+        _renderPeople(tvData, movie);
 
         // Cache IMDB ID if available
         if (tvData.external_ids && tvData.external_ids.imdb_id) {

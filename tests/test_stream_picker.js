@@ -221,6 +221,23 @@ test('Deepbrid: a single episode before a pack; a link-less manual pick wins', (
     assert.strictEqual(pickDeepbridSource(ranked, { pick: bare }), bare);
 });
 
+test("languages: Comet's flag line read; a French release ranks first under a French preference", () => {
+    const { streamLanguages } = require('../src/realdebrid/search');
+    assert.deepStrictEqual(streamLanguages('📄 Intouchables.2011.Rus.Fre.mkv\n⭐ BluRay\n💾 15.3 GB 🔎 BitMagnet\n🌎/🇫🇷/🇷🇺'), ['multi', 'fr', 'ru']);
+    assert.deepStrictEqual(streamLanguages('📄 Intouchables (2011) FR [1080p]\n💾 2.2 GB\n🇫🇷'), ['fr']);
+    assert.deepStrictEqual(streamLanguages('📄 A title with a flag 🇫🇷 in it\n💾 1 GB'), [], 'only a line of flags counts');
+    assert.deepStrictEqual(streamLanguages('📄 no flags\n💾 1 GB'), []);
+    const fr = { quality: '1080p', desc: 'Intouchables (2011) FR [1080p] BluRay x264', type: 'Comet 1080p', size: '2.2 GB', languages: ['fr'] };
+    const en = { quality: '1080p', desc: 'The Intouchables 2011 1080p BluRay x264', type: 'Comet 1080p', size: '2.2 GB', languages: ['en'] };
+    const before = window.appSettings.streamLang;
+    try {
+        window.appSettings.streamLang = 'fr';
+        assert.strictEqual(rankTorrents([en, fr])[0], fr, 'the flag alone makes it French');
+        window.appSettings.streamLang = 'en';
+        assert.strictEqual(rankTorrents([fr, en])[0], en);
+    } finally { window.appSettings.streamLang = before; }
+});
+
 (async () => {
     let failed = 0;
     for (const [name, fn] of tests) {

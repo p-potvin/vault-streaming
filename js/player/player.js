@@ -223,7 +223,7 @@ function statusVideoFound(media) {
     window.showToast(window.currentLang === 'fr'
         ? 'Cette source a renvoyé une vidéo d\'erreur du fournisseur. Recherche d\'une autre source…'
         : 'That source returned a provider error video. Finding another source…', 'info');
-    if (typeof window.findOtherSources === 'function') window.findOtherSources();
+    if (typeof window.findOtherSources === 'function') window.findOtherSources({ auto: true });
 }
 
 let vp = null;
@@ -1211,7 +1211,9 @@ function initPlayer() {
         const container = el('quality-dropdown-container');
         if (!menu || !container) return;
         const list = Array.isArray(window.currentTorrentList) ? window.currentTorrentList : [];
-        if (!list.length) { container.style.display = 'none'; return; }
+        // "Other sources" is always offered while a title plays, even when nothing else is listed yet
+        const canSearch = !!window.activeStreamingMedia && typeof window.findOtherSources === 'function';
+        if (!list.length && !canSearch) { container.style.display = 'none'; return; }
         container.style.display = 'inline-block';
 
         // Group by quality label (4K/2160p/1080p/720p/...), keep the BEST-ranked
@@ -1234,11 +1236,14 @@ function initPlayer() {
         if (txt) txt.innerText = currentLabel ? currentLabel.toUpperCase() : 'AUTO';
 
         menu.innerHTML = '';
-        // a replayed last source lists only itself: offer the search for the other releases
-        if (list.length <= 1 && window.activeStreamingMedia && typeof window.findOtherSources === 'function') {
+        // every release of the title, listed at once to pick from (js/streaming/rd-flow.js findOtherSources)
+        if (canSearch) {
             const other = document.createElement('div');
+            other.className = 'quality-other-sources';
             other.style.cssText = 'padding:6px 12px; cursor:pointer; text-align:left; font-family:var(--font-mono); font-size:11px; color:var(--vault-slate); border-bottom:1px solid var(--vault-border);';
-            other.textContent = window.currentLang === 'fr' ? 'Autres sources…' : 'Other sources…';
+            other.textContent = tr('otherSources', 'Other sources…');
+            other.addEventListener('mouseenter', () => { other.style.color = 'var(--vault-accent)'; });
+            other.addEventListener('mouseleave', () => { other.style.color = 'var(--vault-slate)'; });
             other.addEventListener('click', (e) => {
                 e.stopPropagation();
                 menu.style.display = 'none';

@@ -125,8 +125,9 @@ window.renderTMDB = async function (query = '', append = false) {
         }
     }
 
-    // Ask results come in one ranked list: nothing to page through
+    // Ask results and a person's titles come in one ranked list: nothing to page through
     if (append && window.tmdbCurrentAsk && !window.tmdbCurrentQuery) return;
+    if (append && window.tmdbCurrentPerson && window.tmdbCurrentPerson.name === window.tmdbCurrentQuery) return;
 
     if (window.tmdbIsFetching && append) {
         console.log('[TMDB] Fetch already in progress, ignoring duplicate load-more call.');
@@ -167,7 +168,13 @@ window.renderTMDB = async function (query = '', append = false) {
         let response;
         const langCode = window.tmdbLanguage();
         const ask = !window.tmdbCurrentQuery ? window.tmdbCurrentAsk : null;
-        if (ask) {
+        // a name clicked in the details modal: that person's titles (the search box shows the name)
+        const person = window.tmdbCurrentPerson && window.tmdbCurrentQuery
+            && window.tmdbCurrentPerson.name === window.tmdbCurrentQuery ? window.tmdbCurrentPerson : null;
+        if (person && window.electronAPI.personCredits) {
+            response = await window.electronAPI.personCredits({ id: person.id, name: person.name, role: person.role, language: langCode });
+            if (loadMoreContainer) loadMoreContainer.style.display = 'none';
+        } else if (ask) {
             response = await window.electronAPI.raggaeAsk({
                 look: ask.look,
                 mediaType: window.tmdbCurrentMediaType,
@@ -304,6 +311,7 @@ window.renderTMDB = async function (query = '', append = false) {
             `;
             card.setAttribute('data-id', String(movie.id));
             if (typeof window.applyWatchStatusCues === 'function') window.applyWatchStatusCues(card, movie);
+            if (window.MyRatings) window.MyRatings.applyToCard(card, movie);
             window.attachPremiumHoverCard(card, movie);
             if (typeof window.attachCardTouchInteractions === 'function') window.attachCardTouchInteractions(card, movie);
             grid.appendChild(card);
@@ -482,6 +490,36 @@ function dropAskPart(key, rerender) {
 
 window.vsAskBar = { commit: commitAsk, clear: clearAsk, drop: dropAskPart };
 
+// Searches started from the details modal (a name, a pill, "More like this"): the modal closes (renderTMDB does it)
+// and the Discover grid shows the answer.
+function toDiscover() {
+    if (typeof window.switchStreamingSubtab === 'function') window.switchStreamingSubtab('discover');
+}
+window.vsSearchFrom = {
+    // a director or actor: their titles from TMDB, the most voted first
+    person(name, { id, role } = {}) {
+        if (!name) return;
+        toDiscover();
+        if (window.tmdbCurrentAsk) clearAsk(false);
+        window.tmdbCurrentPerson = { id: id || null, name, role: role || 'cast' };
+        const search = el('tmdb-search-input');
+        if (search) search.value = name;
+        clearTimeout(window._tmdbSearchDebounce);
+        window.renderTMDB(name);
+    },
+    // a sentence for the Ask bar: filters (kind, year, genre) and words searched by meaning
+    ask(sentence) {
+        if (!sentence) return;
+        toDiscover();
+        window.tmdbCurrentPerson = null;
+        const input = el('ask-input');
+        if (input) input.value = sentence;
+        const clear = el('ask-clear');
+        if (clear) clear.style.display = '';
+        commitAsk(sentence);
+    },
+};
+
 window.initTMDBListeners = function () {
     console.log('[tmdb] Initializing TMDB listeners...');
 
@@ -526,6 +564,7 @@ window.initTMDBListeners = function () {
             clearTimeout(window._tmdbSearchDebounce);
             const q = tmdbSearchInput.value.trim();
             if (q && window.tmdbCurrentAsk) clearAsk(false);   // the latest search wins
+            window.tmdbCurrentPerson = null;                    // typed: a title search again
             window._tmdbSearchDebounce = setTimeout(() => { window.renderTMDB(q); }, 380);
         });
     }

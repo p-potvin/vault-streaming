@@ -23,6 +23,28 @@ function magnetOf(hash, name) {
     return `magnet:?xt=urn:btih:${hash}&dn=${encodeURIComponent(String(name || '').trim())}${tr}`;
 }
 
+/**
+ * The audio languages Comet found for a release: its description ends with a line of flags ("🇫🇷", "🌎" for multi,
+ * "🌎/🇫🇷/🇷🇺"), which the list shows and filters by (French releases were there but could not be told apart).
+ * -> ['multi', 'fr', 'ru'] in that line's order; [] when it names none.
+ */
+const FLAG_LANG = { '🌎': 'multi', '🇫🇷': 'fr', '🇨🇦': 'fr', '🇧🇪': 'fr', '🇬🇧': 'en', '🇺🇸': 'en', '🇪🇸': 'es', '🇲🇽': 'es',
+    '🇩🇪': 'de', '🇮🇹': 'it', '🇵🇹': 'pt', '🇧🇷': 'pt', '🇷🇺': 'ru', '🇺🇦': 'uk', '🇯🇵': 'ja', '🇰🇷': 'ko', '🇨🇳': 'zh',
+    '🇮🇳': 'hi', '🇳🇱': 'nl', '🇵🇱': 'pl', '🇹🇷': 'tr', '🇸🇪': 'sv' };
+function streamLanguages(desc) {
+    const out = [];
+    for (const line of String(desc || '').split('\n')) {
+        // only a line made of flags (and slashes): a title may hold an emoji too
+        const t = line.trim();
+        if (!t || /[A-Za-z0-9]/.test(t)) continue;
+        for (const m of t.matchAll(/🌎|[\u{1F1E6}-\u{1F1FF}]{2}/gu)) {
+            const code = FLAG_LANG[m[0]];
+            if (code && !out.includes(code)) out.push(code);
+        }
+    }
+    return out;
+}
+
 async function fetchCometStreams(streamType, idParam, cleanTitle, base = COMET_STREAM_BASE) {
     if (!COMET_STREAM_BASE) return null;
     const url = `${base}/stream/${streamType}/${idParam}.json`;
@@ -91,7 +113,9 @@ async function fetchCometStreams(streamType, idParam, cleanTitle, base = COMET_S
             const hash = (s.infoHash || s.behaviorHints?.bingeGroup?.match(/[a-fA-F0-9]{40}/)?.[0] || '').toLowerCase();
             const magnet = hash ? magnetOf(hash, s.behaviorHints?.filename || cleanTitle) : '';
             const isCached = !!s.url && ((s.name && s.name.includes('⚡')) || (s.description && s.description.includes('⚡')));
+            const languages = streamLanguages(descStr);
             return {
+                languages,
                 quality,
                 // Raw Comet name, kept unprefixed so the debrid marker stays at
                 // the start where detection anchors. `type` below decorates it
@@ -201,4 +225,4 @@ function registerSearchHandlers(ipcMain) {
     });
 }
 
-module.exports = { registerSearchHandlers, imdbIdFor, magnetOf, PUBLIC_TRACKERS };
+module.exports = { registerSearchHandlers, imdbIdFor, magnetOf, PUBLIC_TRACKERS, streamLanguages };

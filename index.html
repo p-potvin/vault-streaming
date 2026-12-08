@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- v2.19.0 -->
+<!-- v2.20.0 -->
 <html lang="en">
 
 <head>
@@ -28,6 +28,7 @@
   <script src="js/icons.js" defer></script>
   <script src="js/icons.v2.js" defer></script>
   <script src="js/icon-hydrate.js" defer></script>
+  <script src="js/ratings.js" defer></script>
   <script src="js/settings/pill-tags.js" defer></script>
   <script src="js/settings/debrid-downloader.js" defer></script>
   <script src="js/settings/core.js" defer></script>
@@ -332,34 +333,14 @@
         class="settings-panel-close"><span data-icon="close"></span></button>
     </div>
     <div class="settings-panel-grid">
-      <!-- Column A: General & Subtitles -->
+      <!-- Column A: General (the subtitle settings moved to column B: the two columns are about as long) -->
       <div class="settings-col">
-        <span class="settings-section-heading" data-i18n="settingsGeneralHeading">General &amp; Subtitles</span>
+        <span class="settings-section-heading" data-i18n="settingsGeneralHeading">General</span>
         <div>
           <label for="settings-default-lang" data-i18n="settingAppLanguage" class="settings-label">App Language:</label>
           <select id="settings-default-lang" class="settings-select">
             <option value="en">English</option>
             <option value="fr">Français (fr-CA)</option>
-          </select>
-        </div>
-
-        <div>
-          <label for="settings-default-sub-lang" data-i18n="settingDefaultSubtitle" class="settings-label">Default Subtitle:</label>
-          <select id="settings-default-sub-lang" class="settings-select">
-            <option value="original" data-i18n="subOriginal">Original Language (Default)</option>
-            <option value="und" data-i18n="subNone">None / Off</option>
-            <option value="en">English (EN)</option>
-            <option value="fr">French (fr-CA)</option>
-          </select>
-        </div>
-
-        <div>
-          <label for="settings-sub-font-size" data-i18n="settingSubtitleFontSize" class="settings-label">Subtitle Font Size:</label>
-          <select id="settings-sub-font-size" class="settings-select">
-            <option value="12px" data-i18n="sizeSmall">12px (Small)</option>
-            <option value="16px" selected data-i18n="sizeMedium">16px (Medium)</option>
-            <option value="24px" data-i18n="sizeLarge">24px (Large)</option>
-            <option value="28px" data-i18n="sizeXLarge">28px (Extra Large)</option>
           </select>
         </div>
 
@@ -424,14 +405,8 @@
         </div>
 
 
-        <div>
-          <label for="settings-opensubtitles-key" data-i18n="settingOpenSubtitlesKey" class="settings-label">OpenSubtitles API Key:</label>
-          <input type="password" id="settings-opensubtitles-key" data-i18n-placeholder="openSubtitlesPlaceholder" class="search-box settings-api-key-input"
-            placeholder="Paste OpenSubtitles API Key here..." />
-        </div>
-
       </div>
-      <!-- Column B: Streaming & RTX VSR -->
+      <!-- Column B: Streaming, Subtitles & RTX VSR -->
       <div class="settings-col">
         <div class="settings-sub-group">
           <span id="label-stream-heading" class="settings-sub-heading" data-i18n="streamHeading">Streaming Settings</span>
@@ -461,6 +436,36 @@
             <select id="settings-watch-region" class="settings-select">
               <option value="US">United States</option>
             </select>
+          </div>
+        </div>
+
+        <div class="settings-sub-group">
+          <span class="settings-sub-heading" data-i18n="subtitlesHeading">Subtitles</span>
+
+          <div>
+            <label for="settings-default-sub-lang" data-i18n="settingDefaultSubtitle" class="settings-label">Default Subtitle:</label>
+            <select id="settings-default-sub-lang" class="settings-select">
+              <option value="original" data-i18n="subOriginal">Original Language (Default)</option>
+              <option value="und" data-i18n="subNone">None / Off</option>
+              <option value="en">English (EN)</option>
+              <option value="fr">French (fr-CA)</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="settings-sub-font-size" data-i18n="settingSubtitleFontSize" class="settings-label">Subtitle Font Size:</label>
+            <select id="settings-sub-font-size" class="settings-select">
+              <option value="12px" data-i18n="sizeSmall">12px (Small)</option>
+              <option value="16px" selected data-i18n="sizeMedium">16px (Medium)</option>
+              <option value="24px" data-i18n="sizeLarge">24px (Large)</option>
+              <option value="28px" data-i18n="sizeXLarge">28px (Extra Large)</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="settings-opensubtitles-key" data-i18n="settingOpenSubtitlesKey" class="settings-label">OpenSubtitles API Key:</label>
+            <input type="password" id="settings-opensubtitles-key" data-i18n-placeholder="openSubtitlesPlaceholder" class="search-box settings-api-key-input"
+              placeholder="Paste OpenSubtitles API Key here..." />
           </div>
         </div>
 
@@ -606,15 +611,8 @@
             onerror="this.src='data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMCIgaGVpZ2h0PSIyMCIgdmlld0JveD0iMCAwIDI0IDI0Ij48cmVjdCB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIGZpbGw9IiMxMTEiIHJ4PSIyIiByeT0iMiIvPjxyZWN0IHg9IjgiIHk9IjgiIHdpZHRoPSI4IiBoZWlnaHQ9IjgiIGZpbGw9IiM5OTkiIHJ4PSIyIiByeT0iMiIvPjwvc3ZnPg==';" />
         </div>
 
-        <!-- Modal Actions: Library & Follow -->
+        <!-- Modal Actions: Play first, then Watchlist & Follow -->
         <div class="streaming-details-actions">
-          <button id="btn-modal-library" class="btn-modal-action">
-            <span data-i18n="addToLibrary">Add to Library</span>
-          </button>
-          <button id="btn-modal-follow" class="btn-modal-action">
-            <span data-i18n="followShow">Follow Show</span>
-          </button>
-
           <!-- Movie Actions Container inside Left Column -->
           <div id="movie-actions-container">
             <button id="btn-stream-movie" data-i18n="playMovie">
@@ -623,15 +621,14 @@
                 <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
               </svg>Play Movie
             </button>
-            <button id="btn-watch-trailer-browser" data-i18n="watchTrailerYoutube">
-              <svg class="tab-icon modal-header-icon-margin" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-                <polyline points="15 3 21 3 21 9" />
-                <line x1="10" y1="14" x2="21" y2="3" />
-              </svg>Watch Trailer on YouTube
-            </button>
           </div>
+          <button id="btn-modal-library" class="btn-modal-action">
+            <span data-i18n="addToWatchlist">Add to Watchlist</span>
+          </button>
+          <button id="btn-modal-follow" class="btn-modal-action">
+            <span data-i18n="followShow">Follow Show</span>
+          </button>
+
         </div>
       </div>
 
@@ -640,26 +637,16 @@
         <div>
           <h2 id="streaming-details-title">Title</h2>
           <div class="streaming-details-meta">
-            <span id="streaming-details-year">2026</span>
-            <span id="streaming-details-genres">Sci-Fi, Drama</span>
+            <button type="button" id="streaming-details-year" class="details-pill">2026</button>
+            <span id="streaming-details-genres" class="details-pill-group"></span>
             <span id="streaming-details-rating"><span data-icon="star"
                 data-icon-style="width:13px;height:13px;vertical-align:middle;"></span> 8.5</span>
+            <button type="button" id="streaming-details-myrating" class="my-rating-modal-btn"></button>
           </div>
+          <div id="streaming-details-myrating-host"></div>
           <p id="streaming-details-overview"></p>
-          <!-- Watch Options & External Links Container -->
-          <div id="streaming-external-links">
-            <div class="streaming-external-links-header">
-              <svg class="tab-icon streaming-external-links-header-icon" viewBox="0 0 24 24" fill="none"
-                stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="12" r="10" />
-                <line x1="2" y1="12" x2="22" y2="12" />
-                <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
-              </svg><span data-i18n="externalLinks">External Watch & Trailer Links</span>
-            </div>
-            <div id="external-links-badges">
-              <!-- Badges will be dynamically populated here -->
-            </div>
-          </div>
+          <!-- Director / creators and the first three actors; a click searches them (js/streaming/details-modal.js) -->
+          <div id="streaming-details-people" class="streaming-details-people"></div>
         </div>
 
         <!-- Embed YouTube Trailer at bottom of Right Column, size-restricted -->
@@ -727,7 +714,11 @@
 
     <!-- More like this: nearest titles by meaning, from vault-raggae's catalog (hidden when it has none) -->
     <div id="streaming-similar" hidden>
-      <div class="streaming-external-links-header"><span data-i18n="moreLikeThis">More like this</span></div>
+      <div class="streaming-similar-head"><button type="button" id="btn-more-like-this" class="streaming-similar-search"
+          data-i18n-title="moreLikeThisTip" title="Search the catalog for titles that mean the same"><span
+            data-i18n="moreLikeThis">More like this</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7" /><path
+              d="M21 21l-4.3-4.3" /></svg></button></div>
       <div class="streaming-similar-pager">
         <button type="button" class="streaming-similar-arrow prev" id="streaming-similar-prev" aria-label="Previous"
           hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
