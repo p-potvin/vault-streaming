@@ -4,7 +4,7 @@ Read this first every session; update it before you stop. Keep it under about 20
 `docs/state/SESSIONS.md` (newest first) or a dated file under `docs/state/`. Hard rules are in `AGENTS.md`.
 
 Owner: agents
-Last updated: Sat, 12 Dec 2026 14:40 (Claude, cloud session, docs tidy)
+Last updated: Sat, 12 Dec 2026 14:15 (Claude, cloud session, docs tidy)
 
 ## Mandate
 
