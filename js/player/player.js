@@ -833,8 +833,10 @@ function initPlayer() {
         //     reset vp.src to '' on close. These aren't user-actionable.
         const modalHidden = el('video-modal').style.display !== 'flex';
         const srcEmpty = !vp.src || vp.src === window.location.href;
-        if (modalHidden || srcEmpty) {
-            console.log('[Video Player] Ignoring error during close/reset:', err && err.code);
+        // (c) one transcode session is being replaced by another (a seek, a reload, an audio switch)
+        const switching = !!(window.isTranscodeSwitching && window.isTranscodeSwitching());
+        if (modalHidden || srcEmpty || switching) {
+            console.log('[Video Player] Ignoring error during close/reset/switch:', err && err.code);
             return;
         }
         // A copied video the browser can't decode: the transcoder restarts it as H.264 at the same spot.
@@ -1446,10 +1448,20 @@ function initPlayer() {
 
     seekArea.addEventListener('click', (e) => {
         const rect = seekArea.getBoundingClientRect();
+        if (!rect.width) return;
+        // A transcoded stream (desktop and web client): the title's runtime may be known while the MediaSource has
+        // no duration yet, and a spot past the buffer restarts the transcode there at once.
+        if (window.isTranscodeActive && window.isTranscodeActive() && window.transcodeSeek && window.transcodeDuration) {
+            const dur = window.transcodeDuration();
+            if (dur > 0) {
+                const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+                if (window.transcodeSeek(ratio * dur)) return;
+            }
+        }
         // duration is NaN until metadata loads, and stays NaN when the source
         // failed — clicking the bar then threw "The provided double value is
         // non-finite" and left the player wedged on the previous title's frame.
-        if (!rect.width || !Number.isFinite(vp.duration) || vp.duration <= 0) return;
+        if (!Number.isFinite(vp.duration) || vp.duration <= 0) return;
         const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
         const target = ratio * vp.duration;
         if (Number.isFinite(target)) vp.currentTime = target;

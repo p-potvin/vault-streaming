@@ -1,121 +1,77 @@
-// tests/test_transcode_mse.js
-// Verifies MSE queue behavior, buffer slice cleanliness, and watermark flow control logic.
+// tests/test_transcode_mse.js — the transcode player's buffer decisions (js/player/transcode-buffer.js): chunk
+// slicing, the backpressure watermarks, pruning behind the playhead, and a full SourceBuffer that keeps its chunk.
+// Run: node tests/test_transcode_mse.js
 
 const assert = require('assert');
+const B = require('../js/player/transcode-buffer');
 
-// 1. Verify buffer slicing cleanly handles pooled and unaligned Buffer/Uint8Array
-function toCleanArrayBuffer(buf) {
-    if (!buf) return null;
-    if (buf instanceof ArrayBuffer) return buf;
-    if (ArrayBuffer.isView(buf)) {
-        return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
-    }
-    if (buf && buf.buffer && typeof buf.byteOffset === 'number' && typeof buf.byteLength === 'number') {
-        return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
-    }
-    if (buf && buf.data && Array.isArray(buf.data)) {
-        return new Uint8Array(buf.data).buffer;
-    }
-    return new Uint8Array(buf).buffer;
-}
+// 1. A chunk sliced out of a pooled Buffer keeps only its own bytes
+const pool = Buffer.alloc(100, 0xAA);
+const slice = pool.subarray(20, 30);
+slice.fill(0x55);
+const ab = B.toArrayBuffer(slice);
+assert.strictEqual(ab.byteLength, 10);
+assert.ok(new Uint8Array(ab).every((b) => b === 0x55));
+assert.strictEqual(B.toArrayBuffer({ data: [1, 2, 3] }).byteLength, 3);
+const raw = new ArrayBuffer(4);
+assert.strictEqual(B.toArrayBuffer(raw), raw);
+assert.strictEqual(B.toArrayBuffer(null), null);
+console.log('ok 1 chunk slicing');
 
-console.log('--- Test 1: Buffer Slicing & Offset Cleanliness ---');
-const parentBuf = Buffer.alloc(100, 0xAA);
-const sliceBuf = parentBuf.subarray(20, 30); // 10 bytes starting at byteOffset 20
-sliceBuf.fill(0x55);
+// 2. Forward buffer: inside a range, before the first range (a session's start), in a gap
+assert.strictEqual(B.forwardSeconds([[100, 140]], 110), 30);
+assert.strictEqual(B.forwardSeconds([[100, 140]], 99.5), 40);
+assert.strictEqual(B.forwardSeconds([[100, 140], [200, 210]], 150), 0);
+assert.strictEqual(B.forwardSeconds([], 10), 0);
+// a TimeRanges-like object works too
+const tr = { length: 1, start: () => 0, end: () => 50 };
+assert.strictEqual(B.forwardSeconds(tr, 20), 30);
+console.log('ok 2 forward buffer');
 
-const cleaned = toCleanArrayBuffer(sliceBuf);
-assert.strictEqual(cleaned.byteLength, 10, 'Cleaned buffer must be exactly 10 bytes');
-const view = new Uint8Array(cleaned);
-for (let i = 0; i < 10; i++) {
-    assert.strictEqual(view[i], 0x55, `Byte ${i} must match the sliced contents`);
-}
-console.log('Passed Test 1: Sliced buffer extracted with exact bounds.');
+// 3. Watermarks with hysteresis: pause above 35 s or 30 chunks, resume under 18 s and 15 chunks, else stay
+assert.strictEqual(B.watermark(40, 5, false), 'pause');
+assert.strictEqual(B.watermark(10, 35, false), 'pause');
+assert.strictEqual(B.watermark(25, 10, false), null);
+assert.strictEqual(B.watermark(25, 10, true), null);
+assert.strictEqual(B.watermark(10, 5, true), 'resume');
+assert.strictEqual(B.watermark(10, 20, true), null);
+assert.strictEqual(B.watermark(10, 5, false), null);   // running already: nothing to do
+console.log('ok 3 watermarks');
 
-console.log('--- Test 2: Queue Preserved on Append Failure (No Dropped Chunks) ---');
-// Mock SourceBuffer
+// 4. Pruning keeps 20 s behind the playhead and waits until 15 s can go
+assert.deepStrictEqual(B.pruneRange([[0, 300]], 100), [0, 80]);
+assert.strictEqual(B.pruneRange([[0, 300]], 30), null);         // only 10 s behind the 20 s kept
+assert.strictEqual(B.pruneRange([[3000, 3040]], 0), null);      // a session starting late, playhead not there yet
+assert.strictEqual(B.pruneRange([], 100), null);
+// a full buffer frees down to 5 s behind, and nothing when it is all ahead
+assert.deepStrictEqual(B.quotaEvictRange([[0, 300]], 100), [0, 95]);
+assert.strictEqual(B.quotaEvictRange([[98, 300]], 100), null);
+console.log('ok 4 pruning');
+
+// 5. The flush loop of js/player/transcode.js: a chunk leaves the queue only once appendBuffer takes it
 class MockSourceBuffer {
-    constructor() {
-        this.updating = false;
-        this.appends = [];
-        this.quotaHit = false;
-    }
-    appendBuffer(chunk) {
-        if (this.quotaHit) {
-            const err = new Error('Quota exceeded');
-            err.name = 'QuotaExceededError';
-            throw err;
-        }
-        this.appends.push(chunk);
+    constructor() { this.appends = []; this.full = false; }
+    appendBuffer(c) {
+        if (this.full) { const e = new Error('full'); e.name = 'QuotaExceededError'; throw e; }
+        this.appends.push(c);
     }
 }
-
 const sb = new MockSourceBuffer();
-const queue = [Buffer.from('chunk1'), Buffer.from('chunk2'), Buffer.from('chunk3')];
-let appending = false;
-
-function flushMock() {
-    if (sb.updating || appending || queue.length === 0) return;
-    const chunk = queue[0];
-    appending = true;
-    try {
-        sb.appendBuffer(chunk);
-        queue.shift(); // ONLY shift if appendBuffer did not throw!
-    } catch (e) {
-        appending = false;
-        if (e.name === 'QuotaExceededError') {
-            // Emulate quota recovery without dropping chunk
-            return;
-        }
-        throw e;
-    }
-    appending = false;
+const queue = ['c1', 'c2', 'c3'];
+function flush() {
+    if (!queue.length) return;
+    try { sb.appendBuffer(queue[0]); queue.shift(); } catch (e) { if (e.name !== 'QuotaExceededError') throw e; }
 }
+flush();
+sb.full = true; flush();
+assert.deepStrictEqual(queue, ['c2', 'c3'], 'a refused chunk stays at the head');
+sb.full = false; flush(); flush();
+assert.deepStrictEqual(sb.appends, ['c1', 'c2', 'c3']);
 
-// Successful append of chunk 1
-flushMock();
-assert.strictEqual(sb.appends.length, 1);
-assert.strictEqual(queue.length, 2);
-assert.strictEqual(queue[0].toString(), 'chunk2');
+// and transcode.js really is written that way (shift after appendBuffer, no drop on QuotaExceeded)
+const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'js', 'player', 'transcode.js'), 'utf8');
+assert.ok(/sb\.appendBuffer\(queue\[0\]\);\s*\n\s*queue\.shift\(\);/.test(src), 'transcode.js shifts only after appendBuffer');
+assert.ok(!/appendBuffer\(queue\.shift\(\)\)/.test(src), 'transcode.js no longer drops the chunk on a refused append');
+console.log('ok 5 no dropped chunks');
 
-// Quota error on chunk 2
-sb.quotaHit = true;
-flushMock();
-// Chunk 2 MUST remain at queue[0], NOT be dropped!
-assert.strictEqual(queue.length, 2, 'Queue must not lose chunk on QuotaExceededError');
-assert.strictEqual(queue[0].toString(), 'chunk2', 'chunk2 must stay at head of queue');
-assert.strictEqual(sb.appends.length, 1, 'SourceBuffer appends should still be 1');
-
-// Now clear quota condition (eviction occurred)
-sb.quotaHit = false;
-flushMock();
-assert.strictEqual(sb.appends.length, 2, 'chunk2 should now be appended');
-assert.strictEqual(sb.appends[1].toString(), 'chunk2');
-assert.strictEqual(queue.length, 1);
-assert.strictEqual(queue[0].toString(), 'chunk3');
-
-// Append chunk 3
-flushMock();
-assert.strictEqual(sb.appends.length, 3);
-assert.strictEqual(sb.appends[2].toString(), 'chunk3');
-assert.strictEqual(queue.length, 0);
-
-console.log('Passed Test 2: Queue preserves chunks across QuotaExceeded errors with zero data loss.');
-
-console.log('--- Test 3: Watermark Logic ---');
-function decideWatermark(forwardBufferSec, queueLen) {
-    if (forwardBufferSec > 35 || queueLen > 30) {
-        return 'pause';
-    } else if (forwardBufferSec < 18 && queueLen < 15) {
-        return 'resume';
-    }
-    return 'keep';
-}
-
-assert.strictEqual(decideWatermark(40, 5), 'pause', 'Should pause when forward buffer > 35s');
-assert.strictEqual(decideWatermark(10, 35), 'pause', 'Should pause when queue > 30');
-assert.strictEqual(decideWatermark(10, 5), 'resume', 'Should resume when forward buffer < 18s and queue < 15');
-assert.strictEqual(decideWatermark(25, 10), 'keep', 'Should maintain current state in hysteresis band');
-console.log('Passed Test 3: Backpressure watermark logic matches specs.');
-
-console.log('ALL TRANSCODE MSE TESTS PASSED!');
+console.log('ALL TRANSCODE MSE TESTS PASSED');
