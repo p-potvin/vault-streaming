@@ -7,7 +7,7 @@ Vault Streaming is a lightweight, high-performance desktop application for disco
 - **Streamlined Discovery**: Scrapes TMDB/TVDB for rich cover art, backdrops, and cast info to help you find your next watch.
 - **Library Tracking**: Keep track of the series and movies you are currently watching or have completed.
 - **Hardware AI Workflows**: Leverage your local GPU for advanced, real-time video upscaling and audio processing capabilities.
-- **Live AI Subtitles**: Enjoy real-time, multilingual AI transcription for your streams without the overhead of saving `.srt` files to your disk.
+- **AI Subtitles**: AI-generated and downloaded subtitles in the player. Live (real-time) transcription exists in the main process but has no player control yet (`docs/STATE.md`).
 - **Premium User Interface**: Features a beautiful, minimalist UI with smooth transitions and customizable themes (Warm and Console modes) out of the box.
 
 ## Development
