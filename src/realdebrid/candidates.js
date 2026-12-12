@@ -6,15 +6,31 @@
 // hash twice. This module removes what can never play and keeps one entry per torrent.
 const { detectDebridProvider } = require('../telemetry/debrid-stats');
 
-// Debrid subscriptions that have lapsed (Thu 19 Nov 2026: only Real-Debrid and Deepbrid are paid for). Comet may
-// still list them while its config names them; their links would fail or eat an attempt. Remove a service from this
-// list if its subscription comes back.
-const INACTIVE_PROVIDERS = new Set(['alldebrid', 'torbox']);
+// Debrid services that are always left out (Thu 19 Nov 2026: TorBox is not paid for). A service whose subscription
+// lapsed is also found in each answer: Comet then lists a "[❌] <service>" entry ("No active subscription"), see
+// lapsedProviders. AllDebrid used to be hardcoded here; it is now used again as soon as Comet stops reporting it lapsed.
+const INACTIVE_PROVIDERS = new Set(['torbox']);
 
 /** Comet's "🔄 Comet Sync — Sync debrid account library now." action. It has a url, but it is not a stream. */
 function isSyncEntry(t) {
     const text = `${t.name || ''} ${t.desc || ''}`;
     return /🔄/.test(t.name || '') || /sync debrid account library/i.test(text);
+}
+
+/** Comet's "[❌] alldebrid — No active subscription" entry: a service error, not a stream. */
+function isErrorEntry(t) {
+    return /^\s*\[\s*❌/.test(t.name || '');
+}
+
+/** The services Comet reports lapsed in this answer ("[❌] alldebrid"), by detectDebridProvider name. */
+function lapsedProviders(list) {
+    const out = new Set();
+    for (const t of list || []) {
+        if (!t || !isErrorEntry(t)) continue;
+        const p = detectDebridProvider(String(t.name || '').replace(/^\s*\[\s*❌\s*\]\s*/, ''));
+        if (p && p !== 'unknown' && p !== 'torrent') out.add(p);
+    }
+    return out;
 }
 
 // Higher wins when two entries carry the same torrent: a cached link, then any link, then a bare magnet.
@@ -23,21 +39,32 @@ function preference(t) {
 }
 
 /**
- * Drop sync actions and inactive services, then keep one entry per torrent (by info hash; by name + size when Comet
- * gave no hash). Order is preserved by first appearance.
+ * Drop sync actions, service errors and inactive services, then keep one entry per torrent (by info hash; by name +
+ * size when Comet gave no hash). Order is preserved by first appearance. When another service also has a link for the
+ * same torrent, the kept entry carries it as `alt`: Real-Debrid refuses many releases (copyright block, Sat 12 Dec
+ * 2026: every well-seeded release of tt8404614) that AllDebrid may still serve, and rd-flow.js tries `alt` then.
  */
 function filterAndDedupe(list) {
+    const lapsed = lapsedProviders(list);
     const byKey = new Map();
+    const linked = new Map();   // key -> every entry with a link, any service
     for (const raw of list || []) {
         if (!raw) continue;
         const t = { ...raw, provider: raw.provider || detectDebridProvider(raw.name) };
-        if (isSyncEntry(t)) continue;
-        if (INACTIVE_PROVIDERS.has(t.provider)) continue;
+        if (isSyncEntry(t) || isErrorEntry(t)) continue;
+        if (INACTIVE_PROVIDERS.has(t.provider) || lapsed.has(t.provider)) continue;
         const key = t.hash ? `h:${t.hash.toLowerCase()}` : `n:${(t.desc || t.name || '').toLowerCase()}|${t.size || ''}`;
+        if (t.url) linked.set(key, [...(linked.get(key) || []), t]);
         const prev = byKey.get(key);
         if (!prev || preference(t) > preference(prev)) byKey.set(key, t);
     }
-    return [...byKey.values()];
+    const out = [];
+    for (const [key, t] of byKey) {
+        const alt = (linked.get(key) || []).filter(o => o.provider !== t.provider)
+            .sort((a, b) => preference(b) - preference(a))[0];
+        out.push(alt ? { ...t, alt: { url: alt.url, name: alt.name, cached: !!alt.cached, provider: alt.provider } } : t);
+    }
+    return out;
 }
 
 /**
@@ -78,4 +105,4 @@ function episodeFit(text, season, episode) {
     return 'unknown';
 }
 
-module.exports = { INACTIVE_PROVIDERS, isSyncEntry, filterAndDedupe, episodeFit };
+module.exports = { INACTIVE_PROVIDERS, isSyncEntry, isErrorEntry, lapsedProviders, filterAndDedupe, episodeFit };

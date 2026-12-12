@@ -58,12 +58,15 @@ test('episode fit: single episode, ranges, season packs, other episodes', () => 
     assert.strictEqual(episodeFit('Anything at all', null, null), 'exact', 'films always fit');
 });
 
-test('candidates: no sync actions, no AllDebrid/TorBox, one entry per torrent', () => {
+test('candidates: no sync actions, one entry per torrent, Real-Debrid kept with the AllDebrid link as alt', () => {
     const { torrents } = pipeline(raw);
     assert.strictEqual(raw.length, 71);
     assert.ok(raw.some(isSyncEntry), 'the fixture has Comet Sync entries');
     assert.ok(!torrents.some(isSyncEntry), 'sync entries are not streams');
-    assert.ok(!torrents.some(t => /^\[(AD|TB)/.test(t.name)), 'lapsed services are dropped');
+    assert.ok(!torrents.some(t => /^\[(AD|TB)/.test(t.name)), 'Real-Debrid is preferred for the same torrent');
+    const withAlt = torrents.filter(t => t.alt);
+    assert.ok(withAlt.length > 0 && withAlt.every(t => t.alt.provider === 'alldebrid' && t.alt.url && t.alt.url !== t.url),
+        'the AllDebrid link of the same torrent rides along as alt');
     const hashes = torrents.map(t => t.hash);
     assert.strictEqual(new Set(hashes).size, hashes.length, 'one entry per hash');
     assert.strictEqual(torrents.length, 23, '23 distinct torrents');
@@ -236,6 +239,28 @@ test("languages: Comet's flag line read; a French release ranks first under a Fr
         window.appSettings.streamLang = 'en';
         assert.strictEqual(rankTorrents([fr, en])[0], en);
     } finally { window.appSettings.streamLang = before; }
+});
+
+test('candidates: a service Comet reports lapsed ([❌] alldebrid) is dropped, alt included; TorBox always', () => {
+    const { lapsedProviders, isErrorEntry } = require('../src/realdebrid/candidates');
+    const lapsedNote = { name: '[❌] alldebrid', desc: 'alldebrid: No active subscription.', url: 'https://example.invalid' };
+    assert.ok(isErrorEntry(lapsedNote));
+    assert.deepStrictEqual([...lapsedProviders([lapsedNote])], ['alldebrid']);
+    const torrents = filterAndDedupe([lapsedNote, ...raw]);
+    assert.ok(!torrents.some(isErrorEntry), 'the error entry is not a stream');
+    assert.ok(!torrents.some(t => t.alt || /^\[AD/.test(t.name)), 'no AllDebrid link at all while it is lapsed');
+    const tb = filterAndDedupe([{ name: '[TB⬇️] Comet 1080p', desc: 'x', hash: 'f'.repeat(40), url: 'https://example.invalid/tb' }]);
+    assert.strictEqual(tb.length, 0);
+});
+
+test('candidates: an AllDebrid cached link wins over an uncached Real-Debrid one, RD kept as alt', () => {
+    const h = 'a'.repeat(40);
+    const [t] = filterAndDedupe([
+        { name: '[RD⬇️] Comet 1080p', desc: 'Film.2019.1080p', hash: h, url: 'https://example.invalid/rd', cached: false },
+        { name: '[AD⚡] Comet 1080p', desc: 'Film.2019.1080p', hash: h, url: 'https://example.invalid/ad', cached: true },
+    ]);
+    assert.strictEqual(t.provider, 'alldebrid');
+    assert.strictEqual(t.alt.provider, 'realdebrid');
 });
 
 (async () => {

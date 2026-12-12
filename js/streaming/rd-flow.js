@@ -792,7 +792,7 @@ window.startRDDebridFlow = async function(torrent, movieTitle, index = 0) {
             tried++;
             statusText.innerHTML = `${boltIcon} ${fr ? 'Ouverture du flux Real-Debrid…' : 'Opening the Real-Debrid stream…'}<br><span style="font-size:10px; color:var(--vault-slate);">${fr ? 'Source' : 'Source'} ${i + 1}/${queue.length}${current.isRDCached ? ' ⚡' : ''}: ${window.escapeHtml(`${current.quality || ''} ${current.desc || ''}`)}</span>`;
 
-            const r = await window.electronAPI.streamRDTorrent({
+            let r = await window.electronAPI.streamRDTorrent({
                 magnet: current.magnet,
                 hash: current.hash,
                 url: current.url,
@@ -802,6 +802,21 @@ window.startRDDebridFlow = async function(torrent, movieTitle, index = 0) {
             if (cancelled()) {
                 console.log('[Real-Debrid] Flow cancelled during source', i + 1);
                 return;
+            }
+            // The same torrent through another service (candidates.js `alt`, e.g. AllDebrid): Real-Debrid refuses
+            // many releases outright (copyright block) that another service still serves.
+            if (!(r && r.success) && current.alt && current.alt.url && Date.now() - started <= budgetMs) {
+                console.log(`[streaming] source ${i + 1}: trying ${current.alt.provider} for the same release`);
+                const r2 = await window.electronAPI.streamRDTorrent({
+                    magnet: current.magnet, hash: current.hash, url: current.alt.url, name: current.alt.name,
+                    cached: !!current.alt.cached,
+                });
+                if (cancelled()) return;
+                if (r2 && r2.success) r = r2;
+                else if (r2 && r2.notCachedYet && !(r && r.notCachedYet)) {
+                    // that service is downloading it: wait on its link instead
+                    notReady.push({ ...current, url: current.alt.url, name: current.alt.name });
+                }
             }
             if (r && r.success) {
                 response = { ...r, magnet: current.magnet, hash: current.hash, source: current };

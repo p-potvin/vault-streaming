@@ -4,7 +4,7 @@ Read this first every session; update it before you stop. Keep it under about 20
 `docs/state/SESSIONS.md` (newest first) or a dated file under `docs/state/`. Hard rules are in `AGENTS.md`.
 
 Owner: agents
-Last updated: Sat, 12 Dec 2026 15:56 (Claude, cloud session, transcode backpressure: the code part of Next action 9)
+Last updated: Sat, 12 Dec 2026 19:10 (Claude, workstation session: AllDebrid used again when renewed, alt link per torrent)
 
 ## Mandate
 
@@ -15,8 +15,10 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## Live now
 
-- **2.21.0** on `main` (Sat, 12 Dec 2026: transcode backpressure, buffer pruning, seek-bar restart). The desktop
-  app and the web server on Clopeux-Desktop still run 2.20.1 until someone pulls and restarts (Next action 1).
+- **2.21.1** on `main` (Sat, 12 Dec 2026: AllDebrid is used again as soon as Comet stops reporting it lapsed; each
+  torrent carries the other service's link as `alt`, tried when Real-Debrid refuses). 2.21.0 the same day: transcode
+  backpressure, buffer pruning, seek-bar restart. The desktop app and the web server on Clopeux-Desktop still run
+  2.20.1 until someone pulls and restarts (Next action 1).
 - Web client: `web/server.js` on 8722, the **VaultStreamingWeb runnable** (vault-runnables; the old Windows task
   stays disabled on purpose). greencloud nginx serves `streaming.vaultwares.ca`, tailnet only (`web/service/`).
 - Comet on OVH (`100.67.25.118`) holds the debrid keys; the app never calls a debrid service directly.
@@ -61,10 +63,16 @@ Checked against the code on Sat, 12 Dec 2026; the July docs that listed these ar
 
 ## Operator asks
 
-- None.
+- **Renew AllDebrid** (Sat, 12 Dec 2026). Comet answers "[❌] alldebrid: No active subscription" on every title.
+  Real-Debrid refuses every well-seeded release of some films (copyright block: "Les 2 Papes", tt8404614, 0 of 131
+  cached, the 24- and 22-seed releases answered the 410,511 B status video); Deepbrid had it at 2 % after 20 min at
+  5 MB/s. No code change needed after renewal (2.21.1 reads the lapsed state from Comet each search).
 
 ## Decisions on record
 
+- Sat, 12 Dec 2026, Claude: a lapsed service is read from Comet's "[❌] <service>" entry instead of a hardcoded list
+  (`src/realdebrid/candidates.js`; TorBox stays hardcoded off). A torrent offered by two services keeps the better
+  entry and the other's link as `alt`; `rd-flow.js` tries `alt` right after a failure, within the same time budget.
 - Sat, 12 Dec 2026, Claude: the iOS catch-up was redone on current `main`, not merged from PR #39's branch: `main` had
   moved on (session ids, timestampOffset, HLS for Safari), so only the buffer handling, the MP4 option and the
   seek-bar restart were carried over. `web/service/start-web.ps1`'s comment now names the runnable.
