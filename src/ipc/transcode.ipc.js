@@ -19,6 +19,23 @@ let transcodeProcess = null;
 let transcodeEvent = null;
 let transcodeSession = 0;   // each start gets an id: a killed ffmpeg's late chunks / exit can't reach the next session
 
+/** Backpressure from the renderer: stop / start reading ffmpeg's output. A paused stdout lets the pipe fill, so
+ *  ffmpeg blocks and stops pulling the source. `session` (when given) must be the running one: a late call for a
+ *  session that was replaced must not stall the new one. True when the state changed. */
+function setOutputPaused(paused, session = null) {
+    const proc = transcodeProcess;
+    if (!proc || !proc.stdout) return false;
+    if (session != null && Number(session) !== transcodeSession) return false;
+    if (proc.stdout.isPaused() === paused) return false;
+    try {
+        if (paused) proc.stdout.pause(); else proc.stdout.resume();
+        return true;
+    } catch (err) {
+        console.warn('[transcode] pause/resume failed:', err.message);
+        return false;
+    }
+}
+
 // Cache the encoder decision (probing ffmpeg -encoders is a spawn we do once).
 let _cachedEncoder = null;
 
@@ -55,7 +72,11 @@ function mseCodecFor(height) {
 const TONEMAP = 'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,'
     + 'zscale=t=bt709:m=bt709:r=tv,format=yuv420p';
 
-function buildArgs({ url, startTime, targetHeight, encoder, audioIndex = null, copyVideo = false, hdr = false }) {
+// emptyMoov: true (the default) writes an empty moov first, the init segment MediaSource needs. false gives the
+// regular progressive form (a moov describing the first fragment, then moof fragments), which a native <video>
+// element plays from a plain HTTP response more reliably (web/transcode-route.js).
+function buildArgs({ url, startTime, targetHeight, encoder, audioIndex = null, copyVideo = false, hdr = false,
+                     emptyMoov = true }) {
     const nv = encoder === 'h264_nvenc';
     const args = [];
     // Fast input-seek (RD supports range requests). Placed before -i.
@@ -73,9 +94,10 @@ function buildArgs({ url, startTime, targetHeight, encoder, audioIndex = null, c
     );
 
     // Explicit stream selection when switching audio track. Without -map, ffmpeg
-    // picks the highest-channel audio, which is exactly the foreign-dub trap.
+    // picks the highest-channel audio, which is exactly the foreign-dub trap. The trailing `?` makes a stream the
+    // source doesn't have (a stale audio index) optional instead of a failed start.
     if (audioIndex !== null && audioIndex !== undefined) {
-        args.push('-map', '0:v:0', '-map', `0:a:${audioIndex}`);
+        args.push('-map', '0:v:0?', '-map', `0:a:${audioIndex}?`);
     }
 
     if (copyVideo) {
@@ -99,8 +121,8 @@ function buildArgs({ url, startTime, targetHeight, encoder, audioIndex = null, c
     args.push(
         // Re-encode audio to AAC-LC (source is often EAC3/DTS — not MSE-playable).
         '-c:a', 'aac', '-b:a', '160k', '-ac', '2',
-        // Fragmented MP4 so it can be fed to MediaSource as it is produced.
-        '-movflags', 'frag_keyframe+empty_moov+default_base_moof',
+        // Fragmented MP4 so it can be played as it is produced.
+        '-movflags', emptyMoov ? 'frag_keyframe+empty_moov+default_base_moof' : 'frag_keyframe+default_base_moof',
         '-f', 'mp4',
         'pipe:1'
     );
@@ -204,10 +226,15 @@ function registerTranscodeIpc(ipcMain) {
         return { success: true };
     });
 
-    console.log('[transcode] IPC handlers registered (transcode-stream-start/stop).');
+    ipcMain.handle('transcode-stream-pause', async (_event, { session = null } = {}) =>
+        ({ success: true, changed: setOutputPaused(true, session) }));
+    ipcMain.handle('transcode-stream-resume', async (_event, { session = null } = {}) =>
+        ({ success: true, changed: setOutputPaused(false, session) }));
+
+    console.log('[transcode] IPC handlers registered (transcode-stream-start/stop/pause/resume).');
 }
 
 // buildArgs/pickH264Encoder are also used by the web client (web/transcode-route.js),
 // which pipes the same fragmented MP4 straight down an HTTP response instead of
 // chunking it to a MediaSource. Same ffmpeg invocation, different transport.
-module.exports = { registerTranscodeIpc, buildArgs, pickH264Encoder };
+module.exports = { registerTranscodeIpc, buildArgs, pickH264Encoder, setOutputPaused };

@@ -1,7 +1,8 @@
 # start-web.ps1 — launch the Vault Streaming web client as a persistent service.
 #
-# Run by the "VaultStreamingWeb" scheduled task at boot. greencloud's nginx is the
-# only intended front door; it injects the auth token so viewers never handle it.
+# Run by the VaultStreamingWeb runnable (vault-runnables; the old scheduled task of that name stays disabled on
+# purpose). greencloud's nginx is the only intended front door; it injects the auth token so viewers never handle
+# it.
 #
 # Binds 0.0.0.0, NOT the Tailscale address. Tailscale on Windows hands inbound
 # peer connections to a local proxy, so a socket bound only to 100.71.101.21

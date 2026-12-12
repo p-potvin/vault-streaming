@@ -43,19 +43,72 @@
     };
 
     // ── MediaSource plumbing ────────────────────────────────────────────────
+    // Buffer decisions (backpressure watermarks, pruning) live in js/player/transcode-buffer.js.
+    const B = window.VWTranscodeBuffer;
     let ms = null, sb = null, queue = [], appending = false, active = false;
     let session = null;          // { url, height, opts, start, id, copied, reencoded }
     let restarting = false;
     // a copy-failure recovery is starting: errors of the session it replaces (and <video> errors before the new
     // session exists) are expected; the new session's own errors are not
     let pendingRecovery = false;
+    // from the stop of the old session until the new one's MediaSource opens: <video> errors are the old source's
+    let switching = false;
+    let switchTimer = null;
+    let evicting = false;        // an sb.remove() is running; appends wait for its updateend
+    let ffmpegPaused = false;    // backpressure: the main process stopped reading ffmpeg's output
     const retired = new WeakSet();
 
+    function setFfmpegPaused(paused) {
+        if (!active || !session || ffmpegPaused === paused) return;
+        ffmpegPaused = paused;
+        const api = window.electronAPI;
+        const call = paused ? api && api.transcodeStreamPause : api && api.transcodeStreamResume;
+        if (typeof call === 'function') {
+            try { Promise.resolve(call({ session: session.id })).catch(() => {}); } catch (_) {}
+        }
+    }
+
+    // Pause ffmpeg when enough is buffered ahead or queued, resume when it runs low.
+    function checkWatermarks() {
+        if (!active || !B) return;
+        const vp = el('video-player');
+        const ahead = vp && sb ? B.forwardSeconds(sb.buffered, vp.currentTime) : 0;
+        const w = B.watermark(ahead, queue.length, ffmpegPaused);
+        if (w) setFfmpegPaused(w === 'pause');
+    }
+
+    // Drop what is well behind the playhead so a long film never fills the SourceBuffer.
+    function pruneBehind() {
+        if (!sb || !B || evicting || appending || sb.updating) return;
+        const vp = el('video-player');
+        let r = null;
+        try { r = vp ? B.pruneRange(sb.buffered, vp.currentTime) : null; } catch (_) { return; }
+        if (!r) return;
+        try { evicting = true; sb.remove(r[0], r[1]); } catch (e) { evicting = false; }
+    }
+
     function flush() {
-        if (!sb || appending || sb.updating || queue.length === 0) return;
+        if (!sb || appending || evicting || sb.updating || queue.length === 0) return;
         appending = true;
-        try { sb.appendBuffer(queue.shift()); }
-        catch (e) { appending = false; /* QuotaExceeded etc. — drop and continue */ }
+        try {
+            sb.appendBuffer(queue[0]);
+            queue.shift();             // only once the SourceBuffer took it: a refused chunk is retried, never dropped
+            checkWatermarks();
+        } catch (e) {
+            appending = false;
+            if (e && e.name === 'QuotaExceededError') {
+                // Full: stop ffmpeg, free what is behind the playhead and append the same chunk again on updateend.
+                // With nothing behind to free, the next timeupdate (playback using the buffer) tries again.
+                setFfmpegPaused(true);
+                const vp = el('video-player');
+                const r = B && vp ? B.quotaEvictRange(sb.buffered, vp.currentTime) : null;
+                if (r) { try { evicting = true; sb.remove(r[0], r[1]); } catch (_) { evicting = false; } }
+                return;
+            }
+            console.error('[transcode] appendBuffer failed:', e && e.message);
+            const s = session;
+            if (s && !window.transcodeRecover('appendBuffer: ' + (e && e.message), s)) fallbackDirect(s.url, 'appendBuffer failed');
+        }
     }
 
     function teardownListeners() {
@@ -64,13 +117,20 @@
     }
 
     window.isTranscodeActive = function () { return active; };
+    /** True while one transcode session is being replaced by another: <video> errors then belong to the old one. */
+    window.isTranscodeSwitching = function () { return switching; };
 
     window.stopTranscode = async function () {
         active = false;
         teardownListeners();
-        queue = []; appending = false;
+        queue = []; appending = false; evicting = false; ffmpegPaused = false;
         try { await window.electronAPI.transcodeStreamStop(); } catch (_) {}
-        try { if (sb && ms && ms.readyState === 'open') ms.removeSourceBuffer(sb); } catch (_) {}
+        try {
+            if (sb && ms && ms.readyState === 'open') {
+                if (sb.updating) { try { sb.abort(); } catch (_) {} }
+                ms.removeSourceBuffer(sb);
+            }
+        } catch (_) {}
         sb = null; ms = null; session = null;
         hideBadge();
     };
@@ -132,6 +192,10 @@
     window.startTranscodePlayback = async function (url, targetHeight, startTime, opts = {}) {
         const vp = el('video-player');
         if (!vp) return false;
+        switching = true;
+        // never left on: a MediaSource that does not open must not hide the player's errors for good
+        clearTimeout(switchTimer);
+        switchTimer = setTimeout(() => { switching = false; }, 10000);
         await window.stopTranscode(); // clean any previous session
         const start = Math.max(0, Number(startTime) || 0);
         // startPaused (a reload of a paused stream) applies to this start only, not to the session's later restarts
@@ -149,11 +213,13 @@
                 forceReencode: !!(opts && opts.forceReencode),
             });
         } catch (e) {
+            switching = false;
             fallbackDirect(url, 'start threw: ' + e.message);
             return false;
         }
         if (!res || !res.success) {
             pendingRecovery = false;
+            switching = false;
             fallbackDirect(url, res && res.error);
             return false;
         }
@@ -169,11 +235,14 @@
         const thisSession = session;
         pendingRecovery = false;      // from here, errors are this session's own
         ms = new MediaSource();
-        vp.src = URL.createObjectURL(ms);
+        const msUrl = URL.createObjectURL(ms);
+        vp.src = msUrl;
         let positioned = false;
 
         ms.addEventListener('sourceopen', () => {
+            try { URL.revokeObjectURL(msUrl); } catch (_) {}
             if (!active || session !== thisSession) return;
+            switching = false;
             try {
                 const dur = Number(opts && opts.durationSec);
                 if (Number.isFinite(dur) && dur > start) ms.duration = dur;   // the clock and seek bar show the title
@@ -182,12 +251,15 @@
                 sb.timestampOffset = start;                                   // chunks land at their real time
                 sb.addEventListener('updateend', () => {
                     appending = false;
+                    evicting = false;
                     if (!positioned && start > 0 && vp.buffered.length) {
                         positioned = true;
                         restarting = true;
                         try { vp.currentTime = start; } catch (_) {}
                         setTimeout(() => { restarting = false; }, 500);
                     }
+                    checkWatermarks();
+                    pruneBehind();
                     flush();
                 });
                 sb.addEventListener('error', (e) => {
@@ -203,10 +275,9 @@
         teardownListeners();
         window.electronAPI.onTranscodeChunk(({ buffer, session: id }) => {
             if (!active || (id != null && id !== thisSession.id)) return;
-            const ab = buffer instanceof ArrayBuffer ? buffer
-                : (buffer && buffer.buffer) ? buffer.buffer
-                : buffer;
-            if (ab) { queue.push(ab); flush(); }
+            const ab = B ? B.toArrayBuffer(buffer)
+                : buffer instanceof ArrayBuffer ? buffer : (buffer && buffer.buffer) ? buffer.buffer : buffer;
+            if (ab && ab.byteLength !== 0) { queue.push(ab); checkWatermarks(); flush(); }
         });
         window.electronAPI.onTranscodeStatus(({ type, error, session: id }) => {
             if (!active || (id != null && id !== thisSession.id)) return;
@@ -220,11 +291,41 @@
         return true;
     };
 
-    // A seek outside what is buffered: restart ffmpeg at the new position (debounced while scrubbing).
     let seekTimer = null;
+
+    /** The title's runtime for the running transcode: the MediaSource duration when it was set, else the probe's. */
+    window.transcodeDuration = function () {
+        if (!active || !session) return 0;
+        const vp = el('video-player');
+        if (vp && Number.isFinite(vp.duration) && vp.duration > 0) return vp.duration;
+        const d = Number(session.opts && session.opts.durationSec);
+        return Number.isFinite(d) && d > 0 ? d : 0;
+    };
+
+    /** Seek a transcoded stream to `t` seconds: inside the buffer the <video> seeks; outside it ffmpeg restarts
+     *  there at once (a seek-bar click, where the debounce of a drag is not needed). False when no transcode runs. */
+    window.transcodeSeek = function (t) {
+        const vp = el('video-player');
+        if (!active || !session || !vp || !Number.isFinite(t)) return false;
+        const at = Math.max(0, t);
+        if (isBuffered(vp, at)) { try { vp.currentTime = at; } catch (_) {} return true; }
+        clearTimeout(seekTimer);
+        return window.transcodeRestart(at, { paused: vp.paused });
+    };
+
+    // A seek outside what is buffered: restart ffmpeg at the new position (debounced while scrubbing).
     document.addEventListener('DOMContentLoaded', () => {
         const vp = el('video-player');
         if (!vp) return;
+        // playback used some buffer: drop what is behind, resume ffmpeg when it runs low, retry a refused chunk
+        vp.addEventListener('timeupdate', () => {
+            if (!active || !sb) return;
+            checkWatermarks();
+            pruneBehind();
+            flush();
+        });
+        // stalled: whatever the watermarks said, ffmpeg has to run
+        vp.addEventListener('waiting', () => { if (active) setFfmpegPaused(false); });
         vp.addEventListener('seeking', () => {
             if (!active || !session || restarting) return;
             const t = vp.currentTime;

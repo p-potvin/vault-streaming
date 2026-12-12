@@ -52,7 +52,10 @@ function registerTranscodeRoute(app) {
         }
 
         const encoder = pickH264Encoder();
-        const args = buildArgs({ url: src, startTime, targetHeight, encoder, audioIndex, copyVideo: false });
+        // emptyMoov: false: a native <video> reads this response, not MediaSource, and plays the progressive form
+        // (a moov describing the first fragment) more reliably than an empty moov.
+        const args = buildArgs({ url: src, startTime, targetHeight, encoder, audioIndex, copyVideo: false,
+                                 emptyMoov: false });
 
         // NOTE for whoever adds seeking: `-ss` restarts output timestamps at
         // zero, so with t>0 video.currentTime reports time-since-seek, not
