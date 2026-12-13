@@ -1,7 +1,13 @@
 // src/realdebrid/search.js - torrent source discovery (Comet primary, Torrentio/EZTV/YTS fallbacks)
 const { fetchWithTimeout, checkRealDebridCache, COMET_STREAM_BASE, COMET_CACHED_PACKS_BASE } = require("./client");
 const { recordResolve, detectDebridProvider } = require("../telemetry/debrid-stats");
-const { filterAndDedupe, episodeFit } = require("./candidates");
+const { filterAndDedupe, episodeFit, cacheFlagMeaningful } = require("./candidates");
+
+/** Comet marked this entry cached (⚡ with a link) and its service's ⚡ means something (not Real-Debrid, candidates.js). */
+function isCometCached(s) {
+    const flagged = !!s.url && ((s.name && s.name.includes('⚡')) || (s.description && s.description.includes('⚡')));
+    return flagged && cacheFlagMeaningful(detectDebridProvider(s.name));
+}
 
 // The magnet handed to Deepbrid (Comet keeps each torrent's own trackers server-side and does not return them).
 // Fri 20 Nov 2026: with one dead tracker (coppersurfer, offline for years) and one live one, Deepbrid sat on
@@ -87,14 +93,13 @@ async function fetchCometStreams(streamType, idParam, cleanTitle, base = COMET_S
     // used here matched ordinary release titles (NORDiC, ADDiCT, HDR) and filed
     // those results under the wrong service.
     try {
-        const isStreamCached = (s) => !!s.url && ((s.name && s.name.includes('⚡')) || (s.description && s.description.includes('⚡')));
-        recordResolve(streams.map((s) => ({ name: s.name, cached: isStreamCached(s) })));
+        recordResolve(streams.map((s) => ({ name: s.name, cached: isCometCached(s) })));
         const counts = {};
         for (const s of streams) {
             const provider = detectDebridProvider(s.name);
             counts[provider] = (counts[provider] || 0) + 1;
         }
-        console.log('[Comet] provider breakdown:', counts, `cached: ${streams.filter(isStreamCached).length}`);
+        console.log('[Comet] provider breakdown:', counts, `cached: ${streams.filter(isCometCached).length}`);
     } catch (e) {
         console.warn('[Comet] provider breakdown failed:', e.message);
     }
@@ -112,7 +117,7 @@ async function fetchCometStreams(streamType, idParam, cleanTitle, base = COMET_S
             const seeds = seedsMatch ? seedsMatch[1] : '—';
             const hash = (s.infoHash || s.behaviorHints?.bingeGroup?.match(/[a-fA-F0-9]{40}/)?.[0] || '').toLowerCase();
             const magnet = hash ? magnetOf(hash, s.behaviorHints?.filename || cleanTitle) : '';
-            const isCached = !!s.url && ((s.name && s.name.includes('⚡')) || (s.description && s.description.includes('⚡')));
+            const isCached = isCometCached(s);
             const languages = streamLanguages(descStr);
             return {
                 languages,
@@ -123,8 +128,10 @@ async function fetchCometStreams(streamType, idParam, cleanTitle, base = COMET_S
                 name: nameStr,
                 // Comet's own name already carries the provider marker (e.g. [TB⚡],
                 // [RD⚡], [RD⬇️]). Lapsed services are dropped afterwards (candidates.js).
-                // Prepend ⚡ only if genuinely cached; otherwise show download symbol.
-                type: (isCached ? '⚡ ' : (nameStr.includes('⬇️') ? '⬇️ ' : '')) + 'Comet ' + nameStr.split('\n')[0].trim(),
+                // Prepend ⚡ only if genuinely cached; otherwise show download symbol. A Real-Debrid ⚡ is a guess, so it
+                // is not shown ([RD⚡] reads [RD]).
+                type: (isCached ? '⚡ ' : (nameStr.includes('⬇️') ? '⬇️ ' : '')) + 'Comet '
+                    + (isCached ? nameStr : nameStr.replace(/^(\[\s*[A-Za-z]{2})⚡/, '$1')).split('\n')[0].trim(),
                 size,
                 seeds,
                 peers: '—',
@@ -225,4 +232,4 @@ function registerSearchHandlers(ipcMain) {
     });
 }
 
-module.exports = { registerSearchHandlers, imdbIdFor, magnetOf, PUBLIC_TRACKERS, streamLanguages };
+module.exports = { registerSearchHandlers, isCometCached, imdbIdFor, magnetOf, PUBLIC_TRACKERS, streamLanguages };

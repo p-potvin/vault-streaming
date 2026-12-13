@@ -11,6 +11,16 @@ const { detectDebridProvider } = require('../telemetry/debrid-stats');
 // lapsedProviders. AllDebrid used to be hardcoded here; it is now used again as soon as Comet stops reporting it lapsed.
 const INACTIVE_PROVIDERS = new Set(['torbox']);
 
+/**
+ * Whether a service's ⚡ means anything. Real-Debrid no longer tells anyone what it has cached: Comet's [RD⚡] is a
+ * guess (Aug 2026: 112 "cached" for tt8404614, every one a placeholder), so a Real-Debrid entry is never treated as
+ * cached; it is tried like any other and the size probe decides. AllDebrid (and the others) still answer a cache check.
+ */
+const NO_CACHE_SIGNAL = new Set(['realdebrid']);
+function cacheFlagMeaningful(provider) {
+    return !NO_CACHE_SIGNAL.has(provider);
+}
+
 /** Comet's "🔄 Comet Sync — Sync debrid account library now." action. It has a url, but it is not a stream. */
 function isSyncEntry(t) {
     const text = `${t.name || ''} ${t.desc || ''}`;
@@ -51,6 +61,7 @@ function filterAndDedupe(list) {
     for (const raw of list || []) {
         if (!raw) continue;
         const t = { ...raw, provider: raw.provider || detectDebridProvider(raw.name) };
+        if (t.cached && !cacheFlagMeaningful(t.provider)) t.cached = false;
         if (isSyncEntry(t) || isErrorEntry(t)) continue;
         if (INACTIVE_PROVIDERS.has(t.provider) || lapsed.has(t.provider)) continue;
         const key = t.hash ? `h:${t.hash.toLowerCase()}` : `n:${(t.desc || t.name || '').toLowerCase()}|${t.size || ''}`;
@@ -105,4 +116,4 @@ function episodeFit(text, season, episode) {
     return 'unknown';
 }
 
-module.exports = { INACTIVE_PROVIDERS, isSyncEntry, isErrorEntry, lapsedProviders, filterAndDedupe, episodeFit };
+module.exports = { INACTIVE_PROVIDERS, cacheFlagMeaningful, isSyncEntry, isErrorEntry, lapsedProviders, filterAndDedupe, episodeFit };
