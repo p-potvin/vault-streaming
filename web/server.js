@@ -54,24 +54,27 @@ const { IpcBridge, encode } = require('./ipc-bridge');
 const { limitSearchResult, maxGB, maxHeight } = require('./source-limits');
 
 // ── Settings (mirrors main.js; same file as the desktop app) ────────────────
+const userStateSync = require('../src/user-state-sync');
 const settingsPath = path.join(USER_DATA, 'vault-settings.json');
 function loadSettings() {
+    let settings = { folders: [], mutePreviews: false, tmdbBearerToken: process.env.TMDB_BEARER_TOKEN };
     try {
         if (fs.existsSync(settingsPath)) {
-            const settings = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+            settings = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
             if (settings.mutePreviews === undefined) settings.mutePreviews = false;
             settings.tmdbBearerToken = process.env.TMDB_BEARER_TOKEN;
-            return settings;
         }
     } catch (e) {
         console.warn('[web:settings] Could not read settings:', e.message);
     }
-    return { folders: [], mutePreviews: false, tmdbBearerToken: process.env.TMDB_BEARER_TOKEN };
+    try { userStateSync.mergeIntoSettings(settings); } catch (e) { console.warn('[web:settings] user-state merge failed:', e.message); }
+    return settings;
 }
 async function saveSettings(settings) {
     try {
         await fs.promises.mkdir(USER_DATA, { recursive: true });
         await fs.promises.writeFile(settingsPath, JSON.stringify(settings, null, 2), 'utf8');
+        userStateSync.pushFromSettings(settings).catch((e) => console.warn('[web:settings] user-state push failed:', e.message));
         return true;
     } catch (e) {
         console.error('[web:settings] Failed to save settings:', e.message);

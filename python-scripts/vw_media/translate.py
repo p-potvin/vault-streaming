@@ -36,7 +36,7 @@ class Translator:
                     token = os.environ.get("HF_TOKEN") or os.environ.get("HUGGING_FACE_HUB_TOKEN")
                     self._impl = InferenceClient(token=token, timeout=90.0)
                     self._engine_type = "hf"
-                    log("translate", "Using HF Inference Providers (CohereLabs/command-a-translate-08-2025)")
+                    log("translate", "Using HF Inference Providers (openai/gpt-oss-120b)")
                     return self._impl
                 except Exception as e:
                     log("translate", f"HF InferenceClient init failed ({e}); checking GoogleTranslator")

@@ -4,7 +4,7 @@ Read this first every session; update it before you stop. Keep it under about 20
 `docs/state/SESSIONS.md` (newest first) or a dated file under `docs/state/`. Hard rules are in `AGENTS.md`.
 
 Owner: agents
-Last updated: Sat, 12 Dec 2026 20:10 (Claude, workstation session: a Real-Debrid ⚡ no longer counts as cached)
+Last updated: Sat, 12 Dec 2026 20:19 (Claude, workstation session: iOS web client, pause when the app is left, shorter player bar, top-bar inset under the iOS 26 frosted bar)
 
 ## Mandate
 
@@ -34,7 +34,7 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## In flight
 
-- Nothing.
+- **2.21.4** (PR fix/ios-pwa-player): web client on phones and tablets pauses the player when the app is left (not in picture in picture), shows only previous, play/pause, next, seek bar, times, episodes, audio, subtitles, fullscreen, larger; also carries the pending workstation changes (shared user-state sync `src/user-state-sync.js` wired into main.js and web/server.js settings load/save, ASR tuning: denoise off, readrate 8, nemo-speech build dir `VW_NEMO_SPEECH_BUILD_DIR`, Nemotron left context 56, details-modal button styling and similar-row layout fix); iOS home-screen app keeps the top bar below the system's frosted status-bar overlay (WebKit bug 301994, no switch to turn it off; `--vw-top-inset` floor 24px in `css/mobile.css`). Not yet checked on the iPad itself.
 
 ## Next actions
 

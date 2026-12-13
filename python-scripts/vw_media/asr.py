@@ -152,11 +152,11 @@ def find_nemo_speech():
         os.path.join(os.path.expanduser("~"), "Desktop", "Github Repos",
                      "vault-cacophony", "NeMo-Speech.cpp"),
     ]
-    for build in ("build-cuda", "build-s2s", "build-norelpos"):
-        for root in roots:
-            exe = os.path.join(root, build, "bin", "nemo-speech.exe")
-            if os.path.isfile(exe):
-                return exe
+    build = os.environ.get("VW_NEMO_SPEECH_BUILD_DIR", "build-cuda-server")
+    for root in roots:
+        exe = os.path.join(root, build, "bin", "nemo-speech.exe")
+        if os.path.isfile(exe):
+            return exe
     return None
 
 

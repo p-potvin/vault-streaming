@@ -101,7 +101,7 @@ def run_command_with_progress(cmd, desc, on_progress=None, duration=0.0):
     return "".join(output_lines)
 
 
-def extract_audio(video_path, wav_path, sample_rate=ASR_SAMPLE_RATE, denoise=True,
+def extract_audio(video_path, wav_path, sample_rate=ASR_SAMPLE_RATE, denoise=False,
                   on_progress=None, duration=0.0):
     """Decode *video_path*'s audio to a mono WAV suitable for ASR.
 
