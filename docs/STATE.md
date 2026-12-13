@@ -4,7 +4,7 @@ Read this first every session; update it before you stop. Keep it under about 20
 `docs/state/SESSIONS.md` (newest first) or a dated file under `docs/state/`. Hard rules are in `AGENTS.md`.
 
 Owner: agents
-Last updated: Sat, 12 Dec 2026 20:19 (Claude, workstation session: iOS web client, pause when the app is left, shorter player bar, top-bar inset under the iOS 26 frosted bar)
+Last updated: Sat, 12 Dec 2026 20:44 (Claude, workstation session: mobile player top bar, one-row controls, scroll lock, 44px iOS top floor)
 
 ## Mandate
 
@@ -34,7 +34,7 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## In flight
 
-- **2.21.4** (PR fix/ios-pwa-player): web client on phones and tablets pauses the player when the app is left (not in picture in picture), shows only previous, play/pause, next, seek bar, times, episodes, audio, subtitles, fullscreen, larger; also carries the pending workstation changes (shared user-state sync `src/user-state-sync.js` wired into main.js and web/server.js settings load/save, ASR tuning: denoise off, readrate 8, nemo-speech build dir `VW_NEMO_SPEECH_BUILD_DIR`, Nemotron left context 56, details-modal button styling and similar-row layout fix); iOS home-screen app keeps the top bar below the system's frosted status-bar overlay (WebKit bug 301994, no switch to turn it off; `--vw-top-inset` floor 24px in `css/mobile.css`). Not yet checked on the iPad itself.
+- **2.21.5** (PR fix/mobile-player-topbar): web client on phones and tablets: the player's title reads "Title - (Year) - FR" (audio language of the playing track; everywhere, desktop too), larger top bar and title (beats the console theme's `redesign-player.css` !important), seek bar back on the button row (phones under 600px keep it on its own row), page and grid containers locked while the player is open (`js/mobile.js` pins the body), iOS standalone top floor raised to 44px and applied to the player's top bar. 2.21.4 (merged): pause when the app is left, shorter player bar. Not yet checked on the iPad.
 
 ## Next actions
 

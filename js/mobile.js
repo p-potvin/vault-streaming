@@ -75,8 +75,27 @@
     // bars then, on phones and tablets alike (they covered the player's own controls on the iPad).
     const modal = document.getElementById('video-modal');
     if (modal) {
-      const sync = () => document.body.classList.toggle('vw-player-open',
-        modal.style.display === 'flex' && !modal.classList.contains('minimized'));
+      // On a touch device the page under the player is pinned where it was (css/mobile.css, .vw-scroll-locked): on
+      // the iPad it scrolled behind the player and showed at its top and bottom edges. Closing puts the scroll back.
+      let lockedAt = null;
+      const lockScroll = (on) => {
+        const body = document.body;
+        if (on && lockedAt === null && body.classList.contains('is-mobile')) {
+          lockedAt = window.scrollY || 0;
+          body.style.top = `-${lockedAt}px`;
+          body.classList.add('vw-scroll-locked');
+        } else if (!on && lockedAt !== null) {
+          body.classList.remove('vw-scroll-locked');
+          body.style.top = '';
+          window.scrollTo(0, lockedAt);
+          lockedAt = null;
+        }
+      };
+      const sync = () => {
+        const open = modal.style.display === 'flex' && !modal.classList.contains('minimized');
+        document.body.classList.toggle('vw-player-open', open);
+        lockScroll(open);
+      };
       new MutationObserver(sync).observe(modal, { attributes: true, attributeFilter: ['style', 'class'] });
       sync();
     }
