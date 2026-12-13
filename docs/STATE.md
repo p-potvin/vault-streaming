@@ -4,7 +4,7 @@ Read this first every session; update it before you stop. Keep it under about 20
 `docs/state/SESSIONS.md` (newest first) or a dated file under `docs/state/`. Hard rules are in `AGENTS.md`.
 
 Owner: agents
-Last updated: Sat, 12 Dec 2026 19:10 (Claude, workstation session: AllDebrid used again when renewed, alt link per torrent)
+Last updated: Sat, 12 Dec 2026 19:55 (Claude, workstation session: own StremThru on OVH, AllDebrid through this PC)
 
 ## Mandate
 
@@ -22,6 +22,14 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 - Web client: `web/server.js` on 8722, the **VaultStreamingWeb runnable** (vault-runnables; the old Windows task
   stays disabled on purpose). greencloud nginx serves `streaming.vaultwares.ca`, tailnet only (`web/service/`).
 - Comet on OVH (`100.67.25.118`) holds the debrid keys; the app never calls a debrid service directly.
+- **Comet's debrid client is our own StremThru** (since Sat, 12 Dec 2026): container `stremthru` in `/opt/vw-comet`,
+  inside `comet-vpn`, on 127.0.0.1:8090, peering with the public instance off (`STREMTHRU_PEER_URI=-`). Before that,
+  Comet used the public StremThru (its default `STREMTHRU_URL`), which received every debrid key.
+- **AllDebrid API calls leave from Clopeux-Desktop**: AllDebrid refuses VPN exits ("Servers are not allowed"), so
+  StremThru tunnels AllDebrid's API only (`STREMTHRU_STORE_TUNNEL=*:false,alldebrid:api`) through
+  `web/service/debrid-egress-proxy.py`, the **Debrid Egress Proxy runnable** (100.71.101.21:8796; OVH peer and
+  AllDebrid hosts only; firewall rule and tailnet ACL for OVH -> 8796). The video itself still comes over the VPN.
+  If that runnable is down, StremThru exits at startup (it checks the tunnel's IP) and every debrid call fails.
 - Not verified from this session (cloud, no access to the PC).
 
 ## In flight
@@ -63,10 +71,8 @@ Checked against the code on Sat, 12 Dec 2026; the July docs that listed these ar
 
 ## Operator asks
 
-- **Renew AllDebrid** (Sat, 12 Dec 2026). Comet answers "[❌] alldebrid: No active subscription" on every title.
-  Real-Debrid refuses every well-seeded release of some films (copyright block: "Les 2 Papes", tt8404614, 0 of 131
-  cached, the 24- and 22-seed releases answered the 410,511 B status video); Deepbrid had it at 2 % after 20 min at
-  5 MB/s. No code change needed after renewal (2.21.1 reads the lapsed state from Comet each search).
+- **Rotate the AllDebrid and Real-Debrid keys** (Sat, 12 Dec 2026): the public StremThru instance received both
+  until today; then put the new keys in Comet's config. AllDebrid was renewed the same day.
 
 ## Decisions on record
 
