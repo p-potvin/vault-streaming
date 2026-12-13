@@ -82,10 +82,28 @@
         `S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}`;
 
     /** "American Dad! · S06E14 · Cops and Roger" (the episode name once known), or the film's title. */
+    /** The audio language playing now, as its code ("FR"), once the stream's tracks are known; '' when unknown. */
+    window.playerAudioLangCode = function () {
+        const info = window._audioTracks;
+        const tracks = (info && info.tracks) || [];
+        if (!tracks.length) return '';
+        const idx = window._activeAudioIndex != null ? window._activeAudioIndex : info.defaultAudioIndex;
+        const cur = tracks.find((t) => t.audioIndex === idx) || tracks[0];
+        const lang = String((cur && cur.lang) || '').trim();
+        return lang && lang !== 'und' ? lang.toUpperCase() : '';
+    };
+
+    /** "Title - (2026) - FR": the year and the audio language after the title, each when known. */
+    const titleWithYearAndLang = (media) => {
+        const year = String(media.year || '').match(/\d{4}/);
+        const lang = window.playerAudioLangCode();
+        return [media.title || '', year ? `(${year[0]})` : '', lang].filter(Boolean).join(' - ');
+    };
+
     window.playerTitleText = function (media, info) {
         if (!media) return '';
-        if (media.mediaType !== 'tv' || media.season == null || media.episode == null) return media.title || '';
-        const parts = [media.title || '', window.episodeLabel(media.season, media.episode)];
+        if (media.mediaType !== 'tv' || media.season == null || media.episode == null) return titleWithYearAndLang(media);
+        const parts = [titleWithYearAndLang(media), window.episodeLabel(media.season, media.episode)];
         if (info && info.name) parts.push(info.name);
         return parts.filter(Boolean).join(' · ');
     };
@@ -99,7 +117,7 @@
             const tb = el('titlebar-video-title');
             if (tb) { tb.textContent = text; tb.style.display = 'inline-block'; }
         };
-        write(media ? window.playerTitleText(media) : String(fallbackTitle || ''));
+        write(media ? window.playerTitleText(media, media.episodeName ? { name: media.episodeName } : null) : String(fallbackTitle || ''));
         if (media && media.mediaType === 'tv' && media.season != null) {
             window.tvEpisodeInfo(media.tmdbId, media.season, media.episode).then((info) => {
                 if (info && window.activeStreamingMedia === media) {

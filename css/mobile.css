@@ -604,8 +604,8 @@ html.vw-web-client body.is-mobile.vw-player-open #video-modal:not(.minimized) {
 
 /* ── Web client on phones and tablets: a short, larger player bar (Sat, 12 Dec 2026) ────────────────────────────
    Previous, play/pause, next, the seek bar with its times, episodes (series), the audio language, subtitles and
-   fullscreen. The rest (clip, volume — the hardware buttons do that —, autoplay, jump to, who is this, quality, upscale)
-   stays on the desktop app. The seek bar takes its own row; the buttons sit under it, bigger for a finger. */
+   fullscreen, all on one row (the seek bar takes the room the buttons leave). The rest (clip, volume — the hardware
+   buttons do that —, autoplay, jump to, who is this, quality, upscale) stays on the desktop app. Bigger for a finger. */
 html.vw-web-client body.is-mobile #custom-controls {
   padding: 14px max(16px, env(safe-area-inset-right, 0px)) max(14px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)) !important;
   gap: 10px;
@@ -625,12 +625,23 @@ html.vw-web-client body.is-mobile .player-controls-container {
   row-gap: 10px !important;
   column-gap: 12px !important;
 }
+/* one row: the buttons, the seek bar in the room left between them */
 html.vw-web-client body.is-mobile .controls-center-seek {
-  order: 0 !important;
-  flex: 1 1 100% !important;
-  width: 100% !important;
-  margin: 0 !important;
-  gap: 12px !important;
+  order: 2 !important;
+  flex: 1 1 200px !important;
+  width: auto !important;
+  min-width: 0 !important;
+  margin: 0 4px !important;
+  gap: 10px !important;
+}
+/* a phone held upright has no room for the buttons and a usable bar on one row: the bar keeps a row of its own */
+@media (max-width: 599px) {
+  html.vw-web-client body.is-mobile .controls-center-seek {
+    order: 0 !important;
+    flex: 1 1 100% !important;
+    margin: 0 !important;
+  }
+  html.vw-web-client body.is-mobile .controls-right { margin-left: auto; }
 }
 html.vw-web-client body.is-mobile .seek-time-lbl {
   display: inline-block !important;
@@ -649,7 +660,7 @@ html.vw-web-client body.is-mobile .controls-right {
   flex-wrap: nowrap !important;
 }
 html.vw-web-client body.is-mobile .controls-left { order: 1; }
-html.vw-web-client body.is-mobile .controls-right { order: 2; margin-left: auto; }
+html.vw-web-client body.is-mobile .controls-right { order: 3; }
 html.vw-web-client body.is-mobile #custom-controls .ctrl-btn,
 html.vw-web-client body.is-mobile #custom-controls .ctrl-btn-sm {
   min-width: 48px;
@@ -661,6 +672,9 @@ html.vw-web-client body.is-mobile #custom-controls .ctrl-btn-sm {
   justify-content: center;
   gap: 6px;
 }
+html.vw-web-client body.is-mobile #custom-controls .ctrl-btn-label {
+  display: none !important;   /* the icon alone: the row has no room for words */
+}
 html.vw-web-client body.is-mobile #custom-controls .ctrl-btn svg,
 html.vw-web-client body.is-mobile #custom-controls .ctrl-btn-sm svg {
   width: 24px !important;
@@ -670,12 +684,12 @@ html.vw-web-client body.is-mobile #custom-controls .ctrl-btn-sm svg {
 /* ── iOS 26 home-screen web app: the system's frosted bar over the status-bar area ─────────────────────────────
    Since iOS 26.1 a home-screen web app gets a blurred bar over the top of the page that the page cannot turn off
    (WebKit bug 301994; theme-color and the status-bar-style meta do not remove it). What helps: keep the top bar's
-   buttons below it. env(safe-area-inset-top) reads 0 in some of these apps, so a floor stands in for it (24px is the
-   iPad's status bar; phones report their notch inset). No backdrop-filter on the top bar itself, which was reported
-   to make the system bar's blur stronger. */
+   buttons below it. env(safe-area-inset-top) reads 0 in some of these apps, so a floor stands in for it (44px: 24px,
+   the iPad's status bar, still left the bar's fade over the buttons; phones report their notch inset). No
+   backdrop-filter on the top bar itself, which was reported to make the system bar's blur stronger. */
 @media (display-mode: standalone) {
   html.vw-web-client body.is-ios-app {
-    --vw-top-inset: max(env(safe-area-inset-top, 0px), 24px);
+    --vw-top-inset: max(env(safe-area-inset-top, 0px), 44px);
   }
   html.vw-web-client body.is-ios-app .titlebar {
     padding-top: var(--vw-top-inset) !important;
@@ -689,7 +703,68 @@ html.vw-web-client body.is-mobile #custom-controls .ctrl-btn-sm svg {
   html.vw-web-client body.is-ios-app .settings-panel {
     padding-top: calc(var(--vw-top-inset) + 8px) !important;
   }
-  html.vw-web-client body.is-ios-app.vw-player-open #video-modal:not(.minimized) {
-    padding-top: var(--vw-top-inset);
+  /* the player's own top bar is positioned, so the modal's padding does not move it: it takes the inset itself */
+  html.vw-web-client body.is-ios-app.vw-player-open #video-modal:not(.minimized) #player-topbar {
+    top: var(--vw-top-inset);
   }
+}
+
+/* ── Web client on phones and tablets: the player's top bar (title, picture in picture, close), larger ─────────── */
+html.vw-web-client body.is-mobile #player-topbar {
+  height: 64px;
+  padding: 0 max(12px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px)) !important;
+  background: linear-gradient(rgba(0, 0, 0, 0.85), rgba(0, 0, 0, 0.35) 70%, transparent);
+}
+/* (!important: the console theme's redesign-player.css sets the title at 11px, uppercase, mono, all !important) */
+html.vw-web-client body.is-mobile #player-topbar .player-title {
+  font-family: var(--font-body), system-ui, sans-serif !important;
+  font-size: 19px !important;
+  font-weight: 600;
+  text-transform: none !important;
+  letter-spacing: 0.01em !important;
+  color: #fff !important;
+  max-width: calc(100% - 128px);
+  opacity: 1;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+}
+html.vw-web-client body.is-mobile #player-topbar .player-corner-btns {
+  gap: 8px;
+}
+html.vw-web-client body.is-mobile .player-corner-btn {
+  min-width: 48px;
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  color: #fff;
+}
+html.vw-web-client body.is-mobile .player-corner-btn svg {
+  width: 24px !important;
+  height: 24px !important;
+}
+
+/* ── The page under the player does not scroll (it showed at the top and bottom edges on the iPad) ──────────────
+   js/mobile.js pins the body at its scroll position while body.vw-player-open, and puts it back on close. */
+html:has(body.is-mobile.vw-player-open),
+html body.is-mobile.vw-player-open {
+  overflow: hidden !important;
+  overscroll-behavior: none;
+}
+/* the grids scroll inside their own containers, not the page: those stop too (their scroll position is kept) */
+html body.is-mobile.vw-player-open .tmdb-container,
+html body.is-mobile.vw-player-open .content-area,
+html body.is-mobile.vw-player-open .main-layout {
+  overflow: hidden !important;
+  overscroll-behavior: none;
+}
+html body.is-mobile.vw-player-open.vw-scroll-locked {
+  position: fixed !important;
+  left: 0;
+  right: 0;
+  width: 100% !important;
+}
+html body.is-mobile.vw-player-open #video-modal:not(.minimized) {
+  height: 100dvh;
+  overscroll-behavior: contain;
 }

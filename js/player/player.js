@@ -1309,6 +1309,9 @@ function initPlayer() {
     window.refreshAudioMenu = function () {
         const container = el('audio-dropdown-container');
         const menu = el('audio-menu');
+        // the player's title carries the audio language ("Title - (2026) - FR"): written again as the tracks are
+        // learned or switched
+        if (window.activeStreamingMedia && typeof window.updatePlayerTitles === 'function') window.updatePlayerTitles();
         if (!container || !menu) return;
 
         const info = window._audioTracks;
