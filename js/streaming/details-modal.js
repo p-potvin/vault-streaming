@@ -333,6 +333,7 @@ async function _loadSimilar(movie) {
     if (pager) pager.hidden = false;
     _similarPage = 0;
     _layoutSimilar();
+    requestAnimationFrame(_layoutSimilar);
 }
 
 // Paging: as many whole cards as the row shows; an arrow slides the track by that many (no scrollbar).
@@ -349,6 +350,7 @@ function _layoutSimilar() {
     const count = row.children.length;
     const gap = parseFloat(getComputedStyle(row).columnGap) || 10;
     const width = viewport.clientWidth;
+    if (width <= 0) return;
     const per = Math.max(1, Math.floor((width + gap) / (SIMILAR_MIN_CARD + gap)));
     const card = (width - gap * (per - 1)) / per;
     row.style.setProperty('--similar-card', `${card}px`);

@@ -84,6 +84,20 @@
     vp.setAttribute('playsinline', '');
     vp.setAttribute('webkit-playsinline', '');
   }
+  // Phones and tablets: leaving the app (home screen, app switcher, lock) pauses the player. A home-screen web app on
+  // iOS otherwise keeps the movie's sound going in the background, with no player on screen. Picture in picture is
+  // the exception: that is the user asking to keep watching outside the app.
+  const pauseWhenHidden = (force) => {
+    if (!(document.hidden || force === true) || !document.body || !document.body.classList.contains('is-mobile')) return;
+    document.querySelectorAll('video, audio').forEach((m) => {
+      if (m.paused) return;
+      const pip = document.pictureInPictureElement === m || m.webkitPresentationMode === 'picture-in-picture';
+      if (!pip) { try { m.pause(); } catch (_) { /* element going away */ } }
+    });
+  };
+  document.addEventListener('visibilitychange', pauseWhenHidden);
+  window.addEventListener('pagehide', () => pauseWhenHidden(true));
+
   // Fullscreen on Apple devices: older iPad Safari names it webkitRequestFullscreen; the iPhone has no element
   // fullscreen at all, only the video's own (webkitEnterFullscreen), which the player's button then uses.
   if (!Element.prototype.requestFullscreen) {

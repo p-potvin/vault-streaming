@@ -76,7 +76,7 @@ def emit(tag, payload):
 
 def dbg(msg):
     try:
-        print(f"[live-subs] {msg}", file=sys.stderr, flush=True)
+        print(f"[ASR:subtitles] {msg}", file=sys.stderr, flush=True)
     except Exception:
         pass
 
@@ -145,7 +145,7 @@ class SrtWriter(threading.Thread):
         self.q.put(None)
 
 
-def build_ffmpeg_cmd(video_path, start, sample_rate, volume_boost, audio_index=0, denoise=True):
+def build_ffmpeg_cmd(video_path, start, sample_rate, volume_boost, audio_index=0, denoise=False):
     if denoise:
         af = (
             "highpass=f=90,"
@@ -178,7 +178,8 @@ def build_ffmpeg_cmd(video_path, start, sample_rate, volume_boost, audio_index=0
             # rate-sensitive and already serving the player. A few times realtime
             # keeps ASR comfortably ahead of playback (cues must land before the
             # position they are stamped for) without the burst.
-            "-readrate", os.environ.get("VAULT_ASR_READRATE", "4.0"),
+            # 3:13 MORN 11-Dec-26: trying double speed
+            "-readrate", os.environ.get("VAULT_ASR_READRATE", "8.0"),
         ]
     if start and start > 0.05:
         cmd += ["-ss", f"{start:.3f}"]

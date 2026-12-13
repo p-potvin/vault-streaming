@@ -601,3 +601,95 @@ html.vw-web-client body.is-mobile.vw-player-open #video-modal:not(.minimized) {
   }
   .ask-input { width: 100%; font-size: 14px; }
 }
+
+/* ── Web client on phones and tablets: a short, larger player bar (Sat, 12 Dec 2026) ────────────────────────────
+   Previous, play/pause, next, the seek bar with its times, episodes (series), the audio language, subtitles and
+   fullscreen. The rest (clip, volume — the hardware buttons do that —, autoplay, jump to, who is this, quality, upscale)
+   stays on the desktop app. The seek bar takes its own row; the buttons sit under it, bigger for a finger. */
+html.vw-web-client body.is-mobile #custom-controls {
+  padding: 14px max(16px, env(safe-area-inset-right, 0px)) max(14px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)) !important;
+  gap: 10px;
+}
+html.vw-web-client body.is-mobile #custom-controls #btn-clip,
+html.vw-web-client body.is-mobile #custom-controls .volume-container,
+html.vw-web-client body.is-mobile #custom-controls #btn-autoplay,
+html.vw-web-client body.is-mobile #custom-controls #jump-dropdown-container,
+html.vw-web-client body.is-mobile #custom-controls #who-container,
+html.vw-web-client body.is-mobile #custom-controls #quality-dropdown-container,
+html.vw-web-client body.is-mobile #custom-controls #btn-upscale,
+html.vw-web-client body.is-mobile #custom-controls #time-display {
+  display: none !important;
+}
+html.vw-web-client body.is-mobile .player-controls-container {
+  flex-wrap: wrap !important;
+  row-gap: 10px !important;
+  column-gap: 12px !important;
+}
+html.vw-web-client body.is-mobile .controls-center-seek {
+  order: 0 !important;
+  flex: 1 1 100% !important;
+  width: 100% !important;
+  margin: 0 !important;
+  gap: 12px !important;
+}
+html.vw-web-client body.is-mobile .seek-time-lbl {
+  display: inline-block !important;
+  font-size: 14px !important;
+}
+html.vw-web-client body.is-mobile #seek-area {
+  height: 32px;   /* the finger's target; the bar itself stays slim */
+}
+html.vw-web-client body.is-mobile #seek-bg {
+  height: 8px;
+  border-radius: 4px;
+}
+html.vw-web-client body.is-mobile .controls-left,
+html.vw-web-client body.is-mobile .controls-right {
+  gap: 12px !important;
+  flex-wrap: nowrap !important;
+}
+html.vw-web-client body.is-mobile .controls-left { order: 1; }
+html.vw-web-client body.is-mobile .controls-right { order: 2; margin-left: auto; }
+html.vw-web-client body.is-mobile #custom-controls .ctrl-btn,
+html.vw-web-client body.is-mobile #custom-controls .ctrl-btn-sm {
+  min-width: 48px;
+  min-height: 48px;
+  padding: 10px 14px !important;
+  font-size: 16px !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+html.vw-web-client body.is-mobile #custom-controls .ctrl-btn svg,
+html.vw-web-client body.is-mobile #custom-controls .ctrl-btn-sm svg {
+  width: 24px !important;
+  height: 24px !important;
+}
+
+/* ── iOS 26 home-screen web app: the system's frosted bar over the status-bar area ─────────────────────────────
+   Since iOS 26.1 a home-screen web app gets a blurred bar over the top of the page that the page cannot turn off
+   (WebKit bug 301994; theme-color and the status-bar-style meta do not remove it). What helps: keep the top bar's
+   buttons below it. env(safe-area-inset-top) reads 0 in some of these apps, so a floor stands in for it (24px is the
+   iPad's status bar; phones report their notch inset). No backdrop-filter on the top bar itself, which was reported
+   to make the system bar's blur stronger. */
+@media (display-mode: standalone) {
+  html.vw-web-client body.is-ios-app {
+    --vw-top-inset: max(env(safe-area-inset-top, 0px), 24px);
+  }
+  html.vw-web-client body.is-ios-app .titlebar {
+    padding-top: var(--vw-top-inset) !important;
+    background: rgb(14, 11, 22) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  html.vw-web-client body.is-ios-app #streaming-details-modal .modal-header-bar {
+    padding-top: var(--vw-top-inset) !important;
+  }
+  html.vw-web-client body.is-ios-app .settings-panel {
+    padding-top: calc(var(--vw-top-inset) + 8px) !important;
+  }
+  html.vw-web-client body.is-ios-app.vw-player-open #video-modal:not(.minimized) {
+    padding-top: var(--vw-top-inset);
+  }
+}

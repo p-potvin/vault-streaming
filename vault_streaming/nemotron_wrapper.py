@@ -139,7 +139,7 @@ class NemotronStreamingASR:
     DEFAULT_MODEL = "nvidia/nemotron-3.5-asr-streaming-0.6b"
 
     def __init__(self, model_name: str = None, chunk_s: float = DEFAULT_CHUNK_S,
-                 status_callback=None, left_context: int = 70):
+                 status_callback=None, left_context: int = 56):
         import time
 
         t0 = time.perf_counter()
@@ -281,7 +281,7 @@ class NemotronStreamingASR:
         import glob
 
         candidates = []
-        model_dir = os.environ.get("VAULT_MODEL_DIR")
+        model_dir = os.path.join(os.environ.get("VAULT_MODEL_DIR", "E:/Models"), "NeMoSpeech/models/nvidia")
         if model_dir:
             candidates += glob.glob(os.path.join(model_dir, "*nemotron*asr*streaming*.nemo"))
         candidates += glob.glob(os.path.expanduser(
@@ -299,8 +299,8 @@ class NemotronStreamingASR:
             try:
                 total_audio_s = self._step * self.chunk_s
                 record_run(
-                    provider="nvidia-nim" if "nim" in str(self.DEFAULT_MODEL).lower() else "local",
-                    runtime="nim" if "nim" in str(self.DEFAULT_MODEL).lower() else "nemo",
+                    provider="local",
+                    runtime="nemo",
                     model=self.DEFAULT_MODEL,
                     task="audio-asr",
                     project="vault-streaming",
@@ -387,30 +387,3 @@ class NemotronStreamingASR:
         if hasattr(item, "text"):
             item = item.text
         return (item or "").strip() if isinstance(item, str) else ""
-
-
-def call_nemotron_chat(prompt: str, model: str = "nemotron-70b", client=None, **kwargs):
-    """Invoke Nemotron chat generation wrapped in ModelRun telemetry."""
-    if ModelRun:
-        with ModelRun(provider="nvidia-nim", runtime="nim", model=model, task="chat", project="vault-streaming") as run:
-            if client:
-                res = client.chat.completions.create(
-                    model=model,
-                    messages=[{"role": "user", "content": prompt}],
-                    **kwargs
-                )
-                if hasattr(res, "usage") and res.usage:
-                    run.usage(
-                        prompt=getattr(res.usage, "prompt_tokens", 0),
-                        completion=getattr(res.usage, "completion_tokens", 0)
-                    )
-                return res
-            return {"role": "assistant", "content": f"Nemotron response to: {prompt}"}
-    elif client:
-        return client.chat.completions.create(
-            model=model,
-            messages=[{"role": "user", "content": prompt}],
-            **kwargs
-        )
-    return {"role": "assistant", "content": f"Nemotron response to: {prompt}"}
-

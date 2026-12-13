@@ -356,7 +356,7 @@
   width: 100%;
 }
 
-/* The modal's main action: big, filled, glowing (operator: "much more prominent") */
+/* The modal's main action: big, filled */
 #btn-stream-movie {
   background: var(--vault-accent);
   color: var(--vt-primary);
@@ -372,10 +372,9 @@
   align-items: center;
   justify-content: center;
   gap: 10px;
-  transition: transform 0.15s, box-shadow 0.2s, filter 0.2s;
+  transition: filter 0.2s;
   width: 100%;
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--vault-accent) 60%, transparent),
-    0 6px 22px color-mix(in srgb, var(--vault-accent) 45%, transparent);
+  box-shadow: none;
 }
 
 #btn-stream-movie svg {
@@ -385,9 +384,9 @@
 }
 
 #btn-stream-movie:hover {
-  transform: translateY(-1px) scale(1.02);
+  transform: none;
   filter: brightness(1.08);
-  box-shadow: 0 0 0 1px var(--vault-accent), 0 10px 30px color-mix(in srgb, var(--vault-accent) 60%, transparent);
+  box-shadow: none;
 }
 
 .streaming-details-right-col {
@@ -1941,6 +1940,8 @@
   background: rgba(255, 255, 255, 0.14);
   border-color: var(--vault-border);
   color: #fff;
+  box-shadow: none;
+  transform: none;
 }
 .details-pill:disabled { cursor: default; }
 .details-pill-group { display: inline-flex; flex-wrap: wrap; gap: 6px; }
@@ -1973,7 +1974,14 @@
 }
 .details-person.is-director { color: var(--vs-people-director); }
 .details-person.is-cast { color: var(--vs-people-cast); }
-.details-person:hover { border-bottom-color: currentColor; filter: brightness(1.15); }
+.details-person:hover {
+  background: transparent;
+  box-shadow: none;
+  transform: none;
+  border-color: transparent;
+  border-bottom-color: currentColor;
+  filter: brightness(1.15);
+}
 
 .streaming-similar-head { margin-bottom: 6px; }
 .streaming-similar-search {
