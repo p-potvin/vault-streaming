@@ -4,7 +4,7 @@ Read this first every session; update it before you stop. Keep it under about 20
 `docs/state/SESSIONS.md` (newest first) or a dated file under `docs/state/`. Hard rules are in `AGENTS.md`.
 
 Owner: agents
-Last updated: Sat, 12 Dec 2026 19:55 (Claude, workstation session: own StremThru on OVH, AllDebrid through this PC)
+Last updated: Sat, 12 Dec 2026 20:10 (Claude, workstation session: a Real-Debrid ⚡ no longer counts as cached)
 
 ## Mandate
 
@@ -76,6 +76,10 @@ Checked against the code on Sat, 12 Dec 2026; the July docs that listed these ar
 
 ## Decisions on record
 
+- Sat, 12 Dec 2026, michael: Real-Debrid does not disclose its cache any more; Comet's [RD⚡] means nothing. Since
+  2.21.3 a Real-Debrid entry is never cached (`cacheFlagMeaningful`, candidates.js; `isCometCached`, search.js): it
+  is shown as [RD], ranked with the uncached ones, and gets the strict size probe. An AllDebrid ⚡ still counts, so a
+  release AllDebrid has cached is tried first and keeps its Real-Debrid link as `alt`.
 - Sat, 12 Dec 2026, Claude: a lapsed service is read from Comet's "[❌] <service>" entry instead of a hardcoded list
   (`src/realdebrid/candidates.js`; TorBox stays hardcoded off). A torrent offered by two services keeps the better
   entry and the other's link as `alt`; `rd-flow.js` tries `alt` right after a failure, within the same time budget.
