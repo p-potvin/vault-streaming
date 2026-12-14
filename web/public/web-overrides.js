@@ -43,6 +43,14 @@
     && !!document.createElement('video').canPlayType('application/vnd.apple.mpegurl');
   window.__vwUsesHls = USE_HLS;
 
+  // Every web play is transcoded on the PC to 1080p, so a source above that only costs bandwidth through Comet's VPN
+  // (a 4K remux stuttered on the iPad, Mon 14 Dec 2026): the ranking puts the 1080p sources first (js/streaming/ranking.js).
+  window.__vwSourceCeiling = 1080;
+
+  // Another device than this PC (server.js marks the page): Moments does not read what plays here (web/moments-guard.js).
+  // Without indexPlayback the player hands nothing over and does not resolve a lighter copy through Comet either.
+  if (window.__vwRemoteDevice && window.electronAPI) window.electronAPI.indexPlayback = undefined;
+
   function toPlayableUrl(value) {
     const url = String(value == null ? '' : value);
     if (!/^https?:\/\//i.test(url)) return url;
