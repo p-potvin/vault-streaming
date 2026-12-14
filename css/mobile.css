@@ -602,6 +602,14 @@ html.vw-web-client body.is-mobile.vw-player-open #video-modal:not(.minimized) {
   .ask-input { width: 100%; font-size: 14px; }
 }
 
+/* ── Web client in any browser: no Jump to and no Who is this in the player bar (Mon, 14 Dec 2026) ──────────────────
+   The Safari tab on the iPad still showed both while the home-screen app had the clean bar; the operator wants the
+   browser to match it. Not tied to body.is-mobile (touch detection) so no browser keeps them; the desktop app does. */
+html.vw-web-client #custom-controls #jump-dropdown-container,
+html.vw-web-client #custom-controls #who-container {
+  display: none !important;
+}
+
 /* ── Web client on phones and tablets: a short, larger player bar (Sat, 12 Dec 2026) ────────────────────────────
    Previous, play/pause, next, the seek bar with its times, episodes (series), the audio language, subtitles and
    fullscreen, all on one row (the seek bar takes the room the buttons leave). The rest (clip, volume — the hardware

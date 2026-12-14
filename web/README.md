@@ -49,8 +49,13 @@ duration, which the player's provider-error-clip guard paused. `web/public/web-o
 `/api/hls/index.m3u8?src=…` instead (`web/hls-route.js`): a VOD playlist of the whole title (duration from
 ffprobe), 6-second MPEG-TS segments made by ffmpeg as Safari asks for them, a seek far ahead restarting ffmpeg
 there (`-output_ts_offset` keeps every run on one timeline; `-forced-idr` makes NVENC cut on the boundaries).
-ffmpeg stops when it is 20 segments ahead of the viewer or nobody asked for 2 minutes. Other browsers keep the
-piped route.
+ffmpeg stops when it is 40 segments ahead of the viewer or nobody asked for 2 minutes, and starts again while the
+viewer still has 15 segments left (no stall per restart); the log prints its speed once a minute. Other browsers keep
+the piped route.
+
+Another tailnet device (not this PC) is never read by Moments, and Moments reads running here pause while it plays
+(`web/moments-guard.js`). The web client ranks 1080p sources first (`window.__vwSourceCeiling`), since it transcodes
+to 1080p anyway.
 
 ## Playback: why transcoding is the normal path
 

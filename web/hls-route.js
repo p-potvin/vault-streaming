@@ -16,6 +16,12 @@
 // Bounded: one ffmpeg per playback (key = source + audio + height); it stops when it is AHEAD_MAX segments ahead of
 // the last one asked for, or when nothing was asked for IDLE_MS; a session unused for SESSION_TTL_MS is removed with
 // its files. Never pulls more from the debrid provider than the viewer is about to watch.
+//
+// Resumed ahead of need (Mon, 14 Dec 2026): a stopped ffmpeg used to start again only when Safari asked for a segment
+// it had not made, so every stop cost the viewer a stall as long as a restart (reopening the source through Comet's
+// VPN, seeking, probing, the encoder's start-up). Now it starts again as soon as the viewer is within RESUME_AHEAD
+// segments of the end of what is made, while those segments still play. The log says how fast ffmpeg runs (once a
+// minute) and when a segment kept Safari waiting: under 1x real time, the source or the encode is too slow.
 
 const child_process = require('child_process');
 const crypto = require('crypto');
@@ -26,7 +32,10 @@ const { pickH264Encoder } = require('../src/ipc/transcode.ipc');
 const utils = require('../src/utils');
 
 const SEG_S = 6;
-const AHEAD_MAX = 20;            // segments made ahead of the viewer before ffmpeg is stopped (2 min)
+const AHEAD_MAX = 40;            // segments made ahead of the viewer before ffmpeg is stopped (4 min)
+const RESUME_AHEAD = 15;         // a stopped ffmpeg starts again when the viewer is this close to its last segment (90 s)
+const RESUME_BACKOFF_MS = 10000; // and not sooner than this after its last start (a source that fails at once)
+const SPEED_LOG_MS = 60000;
 const RESTART_GAP = 4;           // a request this many segments past what ffmpeg has made restarts it there
 const WAIT_MS = 45000;           // how long a segment request waits for ffmpeg to make it
 const IDLE_MS = 2 * 60 * 1000;
@@ -106,8 +115,14 @@ function start(s, seg) {
     s.runPlaylist = path.join(s.dir, `run-${seg}.m3u8`);
     const proc = child_process.spawn(utils.getFFmpegPath(), ffmpegArgs(s, seg), { windowsHide: true });
     s.proc = proc;
+    s.startedAt = Date.now();
+    s.speed = null;
     let tail = '';
-    proc.stderr.on('data', (d) => { tail = (tail + d.toString()).slice(-3000); });
+    proc.stderr.on('data', (d) => {
+        tail = (tail + d.toString()).slice(-3000);
+        const all = [...tail.matchAll(/speed=\s*([\d.]+)x/g)];   // ffmpeg's progress line, the latest one
+        if (all.length) s.speed = parseFloat(all[all.length - 1][1]);
+    });
     proc.on('close', (code) => {
         refreshDone(s);
         if (code && code !== 255 && s.proc === proc) console.warn(`[web:hls] ffmpeg exited ${code}: ${tail.trim().slice(-400)}`);
@@ -121,7 +136,8 @@ function sessionFor(src, audio, height) {
     let s = sessions.get(key);
     if (!s) {
         s = { key, src, audio, height, dir: path.join(ROOT, key), duration: null, segments: 0, proc: null,
-              done: new Set(), made: -1, runStart: 0, runPlaylist: null, lastAsked: 0, lastSeen: Date.now() };
+              done: new Set(), made: -1, runStart: 0, runPlaylist: null, lastAsked: 0, lastSeen: Date.now(),
+              startedAt: 0, speed: null, speedLoggedAt: 0 };
         fs.mkdirSync(s.dir, { recursive: true });
         sessions.set(key, s);
     }
@@ -129,13 +145,36 @@ function sessionFor(src, audio, height) {
     return s;
 }
 
-// housekeeping: stop ffmpeg far ahead of the viewer or when nobody watches; drop old sessions
+/** The first segment after the viewer's position that is not made yet, or null when the rest is made. */
+function nextMissing(s) {
+    let n = s.lastAsked + 1;
+    while (s.done.has(n)) n++;
+    return s.segments && n >= s.segments ? null : n;
+}
+
+/** Start a stopped ffmpeg again before the viewer reaches the end of what is made (see the header). */
+function resumeIfNeeded(s, now = Date.now()) {
+    if (s.proc || !s.segments || now - s.lastSeen > IDLE_MS || now - (s.startedAt || 0) < RESUME_BACKOFF_MS) return false;
+    const n = nextMissing(s);
+    if (n === null || n - s.lastAsked > RESUME_AHEAD) return false;
+    console.log(`[web:hls] ${s.key.slice(0, 8)} viewer ${n - s.lastAsked - 1} segments from the end of what is made: resuming`);
+    start(s, n);
+    return true;
+}
+
+// housekeeping: stop ffmpeg far ahead of the viewer or when nobody watches, resume it ahead of need; drop old sessions
 setInterval(() => {
     const now = Date.now();
     for (const [key, s] of sessions) {
         refreshDone(s);
         if (s.proc && s.made - s.lastAsked > AHEAD_MAX) stop(s, 'far enough ahead');
         if (s.proc && now - s.lastSeen > IDLE_MS) stop(s, 'idle');
+        if (!s.proc) resumeIfNeeded(s, now);
+        if (s.proc && s.speed !== null && now - s.speedLoggedAt > SPEED_LOG_MS) {
+            s.speedLoggedAt = now;
+            console.log(`[web:hls] ${s.key.slice(0, 8)} ffmpeg at ${s.speed}x real time, ${Math.max(0, s.made - s.lastAsked)}` +
+                ` segments ahead of the viewer${s.speed < 1 ? ' (slower than playback: the viewer will stall)' : ''}`);
+        }
         if (now - s.lastSeen > SESSION_TTL_MS) {
             stop(s, 'expired');
             sessions.delete(key);
@@ -144,7 +183,7 @@ setInterval(() => {
     }
 }, 5000).unref();
 
-function registerHlsRoute(app) {
+function registerHlsRoute(app, { onPlayback = () => { } } = {}) {
     fs.rmSync(ROOT, { recursive: true, force: true });   // segments of a previous server run
     fs.mkdirSync(ROOT, { recursive: true });
 
@@ -177,10 +216,13 @@ function registerHlsRoute(app) {
         if (!s || !Number.isInteger(n) || n < 0 || (s.segments && n >= s.segments)) return res.status(404).end();
         s.lastSeen = Date.now();
         s.lastAsked = n;
+        // another device watching: Moments reads running here pause (web/moments-guard.js)
+        try { onPlayback(req); } catch (_) { /* never blocks a play */ }
         refreshDone(s);
         const running = !!s.proc;
         // not made and not about to be: (re)start ffmpeg at this segment
         if (!s.done.has(n) && (!running || n < s.runStart || n > s.made + RESTART_GAP)) start(s, n);
+        else if (!running) resumeIfNeeded(s);
         const t0 = Date.now();
         while (!s.done.has(n)) {
             if (Date.now() - t0 > WAIT_MS || (!s.proc && !s.done.has(n) && Date.now() - t0 > 2000)) {
@@ -189,6 +231,8 @@ function registerHlsRoute(app) {
             await new Promise(r => setTimeout(r, 250));
             refreshDone(s);
         }
+        const waited = Date.now() - t0;
+        if (waited > 1000) console.log(`[web:hls] ${s.key.slice(0, 8)} segment ${n} kept the viewer waiting ${(waited / 1000).toFixed(1)} s`);
         res.setHeader('Content-Type', 'video/mp2t');
         res.setHeader('Cache-Control', 'no-store');
         res.sendFile(path.join(s.dir, `${String(n).padStart(5, '0')}.ts`));
@@ -197,4 +241,4 @@ function registerHlsRoute(app) {
     console.log('[web:hls] route registered (GET /api/hls/index.m3u8, /api/hls/seg/...)');
 }
 
-module.exports = { registerHlsRoute, SEG_S };
+module.exports = { registerHlsRoute, SEG_S, _nextMissing: nextMissing, _resumeIfNeeded: resumeIfNeeded, _sessions: sessions };

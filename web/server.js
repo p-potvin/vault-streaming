@@ -126,6 +126,10 @@ const devices = require('./devices').createDevices({
     envExtras: () => ({ tmdbBearerToken: process.env.TMDB_BEARER_TOKEN }),
 });
 
+// Moments off while another device watches (web/moments-guard.js)
+const momentsGuard = require('./moments-guard').createMomentsGuard();
+setInterval(() => { momentsGuard.tick(); }, 15000).unref();
+
 // ── App ─────────────────────────────────────────────────────────────────────
 const app = express();
 app.disable('x-powered-by');
@@ -160,11 +164,24 @@ app.use(express.json({ limit: '64mb' }));
 // never drift apart. Two scripts are spliced in: the electronAPI shim (before
 // the first renderer script, since the renderer reads it at load) and the web
 // overrides (after the last, so it can patch what the renderer defined).
+//
+// The renderer's own js/ and css/ links carry ?v=<version> here: a Safari tab on the iPad kept an older player bar
+// (Mon, 14 Dec 2026) while the home-screen app had the new one, so each release changes the URLs it loads.
 const SHIM_TAG = '<script src="/__vw/electron-api-shim.js"></script>\n  ';
 const OVERRIDES_TAG = '\n  <script src="/__vw/web-overrides.js" defer></script>';
+// another tailnet device (not this PC): web-overrides.js turns Moments off for the page (web/moments-guard.js)
+const REMOTE_TAG = '<script>window.__vwRemoteDevice = true;</script>\n  ';
 
-function renderIndex() {
+function appVersion() {
+    try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version || '0'; }
+    catch (_) { return '0'; }
+}
+
+function renderIndex({ remote = false } = {}) {
     let html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    const v = encodeURIComponent(appVersion());
+    html = html.replace(/(<script\s[^>]*src="(?:js|css)\/[^"?]+)"/g, `$1?v=${v}"`)
+        .replace(/(<link\s[^>]*href="(?:js|css)\/[^"?]+)"/g, `$1?v=${v}"`);
     const first = html.indexOf('<script src="js/');
     const lastOpen = html.lastIndexOf('<script src="js/');
     if (first === -1 || lastOpen === -1) {
@@ -173,13 +190,14 @@ function renderIndex() {
     const lastEnd = html.indexOf('</script>', lastOpen) + '</script>'.length;
     // Splice back-to-front so the first offset stays valid.
     html = html.slice(0, lastEnd) + OVERRIDES_TAG + html.slice(lastEnd);
-    html = html.slice(0, first) + SHIM_TAG + html.slice(first);
+    html = html.slice(0, first) + (remote ? REMOTE_TAG : '') + SHIM_TAG + html.slice(first);
     return html;
 }
 
-app.get(['/', '/index.html'], (_req, res) => {
+app.get(['/', '/index.html'], (req, res) => {
     try {
-        res.type('html').send(renderIndex());
+        res.setHeader('Cache-Control', 'no-cache');
+        res.type('html').send(renderIndex({ remote: momentsGuard.isRemote(req) }));
     } catch (e) {
         console.error('[web] index render failed:', e);
         res.status(500).type('text/plain').send(e.message);
@@ -242,6 +260,8 @@ app.post('/api/invoke', async (req, res) => {
         return res.status(400).json({ ok: false, error: 'Missing channel' });
     }
     const clientId = req.get('x-vw-client') || 'anonymous';
+    const skipped = momentsGuard.skipIndexing(req, channel);
+    if (skipped) return res.type('application/json').send(encode({ ok: true, result: skipped }));
     const payload = await (devices.route(req, channel) || bridge).invoke(channel, Array.isArray(args) ? args : [], clientId);
 
     // Web-only playback limits. Applied to the result rather than inside the
@@ -420,9 +440,9 @@ app.get('/api/media', (req, res) => {
 });
 
 // On-the-fly remux/transcode so browsers can play MKV/HEVC/lossless-audio sources.
-require('./transcode-route').registerTranscodeRoute(app);
+require('./transcode-route').registerTranscodeRoute(app, { onPlayback: momentsGuard.notePlayback });
 // Safari on iPhone / iPad: HLS (web/hls-route.js)
-require('./hls-route').registerHlsRoute(app);
+require('./hls-route').registerHlsRoute(app, { onPlayback: momentsGuard.notePlayback });
 
 app.get('/api/health', (_req, res) => res.json({
     ok: true,

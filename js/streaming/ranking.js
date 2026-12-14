@@ -67,6 +67,21 @@ function _parseSize(sizeStr) {
     return parseFloat(m[1]) * (mult[m[2].toUpperCase()] || 0);
 }
 
+/** The web client's source ceiling (web/public/web-overrides.js sets window.__vwSourceCeiling = 1080): 0 = none. */
+function _webSourceCeiling() {
+    const v = typeof window !== 'undefined' && window ? Number(window.__vwSourceCeiling) : NaN;
+    return Number.isFinite(v) && v > 0 ? v : 0;
+}
+
+/** Picture height named in a release (2160, 1080, 720, 480), or null when it names none. */
+function _detectHeight(text) {
+    if (/\b(2160p?|4k|uhd)\b/.test(text)) return 2160;
+    if (/\b1080p?\b/.test(text)) return 1080;
+    if (/\b720p?\b/.test(text)) return 720;
+    if (/\b480p?\b/.test(text)) return 480;
+    return null;
+}
+
 function _detectQualityRank(text) {
     if (/\bremux\b/.test(text)) return 5;
     if (/\b(2160p?|4k|uhd)\b/.test(text)) return 4;
@@ -138,12 +153,23 @@ function scoreTorrent(torrent, preferredLang) {
     // NOT by torrent selection. So we simply prefer the highest available quality:
     // the best cached UHD is the ideal source, and we downscale it on play if it
     // exceeds the ceiling. (preferredQuality is intentionally no longer consulted.)
+    //
+    // The web client is the exception (Mon, 14 Dec 2026): it transcodes every source to 1080p H.264 on the PC, so a
+    // 4K remux (50-80 Mbps, pulled through Comet's VPN) buys nothing on an iPad but a source path too slow to keep
+    // up, which stuttered. There a source above the ceiling ranks after the ones at it (it stays a fallback, about
+    // level with a 720p encode), a remux loses its tier bonus, and HDR / Dolby Vision count for nothing (the transcode
+    // does not tone-map). Cached still outranks everything, so this never trades a cached source for an uncached one.
+    const ceiling = _webSourceCeiling();
     const tq = _detectQualityRank(text);
     if (tq === 0) score -= 5;                                 // unknown / unparseable
+    else if (ceiling) {
+        const h = _detectHeight(text);
+        score += h && h > ceiling ? 60 : Math.min(tq, 3) * 25; // 480→25 · 720→50 · 1080→75 · above the ceiling→60
+    }
     else score += tq * 25;                                    // 480→25 · 720→50 · 1080→75 · 4K→100
 
     // ── Source tier ─────────────────────────────────────────────────────────
-    if      (/\bremux\b/.test(text))       score += 18;
+    if      (/\bremux\b/.test(text))       score += ceiling ? -10 : 18;
     else if (/\bblu-?ray\b/.test(text))    score += 12;
     else if (/\bweb-?dl\b/.test(text))     score += 9;
     else if (/\bwebrip\b/.test(text))      score += 5;
@@ -156,9 +182,11 @@ function scoreTorrent(torrent, preferredLang) {
     else if (/\b(x ?264|h\.?264|avc)\b/.test(text)) score += 2;
 
     // ── HDR / Dolby Vision tier ─────────────────────────────────────────────
-    if      (/\b(dolby[\s.\-]?vision|dovi)\b/.test(text) || /\bdv\b/.test(text)) score += 6;
-    if      (/\bhdr10\+/.test(text)) score += 5;
-    else if (/\bhdr\b/.test(text))   score += 3;
+    if (!ceiling) {
+        if      (/\b(dolby[\s.\-]?vision|dovi)\b/.test(text) || /\bdv\b/.test(text)) score += 6;
+        if      (/\bhdr10\+/.test(text)) score += 5;
+        else if (/\bhdr\b/.test(text))   score += 3;
+    }
 
     // ── Premium audio (small bonus) ─────────────────────────────────────────
     if (/\b(atmos|truehd|dts-?hd|dts-?x)\b/.test(text)) score += 3;

@@ -4,7 +4,7 @@ Read this first every session; update it before you stop. Keep it under about 20
 `docs/state/SESSIONS.md` (newest first) or a dated file under `docs/state/`. Hard rules are in `AGENTS.md`.
 
 Owner: agents
-Last updated: Sat, 12 Dec 2026 20:44 (Claude, workstation session: mobile player top bar, one-row controls, scroll lock, 44px iOS top floor)
+Last updated: Mon, 14 Dec 2026 06:30 (Claude, cloud session: iPad playback stutter, Moments off on other devices, web player bar)
 
 ## Mandate
 
@@ -34,6 +34,24 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## In flight
 
+- **2.21.6** (PR perf/web-playback-other-devices): a movie stuttered on the iPad (Safari and the home-screen app,
+  over LAN; michael, Mon 14 Dec 2026). What the code shows about the path: the iPad gets HLS (`web/hls-route.js`),
+  every 6 s segment transcoded on the PC by ffmpeg (NVENC, 1080p); ffmpeg reads the source from Comet's
+  `/playback/` URL, i.e. debrid CDN -> Comet's VPN exit -> OVH -> tailnet -> PC (`PROXY_DEBRID_STREAM`); the ranking
+  picked the best cached source, usually a 4K remux (50-80 Mbps) for a 1080p output; after 15 s of play Moments
+  read the title a second time through the same path, with its models on the same GPU; and `streaming.vaultwares.ca`
+  is greencloud's nginx (`web/service/streaming.vaultwares.ca.conf`), so segments go PC -> greencloud -> iPad, not
+  straight over the LAN. Changed: (1) Moments is off for plays on another device (`web/moments-guard.js`: the
+  hand-over is refused server-side and the page drops `indexPlayback`, so no lighter copy is resolved either), and
+  Moments reads already running are paused while another device plays, resumed 2 min after (only those this server
+  paused); (2) the web client ranks a 1080p source first (`window.__vwSourceCeiling`, `js/streaming/ranking.js`:
+  above 1080p scores like a 720p, remux and HDR/DV bonuses off; desktop app unchanged); (3) HLS: a stopped ffmpeg
+  restarts while the viewer still has 90 s of segments (it used to restart only when Safari asked for a missing
+  segment: a stall per restart), 4 min ahead instead of 2, and the log prints ffmpeg's speed once a minute and every
+  segment that kept the viewer waiting; (4) the browser player bar drops Jump to and Who is this in every web client
+  (`css/mobile.css`), and the page's js/css links carry `?v=<version>` with `index.html` sent `no-cache`, so a Safari
+  tab can't keep an older bar. Not measured: a cloud session can't reach the PC (Next action 1).
+
 - **2.21.5** (PR fix/mobile-player-topbar): web client on phones and tablets: the player's title reads "Title - (Year) - FR" (audio language of the playing track; everywhere, desktop too), larger top bar and title (beats the console theme's `redesign-player.css` !important), seek bar back on the button row (phones under 600px keep it on its own row), page and grid containers locked while the player is open (`js/mobile.js` pins the body), iOS standalone top floor raised to 44px and applied to the player's top bar. 2.21.4 (merged): pause when the app is left, shorter player bar. Not yet checked on the iPad.
 
 ## Next actions
@@ -42,7 +60,10 @@ Checked against the code on Sat, 12 Dec 2026; the July docs that listed these ar
 
 1. **Pull and restart on Clopeux-Desktop** (owed since 2.21.0, a cloud session can't reach the PC): `git pull`
    in vault-streaming, restart the VaultStreamingWeb runnable (Runnables window or runner API) and the desktop app
-   if nobody is watching. Then play a 4K source with a 1080p ceiling: pause for a minute (the log shows
+   if nobody is watching. 2.21.6: play a movie on the iPad and read the web server log: `[web:hls] ... ffmpeg at
+   N x real time` under 1 means the source path (Comet's VPN exit) or the encode is too slow; `segment N kept the
+   viewer waiting` lines are the stalls. `nslookup streaming.vaultwares.ca` on the iPad's network says whether it
+   is greencloud (100.73.93.84) or the PC. Then play a 4K source with a 1080p ceiling: pause for a minute (the log shows
    `stdout paused`, no QuotaExceeded), click the seek bar past the buffer (playback restarts there).
 2. **Live subtitles in the player.** The main process side exists (`src/live-subtitles.js`, Nemotron streaming
    model, `warm/start/stop-live-subtitles`, preload `startLiveSubtitles`), but no renderer button or overlay calls
@@ -76,6 +97,10 @@ Checked against the code on Sat, 12 Dec 2026; the July docs that listed these ar
 
 ## Decisions on record
 
+- Mon, 14 Dec 2026, michael: Moments ("embedding") stops whenever the playing device is not the PC itself. Claude:
+  also pause Moments reads already running while another device plays (they share the GPU and Comet's VPN path);
+  the web client prefers 1080p sources since it transcodes to 1080p anyway; Jump to and Who is this leave the
+  player bar in every browser, as on the home-screen app.
 - Sat, 12 Dec 2026, michael: Real-Debrid does not disclose its cache any more; Comet's [RD⚡] means nothing. Since
   2.21.3 a Real-Debrid entry is never cached (`cacheFlagMeaningful`, candidates.js; `isCometCached`, search.js): it
   is shown as [RD], ranked with the uncached ones, and gets the strict size probe. An AllDebrid ⚡ still counts, so a

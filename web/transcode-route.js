@@ -32,12 +32,14 @@ function isBrowserNative(sourceUrl) {
     return true;
 }
 
-function registerTranscodeRoute(app) {
+function registerTranscodeRoute(app, { onPlayback = () => { } } = {}) {
     app.get('/api/transcode', (req, res) => {
         const src = req.query.src;
         if (!src || !/^https?:\/\//i.test(src)) {
             return res.status(400).type('text/plain').send('Missing or invalid src');
         }
+        // another device watching: Moments reads running here pause (web/moments-guard.js)
+        try { onPlayback(req); } catch (_) { /* never blocks a play */ }
 
         const startTime = Math.max(0, parseFloat(req.query.t || '0') || 0);
         const targetHeight = parseInt(req.query.h || '1080', 10);
@@ -109,8 +111,11 @@ function registerTranscodeRoute(app) {
                 try { proc.kill('SIGKILL'); } catch (_) { try { proc.kill(); } catch (__) { } }
             }
         };
-        res.on('close', kill);
-        res.on('error', kill);
+        // the piped play is one long request: it counts as watching for as long as it is open
+        const watching = setInterval(() => { try { onPlayback(req); } catch (_) { } }, 30000);
+        const done = () => clearInterval(watching);
+        res.on('close', () => { done(); kill(); });
+        res.on('error', () => { done(); kill(); });
     });
 
     console.log('[web:transcode] route registered (GET /api/transcode)');
