@@ -4,7 +4,7 @@ Read this first every session; update it before you stop. Keep it under about 20
 `docs/state/SESSIONS.md` (newest first) or a dated file under `docs/state/`. Hard rules are in `AGENTS.md`.
 
 Owner: agents
-Last updated: Mon, 14 Dec 2026 06:30 (Claude, cloud session: iPad playback stutter, Moments off on other devices, web player bar)
+Last updated: Tue, 15 Dec 2026 (Claude, cloud session: web plays stopping after ~10 s, reload that left the stream stopped)
 
 ## Mandate
 
@@ -33,6 +33,28 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 - Not verified from this session (cloud, no access to the PC).
 
 ## In flight
+
+- **2.21.8** (branch `fix/web-playback-full-length-and-reload`, Tue, 15 Dec 2026; michael's report the same day):
+  (1) in a browser without HLS (desktop Chrome / Firefox, Android) a stream played ~10.5 s, stopped, and play
+  repeated those seconds; the first source was then taken for a provider error clip. Cause: `/api/transcode`'s
+  progressive MP4 (`emptyMoov: false` since 2.21.0) has a moov whose duration is its first fragment (10.43 s at
+  NVENC's 250-frame keyframe interval); the browser believed it, and the status-clip guard (`duration < 60`)
+  fired. It became the usual path with 2.21.6 (1080p sources first: no transcode decision, so the bare address
+  played through the piped route; 4K sources had gone through MediaSource). Fix: those browsers
+  (`window.__vwServerTranscode`, web-overrides.js) play every stream through the MediaSource transcode, which
+  sets the probed runtime; no piped ffmpeg starts first; the status clip is recognised from the probe's
+  `durationSeconds` (the source file itself), the `<video>` duration only where it is the source's (desktop app,
+  HLS); no seek-bar preview copy in the web client. The piped route is now only `fallbackDirect`'s.
+  (2) the automatic reload after a mid-play error ("Reloading the stream…") left the web client's video stopped
+  at 0: `reloadStream` compared `vp.src` (the rewritten `/api/hls/...` address) with the address it set, never
+  equal, so it neither seeked nor resumed. Now it compares `vp._vwSourceUrl`. HLS: a reload keeps its session
+  (key without `reload=`), its duration and segments; the ffmpeg on the old link stops and the next segment
+  starts one on the fresh link. PR #62 (autoplay off before the transcode decision) was closed unmerged at
+  michael's request: those were not the reloads he meant.
+  Checked: `tests/test_web_full_length.js` 6/6 (real ffmpeg for the cause), playback_fixes, transcode_mse,
+  transcode_backpressure, series_resume, web_playback_devices, version. Not checked: a real play in a browser.
+  Known limit: the server's MediaSource transcode is one ffmpeg (`transcode.ipc.js`), so two browsers playing at
+  once stop each other's; HLS (iPad) is per title.
 
 - **2.21.7** (branch `vw-codex-rd-cached-again`, Mon, 14 Dec 2026): regression from 2.21.3 fixed. 2.21.3 treated every
   Comet `[RD⚡]` as uncached, so releases Real-Debrid had lost their place at the head of the play queue, the 8 tries
