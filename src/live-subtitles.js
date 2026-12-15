@@ -265,6 +265,7 @@ function registerLiveSubtitlesHandlers(ipcMain) {
             translateTo: translateTo || (Array.isArray(langs) ? langs[0] : null),
             translateFrom,
             translateEngine,
+            audioIndex: Number.isInteger(audioIndex) ? audioIndex : null,
             onProgress: (statusData) => {
                 forward('live-subtitle-status', { videoPath, ...statusData });
             },

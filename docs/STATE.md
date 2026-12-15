@@ -4,7 +4,7 @@ Read this first every session; update it before you stop. Keep it under about 20
 `docs/state/SESSIONS.md` (newest first) or a dated file under `docs/state/`. Hard rules are in `AGENTS.md`.
 
 Owner: agents
-Last updated: Tue, 15 Dec 2026 (Claude, cloud session: web plays stopping after ~10 s, reload that left the stream stopped)
+Last updated: Tue, 15 Dec 2026 (Claude, cloud session: web plays stopping after ~10 s, reload that left the stream stopped; French AI subtitles, Wyzie backup subtitles)
 
 ## Mandate
 
@@ -34,7 +34,19 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## In flight
 
-- **2.21.8** (branch `fix/web-playback-full-length-and-reload`, Tue, 15 Dec 2026; michael's report the same day):
+- **2.22.0** (branch `feat/french-ai-subtitles-wyzie`, Tue, 15 Dec 2026; michael's ask the same day):
+  (1) CC menu row "AI subtitles (French)": runs vw better-subtitles on the PC (`start-live-subtitles`) on the audio
+  track being listened to (`-map 0:a:N`), with `-TranslateTo fr -TranslateFrom <that track's language>`, or no
+  translation when the track is French; reads the whole source first, so it takes a while; shown when ready unless
+  another subtitle was picked meanwhile. A new playback stops a job still running. (2) Wyzie (`src/wyzie.js`,
+  sub.wyzie.io) as the backup subtitle source: `subtitles:search` adds Wyzie results (by IMDb id, else TMDB id,
+  season, episode) for each asked language OpenSubtitles has nothing in; `download-subtitle-track` takes
+  `wyzie:<id>` (cached `wyzie-<id>.vtt`). Key: `WYZIE_API_KEY`, else
+  `%USERPROFILE%\Desktop\Github Repos\.access\wyzie_subtitles_api_key.txt` (or `%USERPROFILE%\Github Repos\...`,
+  or `.access` beside this repo); never logged or sent to the renderer. Checks: `tests/test_wyzie_subtitles.js`
+  (offline). Not verified on the PC (no live Wyzie request, no better-subtitles run from this session).
+  Also: the stream-audio extraction no longer logs its ffmpeg arguments (the stream address carries access keys).
+- **2.21.8** (merged as #63; branch `fix/web-playback-full-length-and-reload`, Tue, 15 Dec 2026; michael's report the same day):
   (1) in a browser without HLS (desktop Chrome / Firefox, Android) a stream played ~10.5 s, stopped, and play
   repeated those seconds; the first source was then taken for a provider error clip. Cause: `/api/transcode`'s
   progressive MP4 (`emptyMoov: false` since 2.21.0) has a moov whose duration is its first fragment (10.43 s at

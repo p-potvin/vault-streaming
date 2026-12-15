@@ -94,14 +94,33 @@ function pickBestSubtitle(results, release) {
 
 // Node (tests): the pure helpers without a browser.
 // (Everything below only defines functions at load time, so a stub `window` is enough there.)
+/**
+ * The request for French AI subtitles (vw better-subtitles on the PC): the source being played, the audio track
+ * being listened to, and -TranslateTo fr unless that track is French already (then a plain French transcript).
+ */
+function frenchAiRequest({ source, audioInfo = null, activeAudioIndex = null } = {}) {
+    if (!source) return null;
+    const tracks = (audioInfo && Array.isArray(audioInfo.tracks)) ? audioInfo.tracks : [];
+    const idx = activeAudioIndex != null ? activeAudioIndex : (audioInfo ? audioInfo.defaultAudioIndex : null);
+    const track = tracks.find(t => t.audioIndex === idx) || null;
+    const lang = String((track && track.lang) || (audioInfo && audioInfo.chosenLang) || 'und').toLowerCase().split('-')[0];
+    const known = lang && lang !== 'und';
+    return {
+        videoPath: source,
+        translateTo: known && lang === 'fr' ? null : 'fr',
+        translateFrom: known ? lang : 'en',
+        audioIndex: Number.isInteger(idx) && tracks.length > 1 ? idx : null,
+    };
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { preferredSubtitleLang, pickBestSubtitle, srtToVtt, _shiftCues };
+    module.exports = { preferredSubtitleLang, pickBestSubtitle, srtToVtt, _shiftCues, frenchAiRequest };
 }
 
 // ── State ────────────────────────────────────────────────────────────────────
 
 const OFF_ID = 'off';
-window._subCatalog = [];             // [{ id, kind: 'local'|'os'|'transcript'|'upload', label, lang, path|fileId|blobUrl }]
+window._subCatalog = [];             // [{ id, kind: 'local'|'os'|'transcript'|'aisub'|'upload', label, lang, path|fileId|blobUrl }]
 window._selectedSubtitleId = OFF_ID;
 window._subContext = null;           // what is playing: { kind: 'stream'|'file', url|path, title, tmdbId, ... }
 let _subGen = 0;                     // bumps on every new playback; late answers for an older one are dropped
@@ -109,6 +128,8 @@ let _activateToken = 0;              // bumps on every pick; a slow download can
 let _transcript = { state: 'idle' }; // the AI transcript of the current playback
 let _transcriptTimer = null;
 let _transcriptCheckedAt = 0;
+let _aiFr = { state: 'idle' };      // French AI subtitles asked for this playback: idle | running | ready | failed
+let _aiFrListening = false;
 let _searchCache = {};               // lang -> { state, results, error } for the current playback
 let _openSearchLang = null;
 let _userPicked = false;             // the user chose something (or Off) during this playback
@@ -155,7 +176,7 @@ function _updateSubtitleButton(entry) {
     const btn = el('btn-subtitles');
     if (!btn) return;
     btn.classList.toggle('active', !!entry);
-    const code = entry ? (entry.kind === 'transcript' ? 'AI' : String(entry.lang || 'CC').slice(0, 2).toUpperCase()) : 'CC';
+    const code = entry ? ((entry.kind === 'transcript' || entry.kind === 'aisub') ? 'AI' : String(entry.lang || 'CC').slice(0, 2).toUpperCase()) : 'CC';
     const svgIcon = window.icons ? window.icons.subtitles('', 'width:14px; height:14px; display:block; flex-shrink:0;') : '';
     btn.innerHTML = `${svgIcon}<span>${window.escapeHtml ? window.escapeHtml(code) : code}</span>`;
 }
@@ -273,6 +294,11 @@ function resetSubtitles() {
     _transcriptTimer = null;
     _transcript = { state: 'idle' };
     _transcriptCheckedAt = 0;
+    // a French AI job still running for the previous playback is of no use any more: stop it on the PC
+    if (_aiFr.state === 'running' && window.electronAPI && window.electronAPI.stopLiveSubtitles) {
+        try { window.electronAPI.stopLiveSubtitles(); } catch (_) { /* nothing running */ }
+    }
+    _aiFr = { state: 'idle' };
     _searchCache = {};
     _openSearchLang = null;
     _userPicked = false;
@@ -384,6 +410,86 @@ async function searchSubtitlesFor(lang, gen = _subGen) {
         : { state: 'error', results: [], error: (res && res.error) || 'search failed' };
     renderSubtitleMenu();
     return _searchCache[lang];
+}
+
+// ── AI subtitles in French ───────────────────────────────────────────────────
+// Asked for from the menu: the PC runs vw better-subtitles on the audio being listened to with -TranslateTo fr (or a
+// plain transcript when that audio is French already). It reads the whole source first, so it takes a while; the
+// result is added to the menu and shown when ready.
+
+function _aiSource() {
+    const ctx = window._subContext;
+    if (!ctx) return null;
+    if (ctx.kind === 'file') return ctx.path;
+    const vp = el('video-player');
+    const m = window.activeStreamingMedia || {};
+    return m.streamUrl || (vp && vp._vwSourceUrl) || ctx.url || null;
+}
+
+function _aiFrStatusText() {
+    if (_aiFr.state === 'running') {
+        const pct = _aiFr.percent != null ? ` ${_aiFr.percent}%` : '';
+        return _aiFr.phase === 'extracting'
+            ? `${t_('aiFrExtracting', 'Reading the audio…', 'Lecture de l’audio…')}${pct}`
+            : `${t_('aiFrRunning', 'Making them on the PC…', 'En cours sur le PC…')}${pct}`;
+    }
+    if (_aiFr.state === 'failed') return `${t_('aiFrFailed', 'Failed', 'Échec')}${_aiFr.error ? `: ${_aiFr.error}` : ''}`;
+    return '';
+}
+
+function _listenAiFr() {
+    if (_aiFrListening || !window.electronAPI || !window.electronAPI.onLiveSubtitleStatus) return;
+    _aiFrListening = true;
+    window.electronAPI.onLiveSubtitleStatus((d) => {
+        if (!d || _aiFr.state !== 'running' || _aiFr.gen !== _subGen) return;
+        if (d.videoPath && _aiFr.source && d.videoPath !== _aiFr.source) return;
+        if (d.final && d.status === 'FAILED') {
+            _aiFr = { state: 'failed', error: d.error || '' };
+            window.showToast(`${t_('aiFrFailedToast', 'French AI subtitles failed', 'Échec des sous-titres IA en français')}${d.error ? `: ${d.error}` : ''}`, 'error');
+            renderSubtitleMenu();
+            return;
+        }
+        if (d.final && d.status === 'SUCCESS') {
+            if (!d.path) return;   // the job's own last line; the file comes with the next one
+            const pickedSince = _aiFr.token !== _activateToken;
+            _aiFr = { state: 'ready' };
+            const entry = _addToCatalog({ id: 'ai-fr', kind: 'aisub', path: d.path, lang: 'fr',
+                label: t_('aiFrLabel', 'AI subtitles (French)', 'Sous-titres IA (français)') });
+            entry.path = d.path;
+            if (!pickedSince) {
+                activateSubtitle(entry, { userPick: true });
+                window.showToast(t_('aiFrReady', 'French AI subtitles ready — showing them.', 'Sous-titres IA en français prêts — affichés.'), 'success');
+            } else {
+                window.showToast(t_('aiFrAvailable', 'French AI subtitles ready in the subtitles menu.', 'Sous-titres IA en français prêts dans le menu des sous-titres.'), 'info');
+                renderSubtitleMenu();
+            }
+            return;
+        }
+        if (d.status === 'extracting' || d.status === 'running') _aiFr.phase = d.status;
+        if (d.percent != null && Number.isFinite(Number(d.percent))) _aiFr.percent = Math.round(Number(d.percent));
+        renderSubtitleMenu();
+    });
+}
+
+async function startFrenchAiSubtitles() {
+    if (_aiFr.state === 'running') return;
+    const api = window.electronAPI || {};
+    const req = frenchAiRequest({ source: _aiSource(), audioInfo: window._audioTracks, activeAudioIndex: window._activeAudioIndex });
+    if (!req || !api.startLiveSubtitles) {
+        window.showToast(t_('aiFrNoSource', 'Nothing to make French AI subtitles from.', 'Rien à partir de quoi faire des sous-titres IA en français.'), 'error');
+        return;
+    }
+    _listenAiFr();
+    _aiFr = { state: 'running', gen: _subGen, source: req.videoPath, token: _activateToken, phase: 'extracting' };
+    renderSubtitleMenu();
+    window.showToast(t_('aiFrStarted', 'Making French AI subtitles on the PC; they show once ready.', 'Sous-titres IA en français en cours sur le PC; ils s’afficheront une fois prêts.'), 'info');
+    let res = null;
+    try { res = await api.startLiveSubtitles(req); } catch (e) { res = { success: false, error: e.message }; }
+    if ((!res || !res.success) && _aiFr.state === 'running') {
+        _aiFr = { state: 'failed', error: (res && res.error) || '' };
+        window.showToast(`${t_('aiFrFailedToast', 'French AI subtitles failed', 'Échec des sous-titres IA en français')}${_aiFr.error ? `: ${_aiFr.error}` : ''}`, 'error');
+        renderSubtitleMenu();
+    }
 }
 
 // ── The AI transcript ────────────────────────────────────────────────────────
@@ -508,10 +614,28 @@ function renderSubtitleMenu() {
                         'Faite à partir de l’audio par vault-raggae pour tout ce qui joue; se charge une fois prête.') }));
     }
 
+    // AI subtitles in French (made on the PC on request)
+    const aiFrRow = el('subtitle-ai-fr-row');
+    if (aiFrRow) {
+        const ready = window._subCatalog.find(e => e.id === 'ai-fr');
+        const status = _aiFrStatusText();
+        const running = _aiFr.state === 'running';
+        aiFrRow.replaceChildren(_row('subtitle-option subtitle-ai-option',
+            `<span class="subtitle-option-title">✦ ${_esc(t_('aiFrLabel', 'AI subtitles (French)', 'Sous-titres IA (français)'))}</span>` +
+            (status ? `<span class="subtitle-option-meta">${_esc(status)}</span>` : ''),
+            running ? null : () => {
+                if (ready) { activateSubtitle(ready, { userPick: true }); menu.style.display = 'none'; }
+                else startFrenchAiSubtitles();
+            },
+            { active: sel === 'ai-fr', disabled: running || !window._subContext,
+              title: t_('aiFrHint', 'Made on the PC from the audio you are listening to, translated to French; takes a while.',
+                        'Faits sur le PC à partir de l’audio écouté, traduits en français; cela prend un moment.') }));
+    }
+
     // Loaded / chosen subtitles (files beside the video, picked OpenSubtitles results, uploads)
     const list = el('subtitle-tracks-list');
     if (list) {
-        list.replaceChildren(...window._subCatalog.filter(e => e.kind !== 'transcript').map(e => _row('subtitle-option',
+        list.replaceChildren(...window._subCatalog.filter(e => e.kind !== 'transcript' && e.kind !== 'aisub').map(e => _row('subtitle-option',
             `<span class="subtitle-option-title">${_esc(e.kind === 'os' ? `${_langName(e.lang)} — ${e.release || e.label}` : e.label)}</span>` +
             (e.kind === 'os' ? `<span class="subtitle-option-meta">${_osMetaLine(e)}</span>` : '') +
             (e.loading ? `<span class="subtitle-option-meta">${_esc(t_('downloadingSubtitles', 'Downloading…', 'Téléchargement…'))}</span>` : ''),
