@@ -34,6 +34,16 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## In flight
 
+- **2.21.8** (branch `vw-codex-midplay-reload`, Tue, 15 Dec 2026): streams "reloading" a few seconds into a play.
+  `playStream` set the raw Comet link on a `<video autoplay>`, then waited up to 12 s+ for the audio probe; a source
+  above the quality ceiling (common again since 2.21.7 puts RD-cached 4K first) or with the wrong audio was then
+  replaced by the transcoder at the resume point, so the raw link played from 0:00 and the switch looked like a
+  reload (and the 5-second progress save overwrote the resume point). Now autoplay is held for streams until the
+  decision (`vp.play()` at the end of `playStream`, or `startTranscodePlayback`); library files keep autoplay. The
+  resume seek also runs at once when the metadata came during the probe: its listener was added too late before.
+  Checked: `tests/test_playback_fixes.js` (new test fails without the fix), transcode, series-resume, web-playback,
+  stream-picker suites. Not checked: a real play in the app. Still possible mid-play: the auto reload on a
+  MediaError (an expired debrid link), which is intended and shows "Reloading the stream…".
 - **2.21.7** (branch `vw-codex-rd-cached-again`, Mon, 14 Dec 2026): regression from 2.21.3 fixed. 2.21.3 treated every
   Comet `[RD⚡]` as uncached, so releases Real-Debrid had lost their place at the head of the play queue, the 8 tries
   went to releases it did not have (each answered with Comet's MEDIA_NOT_CACHED_YET video, shown as "downloading")
