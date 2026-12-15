@@ -73,15 +73,15 @@ test('candidates: no sync actions, one entry per torrent, Real-Debrid kept with 
     // a torrent listed both as [TORRENT🧲] and [RD…] keeps the Real-Debrid copy (it has a link)
     const ep = torrents.find(t => t.hash.startsWith('6c3fcaa6'));
     assert.ok(ep.url && ep.name.startsWith('[RD⚡]'));
-    assert.ok(!torrents.some(t => t.cached), "Real-Debrid's ⚡ is a guess: never treated as cached");
+    assert.ok(ep.cached, "a Real-Debrid ⚡ counts as cached (v2.21.3 regression: it no longer did)");
 });
 
-test('play queue: single episodes first, packs last; every entry has a link (no Real-Debrid entry counts as cached)', () => {
+test('play queue: cached first, then single episodes, packs last; every entry has a link', () => {
     const { queue } = pipeline(raw);
     assert.strictEqual(queue.length, PLAY_QUEUE_MAX);
     assert.ok(queue.every(t => t.url), 'no link-less attempts');
     assert.strictEqual(new Set(queue.map(t => t.hash)).size, queue.length, 'no duplicate attempts');
-    assert.ok(!queue.some(t => t.cached || t.isRDCached), "an [RD⚡] is not cached");
+    assert.ok(queue[0].cached && queue[0].name.startsWith('[RD⚡]'), 'the [RD⚡] episode is tried first');
     assert.ok(queue.every(t => t.fit !== 'other'));
     // all 8 tries are the episode itself: there are enough single-episode releases to fill the queue
     assert.ok(queue.every(t => t.fit === 'exact'), queue.map(t => `${t.fit} ${t.desc}`).join('\n'));
@@ -264,23 +264,25 @@ test('candidates: an AllDebrid cached link wins over an uncached Real-Debrid one
     assert.strictEqual(t.alt.provider, 'realdebrid');
 });
 
-test("cache flag: an AllDebrid ⚡ counts, a Real-Debrid ⚡ does not; [RD⚡] is shown as [RD]", () => {
+test("cache flag: a Real-Debrid ⚡ and an AllDebrid ⚡ both count", () => {
     const { isCometCached } = require('../src/realdebrid/search');
     const { cacheFlagMeaningful } = require('../src/realdebrid/candidates');
-    assert.strictEqual(cacheFlagMeaningful('realdebrid'), false);
+    assert.strictEqual(cacheFlagMeaningful('realdebrid'), true);
     assert.strictEqual(cacheFlagMeaningful('alldebrid'), true);
-    assert.strictEqual(isCometCached({ name: '[RD⚡] Comet 1080p', url: 'https://example.invalid/rd' }), false);
+    assert.strictEqual(isCometCached({ name: '[RD⚡] Comet 1080p', url: 'https://example.invalid/rd' }), true);
+    assert.strictEqual(isCometCached({ name: '[RD⬇️] Comet 1080p', url: 'https://example.invalid/rd' }), false);
     assert.strictEqual(isCometCached({ name: '[AD⚡] Comet 1080p', url: 'https://example.invalid/ad' }), true);
     assert.strictEqual(isCometCached({ name: '[AD⚡] Comet 1080p' }), false, 'no link, not playable');
-    // an RD entry Comet flagged and an AD one: the AllDebrid copy is kept and tried first
+    // both flagged: the Real-Debrid copy is tried first, the AllDebrid link rides along as alt
     const h = 'b'.repeat(40);
     const [t] = filterAndDedupe([
         { name: '[RD⚡] Comet 1080p', desc: 'Film.2019.1080p', hash: h, url: 'https://example.invalid/rd', cached: true },
         { name: '[AD⚡] Comet 1080p', desc: 'Film.2019.1080p', hash: h, url: 'https://example.invalid/ad', cached: true },
     ]);
-    assert.strictEqual(t.provider, 'alldebrid');
-    assert.strictEqual(t.alt.provider, 'realdebrid');
-    assert.strictEqual(t.alt.cached, false);
+    assert.strictEqual(t.provider, 'realdebrid');
+    assert.strictEqual(t.cached, true);
+    assert.strictEqual(t.alt.provider, 'alldebrid');
+    assert.strictEqual(t.alt.cached, true);
 });
 
 (async () => {

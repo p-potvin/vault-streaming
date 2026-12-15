@@ -12,11 +12,14 @@ const { detectDebridProvider } = require('../telemetry/debrid-stats');
 const INACTIVE_PROVIDERS = new Set(['torbox']);
 
 /**
- * Whether a service's ⚡ means anything. Real-Debrid no longer tells anyone what it has cached: Comet's [RD⚡] is a
- * guess (Aug 2026: 112 "cached" for tt8404614, every one a placeholder), so a Real-Debrid entry is never treated as
- * cached; it is tried like any other and the size probe decides. AllDebrid (and the others) still answer a cache check.
+ * Whether a service's ⚡ means anything. Every service's ⚡ counts, Real-Debrid's included. v2.21.3 (Sat 12 Dec 2026)
+ * treated every [RD⚡] as uncached: the releases Real-Debrid did have then lost their place at the head of the play
+ * queue, the 8 tries went to releases it did not have (each answered with Comet's "downloading" video) and playback
+ * fell through to Deepbrid, which has far fewer of them (Mon 14 Dec 2026). A false ⚡ is still caught where it
+ * matters: stream.js probes every link's size and moves on from a placeholder. Add a service here only if its ⚡ is
+ * shown to be wrong for most entries again.
  */
-const NO_CACHE_SIGNAL = new Set(['realdebrid']);
+const NO_CACHE_SIGNAL = new Set();
 function cacheFlagMeaningful(provider) {
     return !NO_CACHE_SIGNAL.has(provider);
 }

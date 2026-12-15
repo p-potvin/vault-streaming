@@ -3,9 +3,9 @@ const { fetchWithTimeout, checkRealDebridCache, COMET_STREAM_BASE, COMET_CACHED_
 const { recordResolve, detectDebridProvider } = require("../telemetry/debrid-stats");
 const { filterAndDedupe, episodeFit, cacheFlagMeaningful } = require("./candidates");
 
-/** Comet marked this entry cached (⚡ with a link) and its service's ⚡ means something (not Real-Debrid, candidates.js). */
+/** Comet marked this entry cached (⚡ with a link) and its service's ⚡ means something (candidates.js: cacheFlagMeaningful). */
 function isCometCached(s) {
-    const flagged = !!s.url && ((s.name && s.name.includes('⚡')) || (s.description && s.description.includes('⚡')));
+    const flagged = !!s.url && !!((s.name && s.name.includes('⚡')) || (s.description && s.description.includes('⚡')));
     return flagged && cacheFlagMeaningful(detectDebridProvider(s.name));
 }
 
@@ -128,8 +128,8 @@ async function fetchCometStreams(streamType, idParam, cleanTitle, base = COMET_S
                 name: nameStr,
                 // Comet's own name already carries the provider marker (e.g. [TB⚡],
                 // [RD⚡], [RD⬇️]). Lapsed services are dropped afterwards (candidates.js).
-                // Prepend ⚡ only if genuinely cached; otherwise show download symbol. A Real-Debrid ⚡ is a guess, so it
-                // is not shown ([RD⚡] reads [RD]).
+                // Prepend ⚡ only if genuinely cached; otherwise show download symbol. A ⚡ from a service whose flag
+                // is not trusted (candidates.js: cacheFlagMeaningful) is not shown ([XX⚡] reads [XX]).
                 type: (isCached ? '⚡ ' : (nameStr.includes('⬇️') ? '⬇️ ' : '')) + 'Comet '
                     + (isCached ? nameStr : nameStr.replace(/^(\[\s*[A-Za-z]{2})⚡/, '$1')).split('\n')[0].trim(),
                 size,
