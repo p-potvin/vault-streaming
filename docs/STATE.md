@@ -34,6 +34,13 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## In flight
 
+- **2.21.7** (branch `vw-codex-rd-cached-again`, Mon, 14 Dec 2026): regression from 2.21.3 fixed. 2.21.3 treated every
+  Comet `[RD⚡]` as uncached, so releases Real-Debrid had lost their place at the head of the play queue, the 8 tries
+  went to releases it did not have (each answered with Comet's MEDIA_NOT_CACHED_YET video, shown as "downloading")
+  and playback fell through to Deepbrid, which has far fewer. A Real-Debrid ⚡ counts as cached again
+  (`src/realdebrid/candidates.js` `NO_CACHE_SIGNAL` is empty); a false ⚡ is still caught by the size probe in
+  `src/realdebrid/stream.js`. The AllDebrid `alt` from 2.21.1 is kept. `isCometCached` now returns a boolean.
+  Checked: `node tests/test_stream_picker.js` 19/19, `test_version.js`. Not checked: a real play in the app.
 - **2.21.6** (PR perf/web-playback-other-devices): a movie stuttered on the iPad (Safari and the home-screen app,
   over LAN; michael, Mon 14 Dec 2026). What the code shows about the path: the iPad gets HLS (`web/hls-route.js`),
   every 6 s segment transcoded on the PC by ffmpeg (NVENC, 1080p); ffmpeg reads the source from Comet's
