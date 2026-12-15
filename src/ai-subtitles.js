@@ -47,7 +47,7 @@ function getSubtitlesSaveDir(shouldSavePermanently) {
     return tempSubs;
 }
 
-async function extractAudioFromStream(url, tempAudioPath) {
+async function extractAudioFromStream(url, tempAudioPath, audioIndex = null) {
     const ffmpegPath = utils.getFFmpegPath ? utils.getFFmpegPath() : 'ffmpeg';
     fs.mkdirSync(path.dirname(tempAudioPath), { recursive: true });
     
@@ -56,13 +56,16 @@ async function extractAudioFromStream(url, tempAudioPath) {
         const args = [
             '-y',
             '-i', url,
+            // the audio track being listened to (0:a:N), else ffmpeg's own pick
+            ...(Number.isInteger(audioIndex) && audioIndex >= 0 ? ['-map', `0:a:${audioIndex}?`] : []),
             '-vn',
             '-ac', '1',
             '-ar', '16000',
             '-c:a', 'pcm_s16le',
             tempAudioPath
         ];
-        console.log('[ai-subtitles] extracting stream audio with ffmpeg:', args.join(' '));
+        // never the arguments: the stream address can carry access keys
+        console.log('[ai-subtitles] extracting stream audio with ffmpeg');
         const proc = child_process.spawn(ffmpegPath, args, { windowsHide: true });
         activeProcesses.add(proc);
 
@@ -116,6 +119,7 @@ async function runBetterSubtitles({
     translateTo = null,
     translateFrom = 'en',
     translateEngine = 'hf',
+    audioIndex = null,
     onProgress = () => {},
     onCue = () => {}
 }) {
@@ -132,7 +136,7 @@ async function runBetterSubtitles({
     if (isHttp) {
         onProgress({ status: 'extracting', message: 'Extracting audio from stream…' });
         tempAudioFile = path.join(os.tmpdir(), 'vault-streaming', `audio_${Date.now()}.wav`);
-        await extractAudioFromStream(videoPath, tempAudioFile);
+        await extractAudioFromStream(videoPath, tempAudioFile, audioIndex);
         inputMedia = tempAudioFile;
     }
 

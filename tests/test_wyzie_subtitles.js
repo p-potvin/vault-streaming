@@ -1,0 +1,136 @@
+// tests/test_wyzie_subtitles.js — French AI subtitles request and the Wyzie backup subtitle source (2.22.0).
+// Offline: no Wyzie, OpenSubtitles or PC job requests; the API key is a made-up one in a temp folder.
+//
+//   node tests/test_wyzie_subtitles.js
+
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const Module = require('module');
+
+// the main-process modules need 'electron' only for app paths, never used here
+const stubDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wz-electron-'));
+const stub = path.join(stubDir, 'electron.js');
+fs.writeFileSync(stub, "module.exports = { app: { getPath: () => require('os').tmpdir() } };\n");
+const realResolve = Module._resolveFilename;
+Module._resolveFilename = function (request, ...rest) {
+    if (request === 'electron') return stub;
+    return realResolve.call(this, request, ...rest);
+};
+
+global.window = {};
+const { frenchAiRequest } = require('../js/player/subtitles');
+const wyzie = require('../src/wyzie');
+const { _withWyzieBackup: withWyzieBackup } = require('../src/ipc/subtitles.ipc');
+
+const tests = [];
+const test = (name, fn) => tests.push([name, fn]);
+
+test('French AI request: -TranslateTo fr from the audio being listened to', () => {
+    const audioInfo = { defaultAudioIndex: 0, chosenLang: 'en',
+                        tracks: [{ audioIndex: 0, lang: 'en' }, { audioIndex: 1, lang: 'fr' }, { audioIndex: 2, lang: 'it' }] };
+    assert.deepStrictEqual(frenchAiRequest({ source: 'https://x/playback/a', audioInfo }),
+        { videoPath: 'https://x/playback/a', translateTo: 'fr', translateFrom: 'en', audioIndex: 0 });
+    // the Italian track picked in the player: translated from Italian, from that track
+    assert.deepStrictEqual(frenchAiRequest({ source: 'S', audioInfo, activeAudioIndex: 2 }),
+        { videoPath: 'S', translateTo: 'fr', translateFrom: 'it', audioIndex: 2 });
+    // French audio already: a French transcript, nothing to translate
+    assert.strictEqual(frenchAiRequest({ source: 'S', audioInfo, activeAudioIndex: 1 }).translateTo, null);
+    // one track, unknown language: from English (the script's default), no track selection
+    assert.deepStrictEqual(frenchAiRequest({ source: 'C:\\v.mkv', audioInfo: { chosenLang: 'und', tracks: [] } }),
+        { videoPath: 'C:\\v.mkv', translateTo: 'fr', translateFrom: 'en', audioIndex: null });
+    assert.strictEqual(frenchAiRequest({ source: null }), null);
+});
+
+test('Wyzie key: from WYZIE_API_KEY, else the key file in "Github Repos\\.access", never required', () => {
+    const saved = { env: process.env.WYZIE_API_KEY, up: process.env.USERPROFILE };
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wz-'));
+    try {
+        delete process.env.WYZIE_API_KEY;
+        process.env.USERPROFILE = home;
+        wyzie._resetKey();
+        // no file anywhere under this home (the repo-relative one is not in a checkout here)
+        const repoRel = wyzie._keyFileCandidates()[2];
+        if (!fs.existsSync(repoRel)) assert.strictEqual(wyzie.hasKey(), false);
+        const dir = path.join(home, 'Desktop', 'Github Repos', '.access');
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(path.join(dir, 'wyzie_subtitles_api_key.txt'), '\uFEFF  made-up-key \r\n');
+        wyzie._resetKey();
+        assert.strictEqual(wyzie.hasKey(), true);
+        process.env.WYZIE_API_KEY = ' env-key ';
+        assert.strictEqual(wyzie.hasKey(), true);
+    } finally {
+        if (saved.env === undefined) delete process.env.WYZIE_API_KEY; else process.env.WYZIE_API_KEY = saved.env;
+        if (saved.up === undefined) delete process.env.USERPROFILE; else process.env.USERPROFILE = saved.up;
+        wyzie._resetKey();
+        fs.rmSync(home, { recursive: true, force: true });
+    }
+});
+
+test('Wyzie result: listed like an OpenSubtitles one, marked (Wyzie)', () => {
+    const e = wyzie._wyzieEntry({ id: 'abc123', url: 'https://sub.wyzie.io/c/x/id/abc123?format=srt', language: 'fr-CA',
+        release: 'Movie.2024.1080p.WEB-DL', downloadCount: 42, isHearingImpaired: true, machine: false, ai: true, media: 'Movie' });
+    assert.strictEqual(e.fileId, 'wyzie:abc123');
+    assert.strictEqual(e.lang, 'fr');
+    assert.ok(/\(Wyzie\)$/.test(e.label));
+    assert.strictEqual(e.downloads, 42);
+    assert.strictEqual(e.hearingImpaired, true);
+    assert.strictEqual(e.machineTranslated, true);
+    assert.strictEqual(e.isOpenSubtitles, true);
+    assert.strictEqual(e.source, 'wyzie');
+    assert.ok(wyzie.isWyzieId(e.fileId) && !wyzie.isWyzieId('12345'));
+    // nothing of the link or key in what the renderer sees
+    assert.ok(!JSON.stringify(e).includes('sub.wyzie.io'));
+});
+
+test('Wyzie backup: only for the languages OpenSubtitles has nothing in', async () => {
+    const calls = [];
+    const fake = async (q) => { calls.push(q); return q.langs.map(l => ({ fileId: `wyzie:${l}1`, lang: l })); };
+    const os1 = [{ fileId: 1, lang: 'en' }];
+    const out = await withWyzieBackup(os1, { id: 'tt0111161', langs: ['en', 'fr'] }, fake);
+    assert.deepStrictEqual(calls.map(c => c.langs), [['fr']]);
+    assert.strictEqual(calls[0].id, 'tt0111161');
+    assert.deepStrictEqual(out.map(r => r.fileId), [1, 'wyzie:fr1']);
+    // 'qc' (older settings) asks for French
+    calls.length = 0;
+    await withWyzieBackup([], { id: 'tt1', langs: ['qc'], season: 2, episode: 3 }, fake);
+    assert.deepStrictEqual([calls[0].langs, calls[0].season, calls[0].episode], [['fr'], 2, 3]);
+    // every language covered, or no id: Wyzie is not asked
+    calls.length = 0;
+    await withWyzieBackup([{ lang: 'fr' }], { id: 'tt1', langs: ['fr'] }, fake);
+    await withWyzieBackup([], { id: null, langs: ['fr'] }, fake);
+    assert.strictEqual(calls.length, 0);
+    // a Wyzie failure keeps the OpenSubtitles results
+    const out2 = await withWyzieBackup(os1, { id: 'tt1', langs: ['fr'] }, async () => { throw new Error('down'); });
+    assert.deepStrictEqual(out2, os1);
+});
+
+test('Wyzie with no key: no request, no results', async () => {
+    const saved = { env: process.env.WYZIE_API_KEY, up: process.env.USERPROFILE };
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wz-'));
+    try {
+        delete process.env.WYZIE_API_KEY;
+        process.env.USERPROFILE = home;
+        wyzie._resetKey();
+        if (!fs.existsSync(wyzie._keyFileCandidates()[2])) {
+            assert.deepStrictEqual(await wyzie.searchWyzie({ id: 'tt1', langs: ['fr'] }), []);
+        }
+    } finally {
+        if (saved.env === undefined) delete process.env.WYZIE_API_KEY; else process.env.WYZIE_API_KEY = saved.env;
+        if (saved.up === undefined) delete process.env.USERPROFILE; else process.env.USERPROFILE = saved.up;
+        wyzie._resetKey();
+        fs.rmSync(home, { recursive: true, force: true });
+    }
+});
+
+(async () => {
+    let failed = 0;
+    for (const [name, fn] of tests) {
+        try { await fn(); console.log(`  ok   ${name}`); }
+        catch (e) { failed++; console.log(`  FAIL ${name}\n       ${e.stack.split('\n').slice(0, 3).join('\n       ')}`); }
+    }
+    fs.rmSync(stubDir, { recursive: true, force: true });
+    console.log(failed ? `${failed} of ${tests.length} failed` : `${tests.length}/${tests.length} passed`);
+    process.exit(failed ? 1 : 0);
+})();
