@@ -192,7 +192,10 @@ window.reloadStream = function ({ auto = false } = {}) {
     // seek whatever plays next
     if (_reloadOnMeta) vp.removeEventListener('loadedmetadata', _reloadOnMeta);
     _reloadOnMeta = () => {
-        if (vp.src !== fresh || window.activeStreamingMedia !== media) return;
+        // the web client rewrites a Comet address to its own HLS route (web/public/web-overrides.js): vp.src then
+        // reports that route, and the address as it was set is kept in _vwSourceUrl. Comparing vp.src alone never
+        // matched there, so a reload in the web client neither seeked nor resumed: the stream looked killed.
+        if (playingSrc() !== fresh || window.activeStreamingMedia !== media) return;
         vp.removeEventListener('loadedmetadata', _reloadOnMeta);
         _reloadOnMeta = null;
         // Comet can answer the new request with a provider status clip: search another source, as on first play
@@ -206,10 +209,15 @@ window.reloadStream = function ({ auto = false } = {}) {
 };
 let _reloadOnMeta = null;
 
+/** The address the player was given, before the web client rewrote it to one of its own routes. */
+function playingSrc() {
+    return (vp && vp._vwSourceUrl) || (vp ? vp.src : '');
+}
+
 /** A Comet / debrid status video ("Requested stream was not found", a copyright block…) played instead of the title:
  *  forget it as the title's last source (in memory and on disk, position kept) and search another one. */
-function statusVideoFound(media) {
-    console.warn(`[streaming] the source played a ${vp.duration.toFixed(1)} s clip (a provider status video) — searching again`);
+function statusVideoFound(media, seconds = vp.duration) {
+    console.warn(`[streaming] the source is a ${Number(seconds).toFixed(1)} s clip (a provider status video) — searching again`);
     media.lastSource = null;
     // forget it on disk too (position kept), or the next play would reopen the same error video
     if (window.electronAPI && window.electronAPI.getWatchProgress && window.electronAPI.setWatchProgress) {
@@ -1877,10 +1885,22 @@ async function playStream(url, title) {
         return;
     }
 
+    const isRemote = /^https?:\/\//i.test(String(url || ''));
+    // The web client in a browser without HLS (desktop Chrome / Firefox, Android; web/public/web-overrides.js): a
+    // stream always plays through the MediaSource transcode (startTranscodePlayback below), which gives the <video>
+    // the title's real runtime. The piped MP4 route the bare address is rewritten to describes only its first
+    // fragment in its header (about 10.4 s at NVENC's 250-frame keyframe interval): the browser played that much,
+    // stopped, and the status-video guard below took it for a provider error clip. Before 2.21.6 most web plays
+    // were 4K sources, transcoded through MediaSource anyway; 1080p sources first made the piped route the usual one.
+    const viaMse = isRemote && !!window.__vwServerTranscode && !!window.MediaSource;
+
     // A Comet / debrid status video ("Requested stream was not found", a copyright block…) is a clip of a few seconds.
     // A movie or episode never is: treat it as a failed source, forget it as the title's last source, search again.
+    // The <video>'s duration is the source's only when it reads the source itself (or the web client's HLS route,
+    // whose playlist has the probed runtime); through a transcode it is the transcoder's, so the source's runtime from
+    // the audio probe decides there (below, after the probe).
     const media = window.activeStreamingMedia;
-    if (media && /^https?:\/\//i.test(String(url || ''))) {
+    if (media && isRemote && !viaMse) {
         vp.addEventListener('loadedmetadata', function statusVideoGuard() {
             if (window.activeStreamingMedia !== media || !isFinite(vp.duration) || vp.duration >= 60) return;
             statusVideoFound(media);
@@ -1888,7 +1908,12 @@ async function playStream(url, title) {
     }
     window._streamLastGood = 0;
     window._streamAutoReloads = { count: 0, at: 0 };
-    vp.src = url;
+    if (viaMse) {
+        // nothing plays until the transcode starts: no piped ffmpeg started for nothing, and not the previous title
+        try { vp.pause(); vp.removeAttribute('src'); vp.load(); } catch (_) { /* element going away */ }
+    } else {
+        vp.src = url;
+    }
 
     // Arm the overlay teardown HERE, immediately after the source is assigned.
     // Attaching it at the end of this function raced against the media element:
@@ -1912,7 +1937,12 @@ async function playStream(url, title) {
         vp.addEventListener('error', clearOverlay);
     }
     vp.muted = false;
-    if (lastScrubSrc !== url) {
+    // seek-bar previews from a second copy of the stream: not in the web client, where that copy would be a second
+    // transcode on the PC (and, on the HLS route, requests far from the viewer's that restart its ffmpeg)
+    const webClient = !!(window.__vwServerTranscode || window.__vwUsesHls);
+    if (isRemote && webClient) {
+        if (lastScrubSrc) { scrubVideo.removeAttribute('src'); try { scrubVideo.load(); } catch (_) {} lastScrubSrc = ''; }
+    } else if (lastScrubSrc !== url) {
         scrubVideo.src = url;
         lastScrubSrc = url;
     }
@@ -1987,6 +2017,13 @@ async function playStream(url, title) {
             const isEpisode = !!(window.activeStreamingMedia
                 && (window.activeStreamingMedia.mediaType === 'tv'
                     || window.activeStreamingMedia.season != null));
+            // the source's own runtime (what ffprobe read from the file): a provider status clip is a few seconds
+            const srcSecs = Number(audioProbe.durationSeconds);
+            if (media && isRemote && Number.isFinite(srcSecs) && srcSecs > 0 && srcSecs < 60
+                && window.activeStreamingMedia === media) {
+                statusVideoFound(media, srcSecs);
+                return;
+            }
             if (audioProbe.implausibleRuntime && !isEpisode) {
                 const mins = Math.round((audioProbe.durationSeconds || 0) / 60);
                 console.warn(`[audio-tracks] source runtime is ${mins} min — likely a trailer or sample, not the feature`);
@@ -2002,7 +2039,14 @@ async function playStream(url, title) {
 
     {
         const srcQ = window.activeStreamingMedia && window.activeStreamingMedia.quality;
-        const tHeight = window.decideTranscodeHeight ? window.decideTranscodeHeight(srcQ) : null;
+        let tHeight = window.decideTranscodeHeight ? window.decideTranscodeHeight(srcQ) : null;
+        if (!tHeight && viaMse) {
+            // the web client without HLS transcodes every stream (see viaMse): at the source's height, the web
+            // ceiling at most
+            const ceiling = Number(window.__vwSourceCeiling) || 1080;
+            const srcH = window.qualityToHeight ? window.qualityToHeight(srcQ) : 0;
+            tHeight = Math.min(srcH || ceiling, ceiling);
+        }
         window._qualityOverride = null; // one-shot; consumed after the decision
 
         // Take over playback when the audio needs fixing: wrong language, or a

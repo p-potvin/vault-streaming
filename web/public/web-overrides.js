@@ -42,6 +42,10 @@
   const USE_HLS = (IS_APPLE_TOUCH || IS_SAFARI)
     && !!document.createElement('video').canPlayType('application/vnd.apple.mpegurl');
   window.__vwUsesHls = USE_HLS;
+  // Every other browser plays a stream through the MediaSource transcode (js/player/player.js playStream), which
+  // knows the title's runtime. The piped MP4 route stays as the fallback only: its header describes its first
+  // fragment, so a browser took a whole film for a clip of about 10 s (Tue 15 Dec 2026).
+  window.__vwServerTranscode = !USE_HLS;
 
   // Every web play is transcoded on the PC to 1080p, so a source above that only costs bandwidth through Comet's VPN
   // (a 4K remux stuttered on the iPad, Mon 14 Dec 2026): the ranking puts the 1080p sources first (js/streaming/ranking.js).

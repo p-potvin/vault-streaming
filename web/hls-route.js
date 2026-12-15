@@ -131,9 +131,30 @@ function start(s, seg) {
     console.log(`[web:hls] ${s.key.slice(0, 8)} ffmpeg from segment ${seg} (${seg * SEG_S} s)`);
 }
 
+/** The source address without the player's reload marker (js/player/player.js reloadStream adds `reload=<time>` to
+ *  get a fresh debrid link from Comet): a reload is the same title, so it keeps its session, its probed duration and
+ *  the segments already made. */
+function baseSource(src) {
+    try {
+        const u = new URL(src);
+        if (!u.searchParams.has('reload')) return src;
+        u.searchParams.delete('reload');
+        return u.toString();
+    } catch (_) {
+        return src;
+    }
+}
+
 function sessionFor(src, audio, height) {
-    const key = crypto.createHash('sha1').update(`${src}|${audio}|${height}`).digest('hex');
+    const key = crypto.createHash('sha1').update(`${baseSource(src)}|${audio}|${height}`).digest('hex');
     let s = sessions.get(key);
+    if (s && s.src !== src) {
+        // a reload: the player asks for a fresh link because the old one failed. The running ffmpeg reads the old
+        // link, so it stops; the next segment asked for starts one on the new link.
+        console.log(`[web:hls] ${key.slice(0, 8)} new source link (reload): ffmpeg restarts on it`);
+        s.src = src;
+        stop(s, 'new link');
+    }
     if (!s) {
         s = { key, src, audio, height, dir: path.join(ROOT, key), duration: null, segments: 0, proc: null,
               done: new Set(), made: -1, runStart: 0, runPlaylist: null, lastAsked: 0, lastSeen: Date.now(),
@@ -241,4 +262,4 @@ function registerHlsRoute(app, { onPlayback = () => { } } = {}) {
     console.log('[web:hls] route registered (GET /api/hls/index.m3u8, /api/hls/seg/...)');
 }
 
-module.exports = { registerHlsRoute, SEG_S, _nextMissing: nextMissing, _resumeIfNeeded: resumeIfNeeded, _sessions: sessions };
+module.exports = { registerHlsRoute, SEG_S, _baseSource: baseSource, _sessionFor: sessionFor, _nextMissing: nextMissing, _resumeIfNeeded: resumeIfNeeded, _sessions: sessions };
