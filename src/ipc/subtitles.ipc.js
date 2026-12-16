@@ -271,6 +271,66 @@ const msToVtt = (ms) => {
 };
 
 /** WebVTT text from the transcripts store's cues ({ start_ms, end_ms, text }). */
+const baseLang = (l) => String(l || 'und').toLowerCase().split(/[-_]/)[0].replace(/^qc$/, 'fr');
+
+// Translated lines, kept across playbacks: "<from>|<to>|<text>" -> translation (subtitle cache folder)
+let _trCache = null;
+function trCachePath() { return path.join(subtitleCacheDir(), 'translations.json'); }
+function trCache() {
+    if (_trCache) return _trCache;
+    try { _trCache = JSON.parse(fs.readFileSync(trCachePath(), 'utf8')); } catch (_) { _trCache = {}; }
+    return _trCache;
+}
+const _trRunning = new Map();   // one translation at a time per language pair
+
+/** `cues` ({ start_ms, end_ms, text }) with their text in `to`; lines already translated come from the cache. */
+async function translateCues(cues, from, to, run = runTranslateScript) {
+    const key = `${from}|${to}`;
+    while (_trRunning.has(key)) await _trRunning.get(key).catch(() => {});
+    const cache = trCache();
+    const todo = [...new Set((cues || []).map(c => String(c.text || '').trim()).filter(t => t && !(`${key}|${t}` in cache)))];
+    if (todo.length) {
+        const job = (async () => {
+            for (let i = 0; i < todo.length; i += 200) {
+                const chunk = todo.slice(i, i + 200);
+                const got = await run({ source: from, target: to, texts: chunk });
+                chunk.forEach((t, j) => { if (got[j] && got[j] !== t) cache[`${key}|${t}`] = got[j]; });
+            }
+            try { fs.writeFileSync(trCachePath(), JSON.stringify(cache), 'utf8'); } catch (_) { /* cache only */ }
+        })();
+        _trRunning.set(key, job);
+        try { await job; } finally { _trRunning.delete(key); }
+    }
+    return (cues || []).map(c => {
+        const t = String(c.text || '').trim();
+        return { ...c, text: cache[`${key}|${t}`] || t };
+    });
+}
+
+function runTranslateScript(req) {
+    const { spawn } = require('child_process');
+    const utils = require('../utils');
+    return new Promise((resolve, reject) => {
+        const proc = spawn(utils.getRobustPythonExe(), [utils.resolveScriptPath('translate_cues.py')],
+            { windowsHide: true, env: utils.getPythonEnv ? utils.getPythonEnv() : process.env });
+        let out = '', err = '';
+        const timer = setTimeout(() => { try { proc.kill(); } catch (_) {} reject(new Error('translation timed out')); }, 10 * 60 * 1000);
+        proc.stdout.on('data', d => { out += d; });
+        proc.stderr.on('data', d => { err = (err + d).slice(-2000); });
+        proc.on('error', (e) => { clearTimeout(timer); reject(e); });
+        proc.on('close', (code) => {
+            clearTimeout(timer);
+            try {
+                const j = JSON.parse(out);
+                resolve(Array.isArray(j.texts) ? j.texts : []);
+            } catch (_) {
+                reject(new Error(`translate_cues.py exited ${code}: ${err.trim().split(/\r?\n/).pop() || 'no answer'}`));
+            }
+        });
+        proc.stdin.end(JSON.stringify(req));
+    });
+}
+
 function cuesToVtt(cues) {
     const out = ['WEBVTT', ''];
     for (const c of cues || []) {
@@ -384,6 +444,35 @@ function registerSubtitlesIpc(ipcMain, _settingsPath, loadSettings) {
     // Moments for library files). Never starts a job: { state: 'ready', path, lang, cues } once it exists, else
     // { state: 'queued' | 'starting' | 'reading' | 'none' | 'failed' | 'unavailable', progress? }.
     ipcMain.handle('subtitles:transcript', async (_e, p = {}) => {
+        const r = await lookupTranscript(p);
+        delete r.cueList;
+        return r;
+    });
+
+    // AI subtitles in `targetLang` from the Moments transcript (operator, Wed 16 Dec 2026): no download and no ffmpeg of
+    // their own (Moments has already read the stream, a lighter copy when there is one). The transcript as it is when
+    // it is in that language already, else its cues translated through Hugging Face (python-scripts/translate_cues.py,
+    // the model vw better-subtitles uses), each line once: a growing (partial) transcript only sends its new lines.
+    // { state: 'ready', path, lang, from, translated, partial, cues } or the transcript's own state while it is not ready.
+    ipcMain.handle('subtitles:ai-translated', async (_e, p = {}) => {
+        const target = baseLang(p.targetLang || 'fr');
+        const t = await lookupTranscript(p);
+        if (t.state !== 'ready') return t;
+        const from = baseLang(t.lang);
+        if (from === target) return { state: 'ready', path: t.path, lang: target, from, translated: false, partial: t.partial, cues: t.cues };
+        try {
+            const cues = await translateCues(t.cueList, from, target);
+            const safe = String(t.key).replace(/[^A-Za-z0-9._-]+/g, '_').slice(-120);
+            const out = path.join(subtitleCacheDir(), `ai-${target}-${safe}.vtt`);
+            fs.writeFileSync(out, cuesToVtt(cues), 'utf8');
+            return { state: 'ready', path: out, lang: target, from, translated: true, partial: t.partial, cues: cues.length };
+        } catch (e) {
+            console.warn('[subtitles] transcript translation failed:', e.message);
+            return { state: 'failed', error: e.message };
+        }
+    });
+
+    async function lookupTranscript(p) {
         const raggae = require('../raggae');
         try {
             const isStream = /^https?:\/\//i.test(String(p.videoPath || '')) || !p.videoPath;
@@ -408,7 +497,8 @@ function registerSubtitlesIpc(ipcMain, _settingsPath, loadSettings) {
                 let flags = f.flags;
                 if (typeof flags === 'string') { try { flags = JSON.parse(flags); } catch (_) { flags = {}; } }
                 const partial = !!(flags && flags.partial);
-                return { state: 'ready', path: out, lang: f.language || 'und', cues: f.cue_list.length, partial };
+                return { state: 'ready', path: out, lang: f.language || 'und', cues: f.cue_list.length, partial,
+                         key, cueList: f.cue_list };
             }
             if (!isStream) return { state: 'none' };
             const st = await raggae.streamStatus(key);
@@ -420,7 +510,7 @@ function registerSubtitlesIpc(ipcMain, _settingsPath, loadSettings) {
             console.warn('[subtitles] transcript lookup failed:', e.message);
             return { state: 'unavailable', error: e.message };
         }
-    });
+    }
 
     // Download a remote OpenSubtitles track by fileId -> a .vtt in the subtitle cache (UTF-8, whatever the source
     // encoding). Streams and library files alike: the cache is keyed by file id, nothing is written beside videos.
@@ -462,5 +552,5 @@ function registerSubtitlesIpc(ipcMain, _settingsPath, loadSettings) {
     console.log('[subtitles] IPC handlers registered (find-subtitles, subtitles:search, subtitles:transcript, download-subtitle-track).');
 }
 
-module.exports = { registerSubtitlesIpc, _decodeSubtitle: decodeSubtitle, _cuesToVtt: cuesToVtt, _searchOpenSubtitles: searchOpenSubtitles, _episodeImdbIdIfLocked: episodeImdbIdIfLocked,
+module.exports = { registerSubtitlesIpc, _decodeSubtitle: decodeSubtitle, _cuesToVtt: cuesToVtt, _translateCues: translateCues, _searchOpenSubtitles: searchOpenSubtitles, _episodeImdbIdIfLocked: episodeImdbIdIfLocked,
                    _withWyzieBackup: withWyzieBackup };

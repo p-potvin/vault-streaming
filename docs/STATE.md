@@ -34,6 +34,16 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## In flight
 
+- **2.24.0** (branch `claude/ai-subs-from-moments`, Wed 16 Dec 2026; operator's ask the same day): the CC menu's "AI
+  subtitles (French)" come from the Moments transcript (vault-raggae, Nemotron; the language it heard is recorded)
+  instead of vw better-subtitles reading the whole source a second time with its own ffmpeg. `subtitles:ai-translated`
+  (`src/ipc/subtitles.ipc.js`): the transcript as it is when French, else its lines translated by
+  `python-scripts/translate_cues.py` (vault-commander's `cli/utils/hf_translate.py`, the same prompt and model as vw
+  better-subtitles: translation plus word-level ASR fixes, cues kept one to one, `openai/gpt-oss-120b:cheapest`; the
+  vw_media Translator only when vault-commander is missing or fails), each line once (`translations.json` in the subtitle cache). The menu waits for the transcript and
+  follows it as it grows. A library file without a transcript still uses better-subtitles. Checks:
+  `tests/test_ai_subtitles_from_transcript.js` 4/4 offline, plus one live run through the handler (English -> French).
+  Not checked: in the app.
 - **2.23.0** (branch `claude/prefer-smaller-sources`, Wed 16 Dec 2026; operator's ask the same day): size ratio in
   `rankTorrents` (`js/streaming/ranking.js`, `preferSmallerCopies`): a source more than 5x the size of a copy at 720p
   or better goes after that copy, when the copy is no less cached, no worse for the preferred language, no worse a fit
