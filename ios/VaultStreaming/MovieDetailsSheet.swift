@@ -249,8 +249,7 @@ public struct MovieDetailsSheet: View {
     // MARK: - External Badges
 
     private var externalBadgesRow: some View {
-        let encodedTitle = displayTitle.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? displayTitle
-        // no IMDb / TMDB links: the app only speaks of the catalog
+        // no IMDb / TMDB, JustWatch or Apple TV links: the app only speaks of the catalog (operator, Wed 16 Dec 2026)
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 if let key = resolvedTrailerKey, let ytURL = URL(string: "https://www.youtube.com/watch?v=\(key)") {
@@ -259,24 +258,6 @@ public struct MovieDetailsSheet: View {
                         icon: "play.rectangle.fill",
                         tint: Color(hex: 0xFF3B30),
                         url: ytURL
-                    )
-                }
-
-                if let jwURL = URL(string: "https://www.justwatch.com/ca/search?q=\(encodedTitle)") {
-                    externalBadgeButton(
-                        title: "JustWatch",
-                        icon: "tv.and.mediabox",
-                        tint: Theme.ratingGold,
-                        url: jwURL
-                    )
-                }
-
-                if let appleURL = URL(string: "https://tv.apple.com/ca/search?term=\(encodedTitle)") {
-                    externalBadgeButton(
-                        title: "Apple TV",
-                        icon: "appletv.fill",
-                        tint: Theme.textPrimary,
-                        url: appleURL
                     )
                 }
             }
@@ -925,7 +906,7 @@ public struct MovieDetailsSheet: View {
                     .foregroundColor(Theme.textSecondary)
             } else {
                 LazyVStack(spacing: 8) {
-                    ForEach(subtitles.prefix(8)) { track in
+                    ForEach(subtitles.preferredFirst().prefix(8)) { track in
                         HStack(spacing: 10) {
                             Text(track.language.uppercased())
                                 .font(.caption2.bold())

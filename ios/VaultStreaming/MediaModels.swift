@@ -706,9 +706,26 @@ public struct AudioProbeResult: Codable {
 
 // MARK: - Subtitle Track & AI Transcript
 
+extension Array where Element == SubtitleTrack {
+    /// The subtitle language set in Settings first (French by default), human-made before machine-translated,
+    /// otherwise in the server's order (best first).
+    public func preferredFirst() -> [SubtitleTrack] {
+        let pref = AppConfig.defaultSubtitleLang.lowercased()
+        let lang = (pref.isEmpty || pref == "none" || pref == "off") ? "fr" : String(pref.prefix(2))
+        func rank(_ t: SubtitleTrack) -> Int {
+            (t.language.lowercased().hasPrefix(lang) ? 0 : 2) + (t.machineTranslated ? 1 : 0)
+        }
+        return enumerated()
+            .sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }
+            .map(\.element)
+    }
+}
+
 public struct SubtitleTrack: Identifiable, Codable {
     public let id: String
     public let fileId: Int?
+    /// a text file id from the backup source (Wyzie, "wyzie:..."), downloaded through the server like `fileId`
+    public let remoteId: String?
     public let language: String
     public let label: String
     public let release: String?
@@ -726,6 +743,7 @@ public struct SubtitleTrack: Identifiable, Codable {
     public init(
         id: String,
         fileId: Int? = nil,
+        remoteId: String? = nil,
         language: String,
         label: String,
         release: String? = nil,
@@ -742,6 +760,7 @@ public struct SubtitleTrack: Identifiable, Codable {
     ) {
         self.id = id
         self.fileId = fileId
+        self.remoteId = remoteId
         self.language = language
         self.label = label
         self.release = release

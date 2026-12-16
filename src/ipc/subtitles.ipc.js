@@ -176,6 +176,20 @@ function osEntry(entry) {
  *   { imdbId, season, episode }         an episode: the series' IMDb id + season + episode
  *   { query, year }                     no IMDb id (a library file): by name, narrowed by year when known
  */
+/**
+ * A filter that keeps up to `limit` results of each language, in order: one overall cut let the most downloaded
+ * language (English) fill the whole list and push the French ones out (operator, Wed 16 Dec 2026).
+ */
+function capPerLanguage(limit) {
+    const seen = new Map();
+    return (r) => {
+        const lang = String(r.lang || '').toLowerCase().split('-')[0];
+        const n = seen.get(lang) || 0;
+        seen.set(lang, n + 1);
+        return n < limit;
+    };
+}
+
 async function searchOpenSubtitles(apiKey, { imdbId, season, episode, query, year, langs, limit = 20 } = {}) {
     if (!apiKey) return [];
     const p = { languages: osLangs(langs), order_by: 'download_count', order_direction: 'desc' };
@@ -206,7 +220,7 @@ async function searchOpenSubtitles(apiKey, { imdbId, season, episode, query, yea
         return res.data.data.map(osEntry).filter(s => s.fileId)
             .map(r => ({ ...r, cam: !!cam(r) }))
             .sort((a, b) => (a.machineTranslated - b.machineTranslated) || (cam(a) - cam(b)) || (b.downloads - a.downloads))
-            .slice(0, limit);
+            .filter(capPerLanguage(limit));
     } catch (e) {
         console.error('[subtitles] OpenSubtitles search failed:', e.message);
         return [];
@@ -351,10 +365,17 @@ const subtitleCacheDir = () => {
  * Wyzie as the backup source: for each language asked that the OpenSubtitles results lack, its Wyzie results are
  * added after them. A Wyzie failure never hides the OpenSubtitles results.
  */
+const WYZIE_TOP_UP = 3;
+
 async function withWyzieBackup(osResults, { id, season = null, episode = null, langs, limit = 20 } = {}, search = wyzie.searchWyzie) {
     const asked = osLangs(langs).split(',').map(l => l.split('-')[0]);
-    const have = new Set((osResults || []).map(r => String(r.lang || '').toLowerCase().split('-')[0]));
-    const missing = asked.filter(l => !have.has(l));
+    // a language with fewer than WYZIE_TOP_UP results (a lone French file that may not match) is topped up too
+    const have = new Map();
+    for (const r of osResults || []) {
+        const l = String(r.lang || '').toLowerCase().split('-')[0];
+        have.set(l, (have.get(l) || 0) + 1);
+    }
+    const missing = asked.filter(l => (have.get(l) || 0) < WYZIE_TOP_UP);
     if (!missing.length || !id) return osResults || [];
     try {
         const extra = await search({ id, season, episode, langs: missing, limit });
@@ -553,4 +574,4 @@ function registerSubtitlesIpc(ipcMain, _settingsPath, loadSettings) {
 }
 
 module.exports = { registerSubtitlesIpc, _decodeSubtitle: decodeSubtitle, _cuesToVtt: cuesToVtt, _translateCues: translateCues, _searchOpenSubtitles: searchOpenSubtitles, _episodeImdbIdIfLocked: episodeImdbIdIfLocked,
-                   _withWyzieBackup: withWyzieBackup };
+                   _withWyzieBackup: withWyzieBackup, _capPerLanguage: capPerLanguage };

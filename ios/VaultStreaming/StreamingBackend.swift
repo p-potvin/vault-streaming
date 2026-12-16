@@ -6,6 +6,7 @@ public enum IpcChannel: String, Sendable {
     // Catalog & Metadata
     case discoverTmdb = "discover-tmdb"
     case searchTmdb = "search-tmdb"
+    case raggaeAsk = "raggae-ask"
     case getTmdbMovie = "get-tmdb-movie"
     case getTmdbTv = "get-tmdb-tv"
     case getTmdbTvSeason = "get-tmdb-tv-season"
@@ -402,6 +403,24 @@ public class StreamingBackend: ObservableObject {
 
         let data = try JSONSerialization.data(withJSONObject: resultsArray, options: [])
         return try JSONDecoder().decode([MediaItem].self, from: data)
+    }
+
+    /// "Describe it": a sentence searched by meaning in the catalog (the desktop's Ask bar). The server reads the
+    /// kind, years and genres it names; `readAs` is how it was read ("Movies", "1990s", "heist in Paris").
+    public func askCatalog(sentence: String) async throws -> (items: [MediaItem], readAs: [String]) {
+        let trimmed = sentence.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return ([], []) }
+        let params: [String: Any] = ["sentence": trimmed, "language": AppConfig.serverLanguage]
+        let json = try await invoke(.raggaeAsk, args: [params])
+        guard let result = json["result"] as? [String: Any] else { return ([], []) }
+        let readAs = (result["parts"] as? [[String: Any]] ?? []).compactMap { $0["label"] as? String }
+        if (result["success"] as? Bool) == false {
+            throw BackendError.backendFailure(tr("The catalog search by meaning isn't answering right now.",
+                                                 "La recherche par sens du catalogue ne répond pas pour l'instant."))
+        }
+        let rows = result["results"] as? [[String: Any]] ?? []
+        let data = try JSONSerialization.data(withJSONObject: rows, options: [])
+        return (try JSONDecoder().decode([MediaItem].self, from: data), readAs)
     }
 
     // MARK: - Trailers
@@ -826,19 +845,22 @@ public class StreamingBackend: ObservableObject {
 
             return tracks.compactMap { dict in
                 let fileId = dict["fileId"] as? Int
+                // Wyzie (the backup source, often the only French) sends a text id and no url: keep it
+                let remoteId = fileId == nil ? dict["fileId"] as? String : nil
                 let url = dict["url"] as? String
                 let serverPath = dict["path"] as? String
-                guard fileId != nil || url != nil || serverPath != nil else { return nil }
+                guard fileId != nil || remoteId != nil || url != nil || serverPath != nil else { return nil }
 
                 let lang = (dict["lang"] as? String) ?? (dict["language"] as? String) ?? "en"
                 let release = dict["release"] as? String
                 let label = (dict["label"] as? String) ?? (dict["name"] as? String) ?? lang.uppercased()
                 let resolvedURL = url ?? serverPath.flatMap { self.mediaFileURL(serverPath: $0)?.absoluteString }
-                let id = fileId.map { "os_\($0)" } ?? (dict["id"] as? String) ?? resolvedURL ?? label
+                let id = fileId.map { "os_\($0)" } ?? remoteId ?? (dict["id"] as? String) ?? resolvedURL ?? label
 
                 return SubtitleTrack(
                     id: id,
                     fileId: fileId,
+                    remoteId: remoteId,
                     language: lang,
                     label: label,
                     release: release,
@@ -850,7 +872,7 @@ public class StreamingBackend: ObservableObject {
                     serverPath: serverPath,
                     format: "vtt",
                     isLocal: (dict["isLocal"] as? Bool) ?? false,
-                    isOpenSubtitles: (dict["isOpenSubtitles"] as? Bool) ?? (fileId != nil),
+                    isOpenSubtitles: (dict["isOpenSubtitles"] as? Bool) ?? (fileId != nil || remoteId != nil),
                     isAi: false
                 )
             }
@@ -861,7 +883,16 @@ public class StreamingBackend: ObservableObject {
     }
 
     public func downloadSubtitleTrack(fileId: Int) async throws -> URL {
-        let json = try await invoke(.downloadSubtitleTrack, args: [["fileId": fileId]])
+        try await downloadSubtitleTrack(anyFileId: fileId)
+    }
+
+    /// A Wyzie track ("wyzie:..."): the server downloads it and converts it to WebVTT like an OpenSubtitles one.
+    public func downloadSubtitleTrack(remoteId: String) async throws -> URL {
+        try await downloadSubtitleTrack(anyFileId: remoteId)
+    }
+
+    private func downloadSubtitleTrack(anyFileId: Any) async throws -> URL {
+        let json = try await invoke(.downloadSubtitleTrack, args: [["fileId": anyFileId]])
         guard let result = json["result"] as? [String: Any],
               (result["success"] as? Bool) == true,
               let serverPath = result["path"] as? String,

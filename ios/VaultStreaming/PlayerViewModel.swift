@@ -519,7 +519,7 @@ public final class PlayerViewModel: NSObject, ObservableObject {
             episode: currentItem.episode,
             langs: "en,fr"
         )
-        self.subtitleTracks = tracks
+        self.subtitleTracks = tracks.preferredFirst()
 
         // Check AI transcript status & poll while preparing
         await refreshTranscriptStatus()
@@ -592,6 +592,8 @@ public final class PlayerViewModel: NSObject, ObservableObject {
             let url: URL
             if let fileId = track.fileId {
                 url = try await Api.shared.downloadSubtitleTrack(fileId: fileId)
+            } else if let remoteId = track.remoteId {
+                url = try await Api.shared.downloadSubtitleTrack(remoteId: remoteId)
             } else if let uStr = track.url, let parsed = URL(string: uStr) {
                 url = parsed
             } else {
