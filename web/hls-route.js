@@ -22,6 +22,22 @@
 // VPN, seeking, probing, the encoder's start-up). Now it starts again as soon as the viewer is within RESUME_AHEAD
 // segments of the end of what is made, while those segments still play. The log says how fast ffmpeg runs (once a
 // minute) and when a segment kept Safari waiting: under 1x real time, the source or the encode is too slow.
+//
+// Copy mode (Wed, 16 Dec 2026; operator: "there's just no good reason to be remuxing ... it'd be better to pick
+// another stream rather than transcode a whole file"): `&copy=1` (the iOS app) asks for the video as it is, H.264 or
+// HEVC, up to 4K, decoded by the device's own hardware. Only the audio is encoded (AAC, up to 5.1: cheap, and DTS /
+// TrueHD / E-AC3 cannot be carried as they are). A copied video can only be cut on its own keyframes, so:
+//   - the playlist is built from the source's keyframe index (web/mkv-cues.js: an MKV's Cues, read with a few byte
+//     ranges), keyframes grouped into segments of at least SEG_S seconds;
+//   - ffmpeg writes fragmented MP4 (HEVC is only played from fMP4 by Apple) and cuts at every keyframe
+//     (-hls_time 0.1), with the source's own timestamps (-copyts, frag_discont) shifted by TS_OFFSET (so no run
+//     starts with a negative decode time: every run then writes the same init segment and the same timeline);
+//   - a playlist segment is the run files whose start times (their tfdt, web/fmp4.js) fall in it, sent one after
+//     the other. Placing by time, not by number, holds when a seek lands one keyframe early.
+//   GET /api/hls/init/<key>.mp4          the init segment (EXT-X-MAP)
+//   GET /api/hls/cseg/<key>/<n>.m4s      segment n
+// A source that is not MKV with an index, or whose video the device cannot decode (AV1, VP9, 10-bit H.264, Dolby
+// Vision profile 7), gets the encoded playlist as before; the app's picker ranks such sources lower.
 
 const child_process = require('child_process');
 const crypto = require('crypto');
@@ -30,6 +46,8 @@ const os = require('os');
 const path = require('path');
 const { pickH264Encoder } = require('../src/ipc/transcode.ipc');
 const utils = require('../src/utils');
+const { readCues, httpRangeReader } = require('./mkv-cues');
+const fmp4 = require('./fmp4');
 
 const SEG_S = 6;
 const AHEAD_MAX = 40;            // segments made ahead of the viewer before ffmpeg is stopped (4 min)
@@ -42,6 +60,9 @@ const IDLE_MS = 2 * 60 * 1000;
 const SESSION_TTL_MS = 30 * 60 * 1000;
 // one folder per server (port): a second instance (a dev copy) must not empty the live one's segments on start
 const ROOT = path.join(os.tmpdir(), `vault-streaming-hls-${process.env.VW_WEB_PORT || '8722'}`);
+
+const TS_OFFSET = 10;            // copy mode: seconds added to every timestamp (see the header)
+const TIME_TOL = 0.25;           // copy mode: how far a fragment's start may be from the keyframe it stands for
 
 const sessions = new Map();      // key -> session
 
@@ -61,6 +82,166 @@ function probeDuration(src) {
 }
 
 function h264Level(h) { return h > 1088 ? '5.1' : '4.1'; }
+
+// ── copy mode ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+function probeStreams(src) {
+    return new Promise((resolve) => {
+        const args = ['-v', 'error', '-reconnect', '1', '-reconnect_streamed', '1',
+                      '-show_entries', 'format=duration,format_name:stream=index,codec_type,codec_name,profile,pix_fmt,channels,height:stream_disposition=attached_pic:stream_side_data=dv_profile',
+                      '-of', 'json', src];
+        child_process.execFile(ffprobePath(), args, { windowsHide: true, timeout: 30000, maxBuffer: 4 << 20 }, (err, stdout) => {
+            try { resolve(JSON.parse(String(stdout || ''))); } catch (_) { resolve(null); }
+        });
+    });
+}
+
+/** Why the device cannot take this video as it is, or null when it can (H.264 8-bit, HEVC 8 / 10-bit, not DV 7). */
+function videoRefusal(v) {
+    if (!v) return 'no video stream';
+    const pix = v.pix_fmt || '';
+    const dv = (v.side_data_list || []).find(d => d.dv_profile !== undefined);
+    if (v.codec_name === 'h264') return /^yuvj?420p$/.test(pix) ? null : `H.264 ${pix || 'unknown pixel format'}`;
+    if (v.codec_name === 'hevc') {
+        if (!/^yuv420p(10le)?$/.test(pix)) return `HEVC ${pix || 'unknown pixel format'}`;
+        if (dv && Number(dv.dv_profile) === 7) return 'Dolby Vision profile 7';
+        return null;
+    }
+    return `${v.codec_name || 'unknown'} video`;
+}
+
+/** Keyframes grouped into segment starts: each segment at least `seg` seconds (the last one may be shorter). */
+function groupKeyframes(keyframes, duration, seg = SEG_S) {
+    const starts = [0];
+    let last = 0;
+    for (const k of keyframes) {
+        if (k - last >= seg && duration - k >= 1) { starts.push(k); last = k; }
+    }
+    return starts;
+}
+
+/** What a copy session needs, or { refused } with the reason (the caller falls back to encoding). */
+async function copyPlan(src, audio, { probe = probeStreams, read = null } = {}) {
+    const info = await probe(src);
+    if (!info || !info.format) return { refused: 'the source could not be probed' };
+    if (!/matroska/.test(info.format.format_name || '')) return { refused: `container ${info.format.format_name || 'unknown'} (copy needs MKV's index)` };
+    const streams = info.streams || [];
+    const v = streams.find(x => x.codec_type === 'video' && !(x.disposition && x.disposition.attached_pic));
+    const why = videoRefusal(v);
+    if (why) return { refused: why };
+    const audios = streams.filter(x => x.codec_type === 'audio');
+    const a = audios[audio !== null && audio < audios.length ? audio : 0] || null;
+    let cues = null;
+    try { cues = await readCues(read || httpRangeReader(src)); } catch (e) { return { refused: `index not read (${e.message})` }; }
+    if (!cues) return { refused: 'no keyframe index (Cues) in the MKV' };
+    const duration = parseFloat(info.format.duration) || cues.duration;
+    if (!(duration > 0)) return { refused: 'no duration' };
+    const starts = groupKeyframes(cues.keyframes, duration);
+    return { duration, starts, keyframes: cues.keyframes, codec: v.codec_name, height: v.height || null,
+             channels: a ? Math.min(6, a.channels || 2) : 0 };
+}
+
+/** Where a copy run for segment n seeks to: a little past its first keyframe (ffmpeg goes to the keyframe at or
+ *  before the time asked, and an exact time can land one keyframe early), never past the next keyframe. */
+function copySeekTime(plan, n) {
+    const t = plan.starts[n];
+    if (t <= 0) return 0;
+    const next = plan.keyframes.find(k => k > t + 1e-3);
+    return t + Math.min(0.3, next !== undefined ? (next - t) / 2 : 0.3);
+}
+
+function copyArgs(s, startSeg) {
+    const p = s.plan;
+    const t = copySeekTime(p, startSeg);
+    const args = [];
+    // -noaccurate_seek: the audio starts at the keyframe the video starts at, not at the time asked (a 0.3 s hole
+    // between this run's audio and the previous run's)
+    if (t > 0) args.push('-ss', t.toFixed(3), '-noaccurate_seek');
+    args.push('-copyts', '-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '5', '-i', s.src);
+    args.push('-map', '0:v:0');
+    if (p.channels) args.push('-map', s.audio !== null ? `0:a:${s.audio}` : '0:a:0');
+    args.push('-c:v', 'copy');
+    if (p.codec === 'hevc') args.push('-tag:v', 'hvc1');      // Apple plays HEVC only tagged hvc1
+    if (p.channels) {
+        args.push('-c:a', 'aac', '-ac', String(p.channels > 2 ? 6 : 2), '-b:a', p.channels > 2 ? '384k' : '192k');
+    }
+    args.push(
+        '-output_ts_offset', String(TS_OFFSET),
+        '-f', 'hls', '-hls_time', '0.1', '-hls_list_size', '0', '-hls_segment_type', 'fmp4',
+        '-hls_segment_options', 'movflags=+frag_discont',
+        '-hls_fmp4_init_filename', `init-${startSeg}.mp4`,
+        '-start_number', '0', '-hls_segment_filename', path.join(s.dir, `r${startSeg}-%05d.m4s`),
+        path.join(s.dir, `run-${startSeg}.m3u8`),
+    );
+    return args;
+}
+
+/** The files making segment n, in order, when it is whole; null when a part is missing. */
+function copyChain(s, n) {
+    const p = s.plan;
+    const from = p.starts[n];
+    const to = n + 1 < p.starts.length ? p.starts[n + 1] : p.duration;
+    const files = [...s.files.values()].filter(f => f.t >= from - TIME_TOL && f.t < to - TIME_TOL).sort((a, b) => a.t - b.t);
+    if (!files.length) return null;
+    // the first keyframe of the segment (segment 0: the film's first, wherever it is)
+    if (n > 0 ? Math.abs(files[0].t - from) > TIME_TOL : files[0].t > p.keyframes[0] + TIME_TOL) return null;
+    for (let i = 1; i < files.length; i++) if (Math.abs(files[i - 1].t + files[i - 1].dur - files[i].t) > TIME_TOL) return null;
+    const last = files[files.length - 1];
+    const end = last.t + last.dur;
+    if (n + 1 < p.starts.length ? end < to - TIME_TOL : !last.final && end < to - 1) return null;
+    return files;
+}
+
+/** Copy mode: read what the current run has finished (its playlist lists only whole files). */
+function refreshCopy(s) {
+    if (!s.runPlaylist) return;
+    let text = '';
+    try { text = fs.readFileSync(s.runPlaylist, 'utf8'); } catch (_) { return; }
+    if (!s.initPath) {
+        const init = path.join(s.dir, `init-${s.runStart}.mp4`);
+        if (/#EXT-X-MAP/.test(text) && fs.existsSync(init)) {
+            try { s.track = fmp4.videoTrack(fs.readFileSync(init)); } catch (_) { s.track = null; }
+            if (s.track) s.initPath = init;
+        }
+    }
+    if (!s.track) return;
+    const ended = /#EXT-X-ENDLIST/.test(text);
+    let dur = null;
+    const listed = [];
+    for (const line of text.split(/\r?\n/)) {
+        const m = /^#EXTINF:([\d.]+)/.exec(line);
+        if (m) { dur = parseFloat(m[1]); continue; }
+        if (/^r\d+-\d{5}\.m4s$/.test(line.trim())) { listed.push({ name: line.trim(), dur }); dur = null; }
+    }
+    for (const [i, f] of listed.entries()) {
+        const file = path.join(s.dir, f.name);
+        if (s.seen.has(file)) continue;
+        let t = null;
+        try {
+            const fd = fs.openSync(file, 'r');
+            const head = Buffer.alloc(65536);
+            const got = fs.readSync(fd, head, 0, head.length, 0);
+            fs.closeSync(fd);
+            t = fmp4.fragmentTime(head.subarray(0, got), s.track);
+        } catch (_) { t = null; }
+        if (t === null) continue;
+        s.seen.add(file);
+        const film = t - TS_OFFSET;
+        const key = Math.round(film * 1000);
+        if (!s.files.has(key)) s.files.set(key, { t: film, dur: f.dur || 0, path: file, final: ended && i === listed.length - 1 });
+    }
+    // which segments are whole now: around where this run works
+    const lo = Math.max(0, s.runStart - 1);
+    for (let n = lo; n < s.plan.starts.length; n++) {
+        if (s.done.has(n)) continue;
+        if (copyChain(s, n)) {
+            s.done.add(n);
+            if (n > s.made) s.made = n;
+        } else if (n > s.runStart) {
+            break;
+        }
+    }
+}
 
 function ffmpegArgs(s, startSeg) {
     const t = startSeg * SEG_S;
@@ -98,6 +279,7 @@ function stop(s, why) {
 
 /** Segments ffmpeg has finished in the current run: those its own playlist lists. */
 function refreshDone(s) {
+    if (s.plan) return refreshCopy(s);
     if (!s.runPlaylist) return;
     let text = '';
     try { text = fs.readFileSync(s.runPlaylist, 'utf8'); } catch (_) { return; }
@@ -113,7 +295,8 @@ function start(s, seg) {
     s.runStart = seg;
     s.made = seg - 1;
     s.runPlaylist = path.join(s.dir, `run-${seg}.m3u8`);
-    const proc = child_process.spawn(utils.getFFmpegPath(), ffmpegArgs(s, seg), { windowsHide: true });
+    // cwd: the hls muxer writes the fMP4 init segment (-hls_fmp4_init_filename) in the working folder
+    const proc = child_process.spawn(utils.getFFmpegPath(), s.plan ? copyArgs(s, seg) : ffmpegArgs(s, seg), { windowsHide: true, cwd: s.dir });
     s.proc = proc;
     s.startedAt = Date.now();
     s.speed = null;
@@ -128,7 +311,8 @@ function start(s, seg) {
         if (code && code !== 255 && s.proc === proc) console.warn(`[web:hls] ffmpeg exited ${code}: ${tail.trim().slice(-400)}`);
         if (s.proc === proc) s.proc = null;
     });
-    console.log(`[web:hls] ${s.key.slice(0, 8)} ffmpeg from segment ${seg} (${seg * SEG_S} s)`);
+    const at = s.plan ? s.plan.starts[seg] : seg * SEG_S;
+    console.log(`[web:hls] ${s.key.slice(0, 8)} ffmpeg${s.plan ? ' (copy)' : ''} from segment ${seg} (${at.toFixed(1)} s)`);
 }
 
 /** The source address without the player's reload marker (js/player/player.js reloadStream adds `reload=<time>` to
@@ -158,7 +342,9 @@ function sessionFor(src, audio, height) {
     if (!s) {
         s = { key, src, audio, height, dir: path.join(ROOT, key), duration: null, segments: 0, proc: null,
               done: new Set(), made: -1, runStart: 0, runPlaylist: null, lastAsked: 0, lastSeen: Date.now(),
-              startedAt: 0, speed: null, speedLoggedAt: 0 };
+              startedAt: 0, speed: null, speedLoggedAt: 0,
+              // copy mode (height === 'copy'): the plan, the init segment, the fragments made (by film time)
+              plan: null, planTried: false, initPath: null, track: null, files: new Map(), seen: new Set() };
         fs.mkdirSync(s.dir, { recursive: true });
         sessions.set(key, s);
     }
@@ -204,6 +390,19 @@ setInterval(() => {
     }
 }, 5000).unref();
 
+function sendCopyPlaylist(res, s) {
+    const p = s.plan;
+    const lens = p.starts.map((t, i) => (i + 1 < p.starts.length ? p.starts[i + 1] : p.duration) - t);
+    const lines = ['#EXTM3U', '#EXT-X-VERSION:7', `#EXT-X-TARGETDURATION:${Math.ceil(Math.max(...lens))}`,
+                   '#EXT-X-MEDIA-SEQUENCE:0', '#EXT-X-PLAYLIST-TYPE:VOD', '#EXT-X-INDEPENDENT-SEGMENTS',
+                   `#EXT-X-MAP:URI="init/${s.key}.mp4"`];
+    lens.forEach((len, n) => lines.push(`#EXTINF:${len.toFixed(3)},`, `cseg/${s.key}/${n}.m4s`));
+    lines.push('#EXT-X-ENDLIST', '');
+    res.setHeader('Content-Type', 'application/vnd.apple.mpegurl');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(lines.join('\n'));
+}
+
 function registerHlsRoute(app, { onPlayback = () => { } } = {}) {
     fs.rmSync(ROOT, { recursive: true, force: true });   // segments of a previous server run
     fs.mkdirSync(ROOT, { recursive: true });
@@ -213,7 +412,27 @@ function registerHlsRoute(app, { onPlayback = () => { } } = {}) {
         if (!src || !/^https?:\/\//i.test(src)) return res.status(400).type('text/plain').send('Missing or invalid src');
         const audio = req.query.audio !== undefined && req.query.audio !== '' ? parseInt(req.query.audio, 10) : null;
         const height = parseInt(req.query.h || '1080', 10) || 1080;
-        const s = sessionFor(src, Number.isInteger(audio) ? audio : null, height);
+        const aud = Number.isInteger(audio) ? audio : null;
+        if (req.query.copy === '1') {
+            const c = sessionFor(src, aud, 'copy');
+            if (!c.planTried) {
+                c.planTried = true;
+                const plan = await copyPlan(src, aud);
+                if (plan.refused) {
+                    console.log(`[web:hls] ${c.key.slice(0, 8)} copy refused: ${plan.refused}; encoding instead`);
+                    c.refused = plan.refused;
+                } else {
+                    c.plan = plan;
+                    c.duration = plan.duration;
+                    c.segments = plan.starts.length;
+                    console.log(`[web:hls] ${c.key.slice(0, 8)} copy: ${plan.codec} ${plan.height || '?'}p, ` +
+                        `${plan.keyframes.length} keyframes in ${plan.starts.length} segments, audio ${plan.channels} ch`);
+                }
+            }
+            if (c.plan) return sendCopyPlaylist(res, c);
+            sessions.delete(c.key);   // refused: nothing kept; the encoded session below takes over
+        }
+        const s = sessionFor(src, aud, height);
         if (!s.duration) {
             s.duration = await probeDuration(src);
             if (!s.duration) return res.status(502).type('text/plain').send('Could not read the source');
@@ -231,10 +450,41 @@ function registerHlsRoute(app, { onPlayback = () => { } } = {}) {
         res.send(lines.join('\n'));
     });
 
-    app.get('/api/hls/seg/:key/:n.ts', async (req, res) => {
+    app.get('/api/hls/init/:key.mp4', async (req, res) => {
+        const s = sessions.get(req.params.key);
+        if (!s || !s.plan) return res.status(404).end();
+        s.lastSeen = Date.now();
+        refreshDone(s);
+        if (!s.initPath && !s.proc) start(s, s.lastAsked || 0);
+        const t0 = Date.now();
+        while (!s.initPath) {
+            if (Date.now() - t0 > WAIT_MS || (!s.proc && Date.now() - t0 > 2000)) return res.status(503).type('text/plain').send('Not ready');
+            await new Promise(r => setTimeout(r, 200));
+            refreshDone(s);
+        }
+        res.setHeader('Content-Type', 'video/mp4');
+        res.setHeader('Cache-Control', 'no-store');
+        res.sendFile(s.initPath);
+    });
+
+    app.get('/api/hls/cseg/:key/:n.m4s', async (req, res) => {
         const s = sessions.get(req.params.key);
         const n = parseInt(req.params.n, 10);
-        if (!s || !Number.isInteger(n) || n < 0 || (s.segments && n >= s.segments)) return res.status(404).end();
+        if (!s || !s.plan || !Number.isInteger(n) || n < 0 || n >= s.segments) return res.status(404).end();
+        const files = await waitForSegment(s, n, req);
+        if (!files) return res.status(503).type('text/plain').send('Segment not ready');
+        const chain = copyChain(s, n);
+        if (!chain) return res.status(503).type('text/plain').send('Segment not ready');
+        let body;
+        try { body = Buffer.concat(chain.map(f => fs.readFileSync(f.path))); } catch (_) { return res.status(503).end(); }
+        res.setHeader('Content-Type', 'video/mp4');
+        res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('Content-Length', String(body.length));
+        res.end(body);
+    });
+
+    /** Wait until segment n of session s is made, starting or moving ffmpeg as needed; true, or null on time-out. */
+    async function waitForSegment(s, n, req) {
         s.lastSeen = Date.now();
         s.lastAsked = n;
         // another device watching: Moments reads running here pause (web/moments-guard.js)
@@ -246,20 +496,26 @@ function registerHlsRoute(app, { onPlayback = () => { } } = {}) {
         else if (!running) resumeIfNeeded(s);
         const t0 = Date.now();
         while (!s.done.has(n)) {
-            if (Date.now() - t0 > WAIT_MS || (!s.proc && !s.done.has(n) && Date.now() - t0 > 2000)) {
-                return res.status(503).type('text/plain').send('Segment not ready');
-            }
+            if (Date.now() - t0 > WAIT_MS || (!s.proc && !s.done.has(n) && Date.now() - t0 > 2000)) return null;
             await new Promise(r => setTimeout(r, 250));
             refreshDone(s);
         }
         const waited = Date.now() - t0;
         if (waited > 1000) console.log(`[web:hls] ${s.key.slice(0, 8)} segment ${n} kept the viewer waiting ${(waited / 1000).toFixed(1)} s`);
+        return true;
+    }
+
+    app.get('/api/hls/seg/:key/:n.ts', async (req, res) => {
+        const s = sessions.get(req.params.key);
+        const n = parseInt(req.params.n, 10);
+        if (!s || s.plan || !Number.isInteger(n) || n < 0 || (s.segments && n >= s.segments)) return res.status(404).end();
+        if (!await waitForSegment(s, n, req)) return res.status(503).type('text/plain').send('Segment not ready');
         res.setHeader('Content-Type', 'video/mp2t');
         res.setHeader('Cache-Control', 'no-store');
         res.sendFile(path.join(s.dir, `${String(n).padStart(5, '0')}.ts`));
     });
 
-    console.log('[web:hls] route registered (GET /api/hls/index.m3u8, /api/hls/seg/...)');
+    console.log('[web:hls] route registered (GET /api/hls/index.m3u8, /api/hls/seg/..., copy: /api/hls/init/..., /api/hls/cseg/...)');
 }
 
-module.exports = { registerHlsRoute, SEG_S, _baseSource: baseSource, _sessionFor: sessionFor, _nextMissing: nextMissing, _resumeIfNeeded: resumeIfNeeded, _sessions: sessions };
+module.exports = { registerHlsRoute, SEG_S, _copyPlan: copyPlan, _groupKeyframes: groupKeyframes, _videoRefusal: videoRefusal, _copyChain: copyChain, _copySeekTime: copySeekTime, _baseSource: baseSource, _sessionFor: sessionFor, _nextMissing: nextMissing, _resumeIfNeeded: resumeIfNeeded, _sessions: sessions };

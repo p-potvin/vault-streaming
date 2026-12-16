@@ -70,6 +70,24 @@ public enum StreamPicker {
         return 0
     }
 
+    /// A source the server cannot send as it is: AV1, VP9, XviD / DivX, 10-bit H.264 (Hi10P), an AVI or MP4 file
+    /// (copy reads an MKV's keyframe index).
+    public static func needsEncoding(_ text: String) -> Bool {
+        if matchesPattern(#"\b(av1|vp9|xvid|divx)\b"#, in: text) { return true }
+        if matchesPattern(#"\.(avi|mp4|m4v|wmv)\b"#, in: text) { return true }
+        let is264 = matchesPattern(#"\b(x ?264|h\.?264|avc)\b"#, in: text)
+        return matchesPattern(#"\bhi10p?\b"#, in: text) || (is264 && matchesPattern(#"\b10[ -]?bits?\b"#, in: text))
+    }
+
+    /// The height a release name says (2160 / 1080 / 720 / 480), or nil.
+    public static func detectHeight(_ text: String) -> Int? {
+        if matchesPattern(#"\b(2160p?|4k|uhd)\b"#, in: text) { return 2160 }
+        if matchesPattern(#"\b1080[pi]?\b"#, in: text) { return 1080 }
+        if matchesPattern(#"\b720p?\b"#, in: text) { return 720 }
+        if matchesPattern(#"\b480p?\b"#, in: text) { return 480 }
+        return nil
+    }
+
     public static func isRejectedForAutoPlay(_ torrent: TorrentStream) -> Bool {
         let text = "\(torrent.quality ?? "") \(torrent.desc ?? "") \(torrent.type ?? "") \(torrent.name)".lowercased()
         return matches(badReleaseRegex, in: text)
@@ -110,10 +128,15 @@ public enum StreamPicker {
         else if matchesPattern(#"\bhdtv\b"#, in: text) { score += 2 }
         else if matchesPattern(#"\bdvdrip\b"#, in: text) { score -= 5 }
 
-        // Codec
-        if matchesPattern(#"\bav1\b"#, in: text) { score += 7 }
+        // Codec. The server copies H.264 / HEVC in MKV as they are (the device decodes them); anything else is
+        // encoded on the PC, so another source is better (operator, Wed 16 Dec 2026: "it'd be better to pick another
+        // stream rather than transcode a whole file").
+        if needsEncoding(text) { score -= 60 }
         else if matchesPattern(#"\b(x ?265|h\.?265|hevc)\b"#, in: text) { score += 6 }
         else if matchesPattern(#"\b(x ?264|h\.?264|avc)\b"#, in: text) { score += 2 }
+
+        // Above the height chosen in Settings (Max Stream Quality): a lower copy is picked instead of shrinking it
+        if let h = detectHeight(text), h > AppConfig.maxStreamHeight { score -= 80 }
 
         // HDR / DV
         if matchesPattern(#"\b(dolby[\s.\-]?vision|dovi)\b|\bdv\b"#, in: text) { score += 6 }

@@ -34,6 +34,15 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## In flight
 
+- **2.25.0, iOS app 2.11.0** (branch `claude/ios-copy-hls`, Wed, 16 Dec 2026; operator: "get rid of the remuxing for
+  the iOS native app ... better to pick another stream rather than transcode a whole file"): `/api/hls/index.m3u8?copy=1`
+  sends the video as it is (H.264 8-bit, HEVC 8/10-bit, any height, not DV profile 7) in fMP4 segments cut on the
+  source's keyframes (`web/mkv-cues.js` reads the MKV's Cues with 3 byte-range reads; `web/fmp4.js` places ffmpeg's
+  fragments by their tfdt); only the audio is encoded (AAC, up to 5.1). Anything else falls back to the encoded
+  playlist. The iOS app asks for copy and its picker ranks AV1 / VP9 / XviD / Hi10P / AVI / MP4 and sources above
+  Max Stream Quality lower. Checks: `tests/test_hls_copy.js` 5/5; a 2 h HEVC 720p MKV played in hls.js (start, seeks
+  to 525 s / 1500 s / 3000 s, end; 0 dropped frames). Not checked: an iPhone (AVPlayer), a debrid link (range reads
+  through Comet's redirect). vault-tv needs none of this: ExoPlayer plays the source file itself.
 - **2.24.0** (branch `claude/ai-subs-from-moments`, Wed 16 Dec 2026; operator's ask the same day): the CC menu's "AI
   subtitles (French)" come from the Moments transcript (vault-raggae, Nemotron; the language it heard is recorded)
   instead of vw better-subtitles reading the whole source a second time with its own ffmpeg. `subtitles:ai-translated`
