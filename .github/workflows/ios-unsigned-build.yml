@@ -2,6 +2,11 @@ name: Build Unsigned iOS App
 
 on:
   workflow_dispatch:
+    inputs:
+      simulator_check:
+        description: "Also run the simulator check (about 11 extra macOS minutes, billed x10)"
+        type: boolean
+        default: false
   repository_dispatch:
     types: [build-ios, build-ipa]
 
@@ -70,6 +75,8 @@ jobs:
 
   simulator-smoke:
     name: Simulator check (details sheet, starting a movie)
+    # Opt-in only: it took 11.5 of a run's 12 minutes (Wed, 16 Dec 2026), and macOS minutes are scarce.
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.simulator_check }}
     runs-on: macos-26
     steps:
       - name: Checkout repository
