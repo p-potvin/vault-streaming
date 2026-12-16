@@ -57,7 +57,7 @@ public struct HistoryView: View {
                 }
             }
             .navigationTitle(L10n.tabHistory)
-            .navigationBarTitleDisplayMode(.large)
+            .navigationBarTitleDisplayMode(.inline)
             .environment(\.locale, lang.locale)
             .task {
                 await loadHistory()

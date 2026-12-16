@@ -5,7 +5,10 @@
 const assert = require('assert');
 const { deviceOf, isPerDevice } = require('../web/devices');
 
-const req = (peer, realIp) => ({ socket: { remoteAddress: peer }, get: (h) => (h.toLowerCase() === 'x-real-ip' ? realIp : undefined) });
+const req = (peer, realIp, device) => ({
+    socket: { remoteAddress: peer },
+    get: (h) => ({ 'x-real-ip': realIp, 'x-vw-device': device })[h.toLowerCase()],
+});
 let failed = 0;
 const test = (name, fn) => { try { fn(); console.log(`ok   ${name}`); } catch (e) { failed++; console.log(`FAIL ${name}\n     ${e.message}`); } };
 
@@ -26,6 +29,28 @@ test('requests from this host own tailnet IP (direct or via greencloud) share th
     assert.strictEqual(deviceOf(req('100.71.101.21', undefined), selfIps), '');
     assert.strictEqual(deviceOf(req('100.73.93.84', '100.71.101.21'), selfIps), '');
     assert.strictEqual(deviceOf(req('100.73.93.84', '100.101.5.7'), selfIps), '100.101.5.7');
+});
+test('the iOS app names its own device, wherever it comes from; a malformed id is ignored', () => {
+    assert.strictEqual(deviceOf(req('100.73.93.84', '100.101.5.7', 'ios-3F2A9C10-77B1')), 'app-ios-3F2A9C10-77B1');
+    assert.strictEqual(deviceOf(req('127.0.0.1', undefined, 'ios-3F2A9C10-77B1')), 'app-ios-3F2A9C10-77B1');
+    assert.strictEqual(deviceOf(req('100.73.93.84', '100.101.5.7', '../../etc')), '100.101.5.7');
+    assert.strictEqual(deviceOf(req('127.0.0.1', undefined, 'abc')), '');
+});
+test('a new app device starts from its address\'s history; later ones keep their own', () => {
+    const fs = require('fs'); const os = require('os'); const path = require('path');
+    const { createDevices } = require('../web/devices');
+    const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'vw-devices-'));
+    const old = path.join(userData, 'devices', '100.101.5.7');
+    fs.mkdirSync(old, { recursive: true });
+    fs.writeFileSync(path.join(old, 'vault-settings.json'), '{"lang":"fr"}');
+    fs.writeFileSync(path.join(old, 'watch-history.json'), '{"items":[1]}');
+    const d = createDevices({ userData, loadSharedSettings: () => ({}), envExtras: () => ({}) });
+    const log = console.log; console.log = () => {};
+    try { d.route(req('100.73.93.84', '100.101.5.7', 'ios-3F2A9C10-77B1'), 'watch-history:get-all'); } finally { console.log = log; }
+    const dir = path.join(userData, 'devices', 'app-ios-3F2A9C10-77B1');
+    assert.strictEqual(fs.readFileSync(path.join(dir, 'watch-history.json'), 'utf8'), '{"items":[1]}');
+    assert.strictEqual(fs.readFileSync(path.join(dir, 'vault-settings.json'), 'utf8'), '{"lang":"fr"}');
+    fs.rmSync(userData, { recursive: true, force: true });
 });
 test('only settings and watch history are per device', () => {
     assert.ok(isPerDevice('get-settings') && isPerDevice('save-settings') && isPerDevice('watch-history:set-progress'));

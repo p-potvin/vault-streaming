@@ -8,6 +8,10 @@ public struct NativePlayerView: View {
     @StateObject private var vm: PlayerViewModel
     @ObservedObject private var lang = LanguageManager.shared
     @State private var showControlsBar: Bool = true
+    // the top bar fades out a few seconds after the last touch, as the player's own controls do; a tap brings it back
+    // (operator, Wed 16 Dec 2026: "they should just fade out after a moment")
+    @State private var barVisible: Bool = true
+    @State private var hideBarTask: Task<Void, Never>? = nil
 
     public init(
         item: StreamPlaybackItem,
@@ -18,12 +22,14 @@ public struct NativePlayerView: View {
     }
 
     public var body: some View {
+        GeometryReader { geo in
         ZStack {
             Color.black
                 .ignoresSafeArea()
 
             PlayerControllerRepresentable(player: vm.player)
                 .ignoresSafeArea()
+                .simultaneousGesture(TapGesture().onEnded { showBarForAWhile() })
 
             // Subtitles Overlay
             if let subText = vm.activeSubtitleText, !subText.isEmpty {
@@ -43,15 +49,18 @@ public struct NativePlayerView: View {
                 .allowsHitTesting(false)
             }
 
-            // Top Toolbar & Status Banners
+            // Top Toolbar & Status Banners. Upright, the bar sits below the player's own top controls, not on them.
             VStack(spacing: 10) {
                 topControlsRow
+                    .opacity(barVisible ? 1 : 0)
+                    .allowsHitTesting(barVisible)
+                    .simultaneousGesture(TapGesture().onEnded { showBarForAWhile() })
                 if let banner = vm.statusBanner {
                     statusPill(banner)
                 }
                 Spacer()
             }
-            .padding(.top, 52)
+            .padding(.top, geo.size.height > geo.size.width ? 104 : 52)
             .padding(.horizontal, 16)
 
             // Loading / Error States
@@ -101,11 +110,25 @@ public struct NativePlayerView: View {
                 .transition(.move(edge: .trailing))
             }
         }
+        }
         .onAppear {
             vm.start()
+            showBarForAWhile()
         }
         .onDisappear {
+            hideBarTask?.cancel()
             vm.cleanup()
+        }
+    }
+
+    /// Shows the top bar, then fades it out after 4 s without a touch (not while the episodes drawer is open).
+    private func showBarForAWhile() {
+        withAnimation(.easeInOut(duration: 0.2)) { barVisible = true }
+        hideBarTask?.cancel()
+        hideBarTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            guard !Task.isCancelled, !vm.showEpisodesDrawer else { return }
+            withAnimation(.easeInOut(duration: 0.4)) { barVisible = false }
         }
     }
 

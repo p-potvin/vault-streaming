@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// Native iOS sheet displaying rich metadata, inline H.264 trailer, external links,
-/// cast carousel, series resume & episodes, skip intro/outro timers, Comet stream
-/// candidates, and OpenSubtitles / AI subtitle tracks.
+/// cast carousel, series resume & episodes, skip intro/outro timers, the catalog's
+/// sources, and subtitle tracks.
 public struct MovieDetailsSheet: View {
     public let item: MediaItem
     public let isWatchlisted: Bool
@@ -245,8 +245,7 @@ public struct MovieDetailsSheet: View {
 
     private var externalBadgesRow: some View {
         let encodedTitle = displayTitle.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? displayTitle
-        let imdbId = details?.imdb_id ?? item.imdb_id
-
+        // no IMDb / TMDB links: the app only speaks of the catalog
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 if let key = resolvedTrailerKey, let ytURL = URL(string: "https://www.youtube.com/watch?v=\(key)") {
@@ -255,27 +254,6 @@ public struct MovieDetailsSheet: View {
                         icon: "play.rectangle.fill",
                         tint: Color(hex: 0xFF3B30),
                         url: ytURL
-                    )
-                }
-
-                if let imdbId, !imdbId.isEmpty,
-                   let imdbURL = URL(string: "https://www.imdb.com/title/\(imdbId)/") {
-                    let ratingText = item.formattedRating != "—" ? "IMDb \(item.formattedRating)" : "IMDb"
-                    externalBadgeButton(
-                        title: ratingText,
-                        icon: "star.circle.fill",
-                        tint: Theme.ratingGold,
-                        url: imdbURL
-                    )
-                }
-
-                if Int(item.rawId) != nil,
-                   let tmdbURL = URL(string: "https://www.themoviedb.org/\(isTV ? "tv" : "movie")/\(item.rawId)") {
-                    externalBadgeButton(
-                        title: "TMDB",
-                        icon: "film.stack",
-                        tint: Theme.accentSecondary,
-                        url: tmdbURL
                     )
                 }
 
@@ -828,7 +806,7 @@ public struct MovieDetailsSheet: View {
             if isLoadingStreams {
                 HStack(spacing: 12) {
                     ProgressView().tint(Theme.accent)
-                    Text(tr("Searching Comet & Real-Debrid indexers...", "Recherche sur Comet et Real-Debrid…"))
+                    Text(tr("Searching the catalog for sources…", "Recherche de sources dans le catalogue…"))
                         .font(.subheadline)
                         .foregroundColor(Theme.textSecondary)
                 }
@@ -937,7 +915,7 @@ public struct MovieDetailsSheet: View {
             }
 
             if subtitles.isEmpty && !isLoadingSubtitles {
-                Text(tr("No external subtitles matched yet. OpenSubtitles tracks are also loaded inside the player.", "Aucun sous-titre trouvé pour l'instant. Les pistes OpenSubtitles sont aussi disponibles dans le lecteur."))
+                Text(tr("No subtitles found yet. More are loaded inside the player.", "Aucun sous-titre trouvé pour l'instant. D'autres sont chargés dans le lecteur."))
                     .font(.caption)
                     .foregroundColor(Theme.textSecondary)
             } else {
@@ -959,7 +937,7 @@ public struct MovieDetailsSheet: View {
                                     .lineLimit(1)
 
                                 HStack(spacing: 8) {
-                                    Text(track.isAi ? "Whisper AI" : (track.isOpenSubtitles ? "OpenSubtitles" : tr("Local", "Local")))
+                                    Text(track.isAi ? tr("AI", "IA") : (track.isOpenSubtitles ? tr("Catalog", "Catalogue") : tr("Local", "Local")))
                                         .font(.caption2)
                                         .foregroundColor(Theme.textSecondary)
                                     if track.hearingImpaired {

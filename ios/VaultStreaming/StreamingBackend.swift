@@ -117,6 +117,7 @@ public class StreamingBackend: ObservableObject {
     public var authHeaders: [String: String] {
         var headers = [
             "x-vw-client": AppConfig.clientId,
+            "x-vw-device": AppConfig.clientId,   // the server keeps this phone's history apart (web/devices.js)
             "User-Agent": AppConfig.customUserAgent
         ]
         if !token.isEmpty {
@@ -237,6 +238,7 @@ public class StreamingBackend: ObservableObject {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(AppConfig.clientId, forHTTPHeaderField: "x-vw-client")
+        request.setValue(AppConfig.clientId, forHTTPHeaderField: "x-vw-device")
         request.setValue(AppConfig.customUserAgent, forHTTPHeaderField: "User-Agent")
         if !tokenOverride.isEmpty {
             request.setValue(tokenOverride, forHTTPHeaderField: "x-vw-token")

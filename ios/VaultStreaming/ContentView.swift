@@ -46,11 +46,15 @@ public struct ContentView: View {
             }
         }
         .environment(\.locale, lang.locale)
+        // the app is dark whatever the phone's setting: in light mode the titles, the segmented control and the
+        // tab bar drew black text on the dark background
+        .preferredColorScheme(.dark)
         .onAppear {
             loadWatchlist()
             if isLocked {
                 triggerUnlock()
             }
+            runSmokeTestIfAsked()
         }
         .onReceive(NotificationCenter.default.publisher(for: .vaultStreamingShouldLock)) { _ in
             if AppConfig.isBiometricLockEnabled {
@@ -134,6 +138,18 @@ public struct ContentView: View {
                 }
             )
             .ignoresSafeArea()
+        }
+    }
+
+    /// The simulator check on GitHub Actions (ios-unsigned-build.yml) starts the app with `-VWSmokeDetails` (opens a
+    /// movie's details) or `-VWSmokePlay` (starts a movie), then fails the run if the app died. Never used otherwise.
+    private func runSmokeTestIfAsked() {
+        let args = ProcessInfo.processInfo.arguments
+        let movie = MediaItem(id: 551332, rawId: "551332", tmdbId: 551332, title: "The Two Popes", media_type: "movie")
+        if args.contains("-VWSmokeDetails") {
+            selectedMedia = movie
+        } else if args.contains("-VWSmokePlay") {
+            playTopStreamForMedia(movie)
         }
     }
 

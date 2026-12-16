@@ -3,7 +3,7 @@ import Foundation
 /// Central configuration for the VaultStreaming iOS application.
 public struct AppConfig {
     public static let appName = "VaultStreaming"
-    public static let appVersion = "2.11.0"
+    public static let appVersion = "2.12.0"
     public static let customUserAgent = "VaultStreaming-iOS/\(appVersion) (VaultWares; Tailnet-First)"
 
     /// Default canonical endpoint pointing to Vault Streaming web client on Tailnet.
@@ -213,7 +213,8 @@ public struct AppConfig {
 
     // MARK: - Client Identity
 
-    /// Stable client identifier sent in `x-vw-client`.
+    /// Stable client identifier sent in `x-vw-client`, and in `x-vw-device`: the server keeps this install's watch
+    /// history apart from the other devices' (web/devices.js).
     public static var clientId: String {
         if let existing = UserDefaults.standard.string(forKey: clientIdKey), !existing.isEmpty {
             return existing

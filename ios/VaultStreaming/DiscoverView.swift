@@ -87,7 +87,7 @@ public struct DiscoverView: View {
                             } else if let errorMessage, items.isEmpty {
                                 feedErrorView(message: errorMessage)
                             } else {
-                                if let hero = items.first {
+                                if let hero = featured {
                                     featuredHeroBanner(hero)
                                 }
                                 mediaGrid(width: geo.size.width - 32)
@@ -102,7 +102,7 @@ public struct DiscoverView: View {
                 }
             }
             .navigationTitle(L10n.tabDiscover)
-            .navigationBarTitleDisplayMode(.large)
+            .navigationBarTitleDisplayMode(.inline)
             .environment(\.locale, lang.locale)
             .task {
                 if items.isEmpty {
@@ -127,6 +127,13 @@ public struct DiscoverView: View {
                 Task { await loadFeed(reset: true) }
             }
         }
+    }
+
+    /// The banner's title: the best known of the first ten (most votes), not simply the first. The feed's first
+    /// item was often a new title with a handful of votes (operator, Wed 16 Dec 2026: "not sure why the featured
+    /// item at the top is both a turkish movie and series").
+    private var featured: MediaItem? {
+        items.prefix(10).max { ($0.votes ?? 0) < ($1.votes ?? 0) } ?? items.first
     }
 
     // MARK: - Controls
@@ -405,8 +412,11 @@ public struct DiscoverView: View {
     // MARK: - Responsive Grid & Pagination
 
     private func mediaGrid(width: CGFloat) -> some View {
-        let gridItems = items.count > 1 ? Array(items.dropFirst()) : items
+        let heroId = featured?.id
+        let gridItems = items.count > 1 ? items.filter { $0.id != heroId } : items
         let columns = AdaptiveGrid.posterColumns(for: max(width, 300), spacing: 14)
+        // the next page loads as the last rows come into view (no Load More button)
+        let prefetchFrom = Set(gridItems.suffix(8).map(\.id))
 
         return LazyVGrid(columns: columns, spacing: 18) {
             ForEach(gridItems) { item in
@@ -417,33 +427,29 @@ public struct DiscoverView: View {
                     onPlay: { onPlayMedia(item) },
                     onToggleWatchlist: { onToggleWatchlist(item) }
                 )
+                .onAppear {
+                    if prefetchFrom.contains(item.id) { loadNextPage() }
+                }
             }
         }
         .padding(.horizontal, 16)
     }
 
+    private func loadNextPage() {
+        guard hasMorePages, !isLoading, !isLoadingMore, !items.isEmpty else { return }
+        Task { await loadFeed(reset: false) }
+    }
+
     @ViewBuilder
     private var loadMoreFooter: some View {
         if hasMorePages && !items.isEmpty {
-            Button {
-                Task { await loadFeed(reset: false) }
-            } label: {
-                HStack(spacing: 8) {
-                    if isLoadingMore {
-                        ProgressView().tint(.white).scaleEffect(0.85)
-                    }
-                    Text(isLoadingMore ? L10n.loading : L10n.loadMore)
-                        .font(.subheadline.bold())
-                        .foregroundColor(.white)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
-                .background(Theme.cardBackground)
-                .overlay(RoundedRectangle(cornerRadius: Theme.radiusMedium).stroke(Theme.cardBorder, lineWidth: 1))
-                .cornerRadius(Theme.radiusMedium)
+            HStack {
+                Spacer()
+                ProgressView().tint(Theme.accent)
+                Spacer()
             }
-            .disabled(isLoadingMore)
-            .padding(.horizontal, 16)
+            .padding(.vertical, 16)
+            .onAppear { loadNextPage() }
         }
     }
 

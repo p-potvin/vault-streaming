@@ -16,6 +16,9 @@ public struct SearchView: View {
     @State private var isSearching: Bool = false
     @State private var errorMessage: String? = nil
     @State private var searchTask: Task<Void, Never>? = nil
+    @State private var page: Int = 1
+    @State private var hasMore: Bool = false
+    @State private var isLoadingMore: Bool = false
 
     private var filteredResults: [MediaItem] {
         switch selectedFilter {
@@ -62,9 +65,12 @@ public struct SearchView: View {
                         resultsGrid
                     }
                 }
+                // a tap outside the search field closes the keyboard (the results grid closes it as it scrolls)
+                .contentShape(Rectangle())
+                .simultaneousGesture(TapGesture().onEnded { hideKeyboard() })
             }
             .navigationTitle(L10n.tabSearch)
-            .navigationBarTitleDisplayMode(.large)
+            .navigationBarTitleDisplayMode(.inline)
             .searchable(
                 text: $query,
                 placement: .navigationBarDrawer(displayMode: .always),
@@ -135,12 +141,20 @@ public struct SearchView: View {
                             onPlay: { onPlayMedia(item) },
                             onToggleWatchlist: { onToggleWatchlist(item) }
                         )
+                        .onAppear {
+                            // the next page loads as the last rows come into view
+                            if filteredResults.suffix(6).contains(where: { $0.id == item.id }) { loadNextPage() }
+                        }
                     }
+                }
+                if isLoadingMore {
+                    ProgressView().tint(Theme.accent).padding(.top, 16)
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 12)
                 .padding(.bottom, 32)
             }
+            .scrollDismissesKeyboard(.immediately)
         }
     }
 
@@ -166,7 +180,7 @@ public struct SearchView: View {
             Text(tr("Find Anything", "Trouvez n'importe quoi"))
                 .font(.headline)
                 .foregroundColor(Theme.textPrimary)
-            Text(tr("Search across TMDB, Comet streams, and indexers.", "Recherchez sur TMDB, Comet et les indexeurs."))
+            Text(tr("Movies and series from the catalog.", "Films et séries du catalogue."))
                 .font(.subheadline)
                 .foregroundColor(Theme.textSecondary)
                 .multilineTextAlignment(.center)
@@ -208,6 +222,30 @@ public struct SearchView: View {
         }
     }
 
+    private func loadNextPage() {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard hasMore, !isLoadingMore, !isSearching, !trimmed.isEmpty else { return }
+        isLoadingMore = true
+        let next = page + 1
+        Task {
+            let fetched = (try? await Api.shared.searchMedia(query: trimmed, page: next)) ?? []
+            await MainActor.run {
+                isLoadingMore = false
+                // the query changed meanwhile: this page belongs to the old one
+                guard trimmed == query.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
+                let known = Set(results.map(\.id))
+                let fresh = fetched.filter { !known.contains($0.id) }
+                results.append(contentsOf: fresh)
+                page = next
+                hasMore = !fresh.isEmpty
+            }
+        }
+    }
+
+    private func hideKeyboard() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+
     // MARK: - Search Debounce
 
     private func scheduleSearch(for text: String, immediate: Bool = false) {
@@ -237,6 +275,8 @@ public struct SearchView: View {
                 if Task.isCancelled { return }
                 await MainActor.run {
                     results = fetched
+                    page = 1
+                    hasMore = !fetched.isEmpty
                     isSearching = false
                 }
             } catch {

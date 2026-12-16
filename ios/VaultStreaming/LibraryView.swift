@@ -51,7 +51,7 @@ public struct LibraryView: View {
                 }
             }
             .navigationTitle(L10n.tabLibrary)
-            .navigationBarTitleDisplayMode(.large)
+            .navigationBarTitleDisplayMode(.inline)
             .environment(\.locale, lang.locale)
         }
     }
