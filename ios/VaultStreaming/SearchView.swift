@@ -137,6 +137,7 @@ public struct SearchView: View {
         GeometryReader { geo in
             let columns = AdaptiveGrid.posterColumns(for: max(geo.size.width - 32, 300), spacing: 14)
             ScrollView {
+                VStack(spacing: 0) {
                 LazyVGrid(columns: columns, spacing: 18) {
                     ForEach(filteredResults) { item in
                         MediaCardView(
@@ -154,6 +155,7 @@ public struct SearchView: View {
                 }
                 if isLoadingMore {
                     ProgressView().tint(Theme.accent).padding(.top, 16)
+                }
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 12)
