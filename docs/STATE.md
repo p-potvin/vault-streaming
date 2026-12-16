@@ -43,6 +43,27 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
   Max Stream Quality lower. Checks: `tests/test_hls_copy.js` 5/5; a 2 h HEVC 720p MKV played in hls.js (start, seeks
   to 525 s / 1500 s / 3000 s, end; 0 dropped frames). Not checked: an iPhone (AVPlayer), a debrid link (range reads
   through Comet's redirect). vault-tv needs none of this: ExoPlayer plays the source file itself.
+- **2.24.0** (branch `claude/ai-subs-from-moments`, Wed 16 Dec 2026; operator's ask the same day): the CC menu's "AI
+  subtitles (French)" come from the Moments transcript (vault-raggae, Nemotron; the language it heard is recorded)
+  instead of vw better-subtitles reading the whole source a second time with its own ffmpeg. `subtitles:ai-translated`
+  (`src/ipc/subtitles.ipc.js`): the transcript as it is when French, else its lines translated by
+  `python-scripts/translate_cues.py` (vault-commander's `cli/utils/hf_translate.py`, the same prompt and model as vw
+  better-subtitles: translation plus word-level ASR fixes, cues kept one to one, `openai/gpt-oss-120b:cheapest`; the
+  vw_media Translator only when vault-commander is missing or fails), each line once (`translations.json` in the subtitle cache). The menu waits for the transcript and
+  follows it as it grows. A library file without a transcript still uses better-subtitles. Checks:
+  `tests/test_ai_subtitles_from_transcript.js` 4/4 offline, plus one live run through the handler (English -> French).
+  Not checked: in the app.
+- **2.23.0** (branch `claude/prefer-smaller-sources`, Wed 16 Dec 2026; operator's ask the same day): size ratio in
+  `rankTorrents` (`js/streaming/ranking.js`, `preferSmallerCopies`): a source more than 5x the size of a copy at 720p
+  or better goes after that copy, when the copy is no less cached, no worse for the preferred language, no worse a fit
+  (not a pack where the other is the episode) and not rejected for autoplay. The heavy source stays next in the queue.
+  Desktop app and web client alike. Checks: `tests/test_stream_picker.js` 23/23, `test_web_playback_devices.js`
+  (desktop case updated to the new rule). Not checked: a real play.
+- **Comet stream proxy off** (Wed 16 Dec 2026, operator's call, a trial): `PROXY_DEBRID_STREAM=False` in
+  `/opt/vw-comet/.env.comet` (backup `.env.comet.bak-20261216-053156`); `/playback/` now redirects the player to the
+  debrid link, so video goes debrid CDN -> PC instead of through comet-vpn and OVH. Revert: `True`, then
+  `docker compose up -d comet`. Comet's API calls still leave from comet-vpn (AllDebrid's from the PC's egress proxy).
+
 - **2.22.0** (branch `feat/french-ai-subtitles-wyzie`, Tue, 15 Dec 2026; michael's ask the same day):
   (1) CC menu row "AI subtitles (French)": runs vw better-subtitles on the PC (`start-live-subtitles`) on the audio
   track being listened to (`-map 0:a:N`), with `-TranslateTo fr -TranslateFrom <that track's language>`, or no

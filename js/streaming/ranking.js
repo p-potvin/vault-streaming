@@ -107,6 +107,31 @@ async function checkRDCachedBatch(hashes, apiKey) {
     return new Set();
 }
 
+// ── Language scoring (regex with boundaries — no "vf"-in-"flavor" hits) ─────
+// (plus Comet's language flags, src/realdebrid/search.js streamLanguages: "Intouchables FR" names no "french")
+function _langScore(torrent, text, preferredLang) {
+    let score = 0;
+    const langs = Array.isArray(torrent.languages) ? torrent.languages : [];
+    const isFR    = /\b(vf|vff|vfq|vfi|french|truefrench)\b/.test(text) || (langs.includes('fr') && !langs.includes('multi'));
+    const isMulti = /\b(multi|dual|vostfr)\b/.test(text) || langs.includes('multi');
+
+    if (preferredLang === 'fr') {
+        if (isFR)               score += 40;
+        if (isMulti)            score += 20;
+        if (!isFR && !isMulti)  score -= 25;                  // English-only release
+    } else if (preferredLang === 'multi') {
+        if (isMulti) score += 35;
+        if (isFR)    score += 10;
+    } else { // English
+        if (/\btruefrench\b/.test(text)) score -= 30;
+        if (isFR && !isMulti)            score -= 20;
+        // A lone non-English dub (Russian, etc.) shouldn't ride the 4K bonus to
+        // the top; only penalize when it isn't a multi/dual-audio release.
+        if (FOREIGN_DUB_RE.test(text) && !isMulti && !isFR) score -= 60;
+    }
+    return score;
+}
+
 /**
  * Score a torrent entry by how well it matches the user's quality & language preferences.
  * Higher score = better match.
@@ -191,26 +216,7 @@ function scoreTorrent(torrent, preferredLang) {
     // ── Premium audio (small bonus) ─────────────────────────────────────────
     if (/\b(atmos|truehd|dts-?hd|dts-?x)\b/.test(text)) score += 3;
 
-    // ── Language scoring (regex with boundaries — no "vf"-in-"flavor" hits) ─
-    // (plus Comet's language flags, src/realdebrid/search.js streamLanguages: "Intouchables FR" names no "french")
-    const langs = Array.isArray(torrent.languages) ? torrent.languages : [];
-    const isFR    = /\b(vf|vff|vfq|vfi|french|truefrench)\b/.test(text) || (langs.includes('fr') && !langs.includes('multi'));
-    const isMulti = /\b(multi|dual|vostfr)\b/.test(text) || langs.includes('multi');
-
-    if (preferredLang === 'fr') {
-        if (isFR)               score += 40;
-        if (isMulti)            score += 20;
-        if (!isFR && !isMulti)  score -= 25;                  // English-only release
-    } else if (preferredLang === 'multi') {
-        if (isMulti) score += 35;
-        if (isFR)    score += 10;
-    } else { // English
-        if (/\btruefrench\b/.test(text)) score -= 30;
-        if (isFR && !isMulti)            score -= 20;
-        // A lone non-English dub (Russian, etc.) shouldn't ride the 4K bonus to
-        // the top; only penalize when it isn't a multi/dual-audio release.
-        if (FOREIGN_DUB_RE.test(text) && !isMulti && !isFR) score -= 60;
-    }
+    score += _langScore(torrent, text, preferredLang);
 
     // ── Episode fit (TV): the episode itself beats a season pack ────────────
     // search.js tags `fit`. A pack that is not cached means the debrid service
@@ -230,12 +236,9 @@ function scoreTorrent(torrent, preferredLang) {
     }
 
     // ── Size sanity (quality integrity only) ────────────────────────────────
-    // We intentionally DO NOT penalize large files: Real-Debrid/Comet handle the
-    // cache, so a big UHD remux streams just as easily as a small encode and is
-    // often the reliably-cached one. Downscaling for bandwidth is handled by the
-    // optional transcode-to-1080p path, not by biasing selection here.
-    // The only remaining size check flags suspiciously *tiny* "4K"/"1080p" files
-    // that are almost certainly mislabeled upscales — a quality signal, not a cap.
+    // Large files are not penalized in the score; rankTorrents' size-ratio pass (SMALLER_COPY_RATIO) moves a much
+    // lighter copy ahead of them instead. This check only flags suspiciously *tiny* "4K"/"1080p" files that are almost
+    // certainly mislabeled upscales — a quality signal, not a cap.
     const bytes = _parseSize(torrent.size);
     if (bytes > 0) {
         const GB = 1024 ** 3;
@@ -256,7 +259,54 @@ function scoreTorrent(torrent, preferredLang) {
  */
 function rankTorrents(torrents) {
     const lang = getPreferredLang();
-    return [...torrents].sort((a, b) => scoreTorrent(b, lang) - scoreTorrent(a, lang));
+    const scores = new Map(torrents.map(t => [t, scoreTorrent(t, lang)]));
+    const sorted = [...torrents].sort((a, b) => scores.get(b) - scores.get(a));
+    return preferSmallerCopies(sorted, lang, scores);
+}
+
+// A source more than this many times the size of an acceptable lower-quality copy gives way to that copy
+// (operator, Wed 16 Dec 2026: three debrid services offer plenty of choice; a 43 GB 4K remux against a 1.4 GB 720p
+// is a lot of download for the difference, on the PC's line and on every device it transcodes for).
+const SMALLER_COPY_RATIO = 5;
+const SMALLER_COPY_MIN_HEIGHT = 720;
+
+/**
+ * Size-ratio pass over a ranked list: whenever the next source is more than SMALLER_COPY_RATIO times the size of a
+ * later one, that lighter copy goes first — if it is at least 720p, no less cached, no worse for the preferred
+ * language, no worse a fit (not a season pack where the other is the episode), and never rejected for autoplay.
+ * The heavy source stays in the list right after, as the fallback. Sources without a known size are left as ranked.
+ */
+function preferSmallerCopies(sorted, lang, scores = null) {
+    const textOf = (t) => `${t.quality || ''} ${t.desc || ''} ${t.type || ''}`.toLowerCase();
+    const cacheRank = (t) => (t.isRDCached ? 2 : t.cached ? 1 : 0);
+    const fitRank = (t) => (t.fit === 'other' ? 0 : t.fit === 'pack' ? 1 : 2);
+    const score = (t) => (scores && scores.has(t) ? scores.get(t) : scoreTorrent(t, lang));
+    const lighterFor = (heavy, rest) => {
+        const heavyBytes = _parseSize(heavy.size);
+        if (!heavyBytes) return null;
+        return rest.find((t) => {
+            const bytes = _parseSize(t.size);
+            const h = _detectHeight(textOf(t));
+            return bytes > 0 && heavyBytes > bytes * SMALLER_COPY_RATIO
+                && h != null && h >= SMALLER_COPY_MIN_HEIGHT
+                && cacheRank(t) >= cacheRank(heavy) && fitRank(t) >= fitRank(heavy)
+                && !isRejectedForAutoPlay(t) && score(t) > -1000
+                && _langScore(t, textOf(t), lang) >= _langScore(heavy, textOf(heavy), lang);
+        }) || null;
+    };
+    const rest = [...sorted];
+    const out = [];
+    while (rest.length) {
+        let pick = rest[0];
+        for (let guard = 0; guard < rest.length; guard++) {      // a lighter copy can itself have a lighter one
+            const lighter = lighterFor(pick, rest.filter(t => t !== pick && !out.includes(t)));
+            if (!lighter) break;
+            pick = lighter;
+        }
+        out.push(pick);
+        rest.splice(rest.indexOf(pick), 1);
+    }
+    return out;
 }
 
 /**
@@ -365,6 +415,7 @@ window.momentsCopyCandidates = momentsCopyCandidates;
 window.isRejectedForAutoPlay = isRejectedForAutoPlay;
 window.scoreTorrent = scoreTorrent;
 window.rankTorrents = rankTorrents;
+window.preferSmallerCopies = preferSmallerCopies;
 window.buildPlayQueue = buildPlayQueue;
 window.pickDeepbridSource = pickDeepbridSource;
 window.PLAY_QUEUE_BUDGET_MS = PLAY_QUEUE_BUDGET_MS;
@@ -373,7 +424,7 @@ window.RD_WAIT = { rounds: RD_WAIT_ROUNDS, intervalMs: RD_WAIT_INTERVAL_MS };
 
 // Node (tests): the same functions without a browser.
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { scoreTorrent, rankTorrents, isRejectedForAutoPlay, buildPlayQueue, pickDeepbridSource, momentsCopyCandidates,
+    module.exports = { scoreTorrent, rankTorrents, preferSmallerCopies, SMALLER_COPY_RATIO, isRejectedForAutoPlay, buildPlayQueue, pickDeepbridSource, momentsCopyCandidates,
                        pickWaitSources, PLAY_QUEUE_MAX, PLAY_QUEUE_BUDGET_MS, RD_WAIT_ROUNDS, RD_WAIT_INTERVAL_MS };
 }
 
