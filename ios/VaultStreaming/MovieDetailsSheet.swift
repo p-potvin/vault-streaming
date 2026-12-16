@@ -130,9 +130,14 @@ public struct MovieDetailsSheet: View {
             skipIntroSec = skip.intro
             skipOutroSec = skip.outro
             similar = []
-            async let more: Void = loadSimilar()
-            await loadData()
-            _ = await more
+            // side by side without `async let` (see loadData)
+            let more = Task { await loadSimilar() }
+            await withTaskCancellationHandler {
+                await loadData()
+            } onCancel: {
+                more.cancel()
+            }
+            await more.value
         }
     }
 
@@ -971,15 +976,19 @@ public struct MovieDetailsSheet: View {
         isLoadingStreams = true
         isLoadingSubtitles = true
 
-        async let fetchedDetails = Api.shared.fetchDetails(mediaType: item.effectiveMediaType, id: item.rawId)
-        async let fetchedShowProg = loadShowProgressIfNeeded()
-        async let fetchedMovieProg = loadMovieProgressIfNeeded()
+        // No `async let` in this app: on the phone (iOS 27.2.1) its teardown aborted the app in the Swift runtime
+        // (swift_task_dealloc_specific from asyncLet_finish_after_task_completion; every crash report of Wed 16 Dec 2026).
+        // Work that runs side by side is a Task whose value is awaited.
+        let mediaType = item.effectiveMediaType, rawId = item.rawId
+        let fetchedDetails = Task { try? await Api.shared.fetchDetails(mediaType: mediaType, id: rawId) }
+        let fetchedShowProg = Task { await loadShowProgressIfNeeded() }
+        let fetchedMovieProg = Task { await loadMovieProgressIfNeeded() }
 
-        if let d = try? await fetchedDetails {
+        if let d = await fetchedDetails.value {
             details = d
         }
-        showProgress = await fetchedShowProg
-        movieProgress = await fetchedMovieProg
+        showProgress = await fetchedShowProg.value
+        movieProgress = await fetchedMovieProg.value
         isLoadingDetails = false
 
         if isTV {
@@ -1008,7 +1017,7 @@ public struct MovieDetailsSheet: View {
         streamError = nil
 
         let yearInt = Int(item.releaseYear)
-        async let fetchedSubtitles = Api.shared.fetchSubtitles(
+        let fetchedSubtitles = Task { await Api.shared.fetchSubtitles(
             mediaType: item.effectiveMediaType,
             tmdbId: item.tmdbId,
             rawId: item.rawId,
@@ -1017,7 +1026,7 @@ public struct MovieDetailsSheet: View {
             season: season,
             episode: episode,
             langs: "en,fr"
-        )
+        ) }
 
         do {
             let fetchedStreams = try await Api.shared.fetchStreams(
@@ -1035,7 +1044,7 @@ public struct MovieDetailsSheet: View {
         }
         isLoadingStreams = false
 
-        subtitles = await fetchedSubtitles
+        subtitles = await fetchedSubtitles.value
         isLoadingSubtitles = false
     }
 

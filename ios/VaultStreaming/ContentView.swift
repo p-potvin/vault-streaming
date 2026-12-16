@@ -309,9 +309,11 @@ public struct ContentView: View {
             retryAction = { playTopStreamForMedia(item) }
 
             resolveTask = Task {
-                async let prog = Api.shared.fetchShowProgress(rawId: item.rawId, title: item.displayTitle)
-                async let seasons = SeriesResumeHelper.seasonsOf(rawId: item.rawId)
-                let (items, availableSeasons) = await (prog, seasons)
+                // no `async let` (see MovieDetailsSheet.loadData)
+                let prog = Task { await Api.shared.fetchShowProgress(rawId: item.rawId, title: item.displayTitle) }
+                let seasons = Task { await SeriesResumeHelper.seasonsOf(rawId: item.rawId) }
+                let items = await prog.value
+                let availableSeasons = await seasons.value
                 if Task.isCancelled { return }
 
                 let target = SeriesResumeHelper.pickResumeTarget(items: items, seasons: availableSeasons)

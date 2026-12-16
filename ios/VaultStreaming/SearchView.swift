@@ -245,10 +245,11 @@ public struct SearchView: View {
     }
 
     private func loadTrending() async {
-        async let movies = Api.shared.fetchDiscover(mediaType: "movie", page: 1)
-        async let series = Api.shared.fetchDiscover(mediaType: "tv", page: 1)
-        let m = (try? await movies) ?? []
-        let t = (try? await series) ?? []
+        // no `async let` (see MovieDetailsSheet.loadData)
+        let movies = Task { (try? await Api.shared.fetchDiscover(mediaType: "movie", page: 1)) ?? [] }
+        let series = Task { (try? await Api.shared.fetchDiscover(mediaType: "tv", page: 1)) ?? [] }
+        let m = await movies.value
+        let t = await series.value
         // the best known first (a new title with a handful of votes is not "popular" yet), one of each in turn
         let byVotes: ([MediaItem]) -> [MediaItem] = { $0.sorted { ($0.votes ?? 0) > ($1.votes ?? 0) } }
         let a = byVotes(m), b = byVotes(t)

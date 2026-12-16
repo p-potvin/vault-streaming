@@ -536,7 +536,7 @@ public struct DiscoverView: View {
         let generation = feedGeneration
         let requestedPage = currentPage
 
-        async let cwTask: Void = reloadContinueWatchingIfNeeded(reset)
+        let cwTask = Task { await reloadContinueWatchingIfNeeded(reset) }   // no `async let` (MovieDetailsSheet.loadData)
 
         do {
             let fetched = try await Api.shared.fetchDiscover(
@@ -565,7 +565,7 @@ public struct DiscoverView: View {
             }
         }
 
-        _ = await cwTask
+        await cwTask.value
         if reset {
             isLoading = false
         } else {
