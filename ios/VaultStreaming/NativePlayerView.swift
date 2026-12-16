@@ -12,6 +12,7 @@ public struct NativePlayerView: View {
     // (operator, Wed 16 Dec 2026: "they should just fade out after a moment")
     @State private var barVisible: Bool = true
     @State private var hideBarTask: Task<Void, Never>? = nil
+    @State private var showSubtitlePicker: Bool = false
 
     public init(
         item: StreamPlaybackItem,
@@ -118,6 +119,16 @@ public struct NativePlayerView: View {
         .onDisappear {
             hideBarTask?.cancel()
             vm.cleanup()
+        }
+        .sheet(isPresented: $showSubtitlePicker) {
+            SubtitlePickerSheet(
+                vm: vm,
+                tracks: vm.subtitleTracks,
+                selectedId: vm.selectedSubtitleId,
+                transcript: vm.transcriptStatus,
+                syncOffset: vm.subtitleSyncOffset
+            )
+            .modifier(SubtitlePickerDetents())
         }
     }
 
@@ -265,64 +276,10 @@ public struct NativePlayerView: View {
         }
     }
 
+    // A sheet, not a Menu: the player republishes its position several times a second, which rebuilt the Menu and
+    // threw its list back to the top (operator, Wed 16 Dec 2026: "the subtitles dropdown cant be scrolled").
     private var subtitlesMenu: some View {
-        Menu {
-            Button(action: { vm.disableSubtitles() }) {
-                if vm.selectedSubtitleId == nil {
-                    Label(tr("Off", "Désactivés"), systemImage: "checkmark")
-                } else {
-                    Text(tr("Off", "Désactivés"))
-                }
-            }
-
-            if let transcript = vm.transcriptStatus {
-                let statusText = transcript.state == "ready"
-                    ? tr("AI Transcript", "Transcription IA")
-                    : "\(tr("AI Transcript", "Transcription IA")) (\(transcript.state))"
-                Button(action: {
-                    Task { await vm.selectAiTranscript() }
-                }) {
-                    if vm.selectedSubtitleId == "ai_transcript" {
-                        Label(statusText, systemImage: "checkmark")
-                    } else {
-                        Text(statusText)
-                    }
-                }
-                .disabled(transcript.state != "ready")
-            }
-
-            if !vm.subtitleTracks.isEmpty {
-                Divider()
-                ForEach(vm.subtitleTracks.prefix(15)) { track in
-                    Button(action: {
-                        Task { await vm.selectSubtitleTrack(track) }
-                    }) {
-                        let name = "\(track.language.uppercased()) · \(track.release ?? track.label)"
-                        if vm.selectedSubtitleId == track.id {
-                            Label(name, systemImage: "checkmark")
-                        } else {
-                            Text(name)
-                        }
-                    }
-                }
-            }
-
-            if vm.selectedSubtitleId != nil {
-                Divider()
-                Button(tr("Subtitles -0.25s", "Sous-titres -0,25 s")) {
-                    vm.shiftSubtitleSync(-0.25)
-                }
-                Button(tr("Subtitles +0.25s", "Sous-titres +0,25 s")) {
-                    vm.shiftSubtitleSync(0.25)
-                }
-                if vm.subtitleSyncOffset != 0 {
-                    Button(tr("Reset Sync (\(String(format: "%.2f", vm.subtitleSyncOffset))s)",
-                              "Réinitialiser (\(String(format: "%.2f", vm.subtitleSyncOffset)) s)")) {
-                        vm.shiftSubtitleSync(-vm.subtitleSyncOffset)
-                    }
-                }
-            }
-        } label: {
+        Button(action: { showSubtitlePicker = true }) {
             Image(systemName: vm.selectedSubtitleId == nil ? "captions.bubble" : "captions.bubble.fill")
                 .font(.system(size: 13))
                 .foregroundColor(vm.selectedSubtitleId == nil ? .white : Theme.accent)
@@ -636,5 +593,136 @@ private struct PlayerControllerRepresentable: UIViewControllerRepresentable {
         if uiViewController.player !== player {
             uiViewController.player = player
         }
+    }
+}
+
+// MARK: - Subtitle Picker
+
+/// Every subtitle track, grouped by language (the one set in Settings first), in a list that keeps its scroll position.
+private struct SubtitlePickerSheet: View {
+    let vm: PlayerViewModel
+    let tracks: [SubtitleTrack]
+    let selectedId: String?
+    let transcript: TranscriptStatus?
+    let syncOffset: Double
+    @Environment(\.dismiss) private var dismiss
+
+    private var languages: [String] {
+        var seen: [String] = []
+        for t in tracks {
+            let l = t.language.lowercased().split(separator: "-").first.map(String.init) ?? t.language.lowercased()
+            if !seen.contains(l) { seen.append(l) }
+        }
+        return seen
+    }
+
+    private func languageName(_ code: String) -> String {
+        Locale.current.localizedString(forLanguageCode: code)?.capitalized ?? code.uppercased()
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    row(tr("Off", "Désactivés"), detail: nil, selected: selectedId == nil) {
+                        vm.disableSubtitles()
+                        dismiss()
+                    }
+                    if let transcript {
+                        let ready = transcript.state == "ready"
+                        row(tr("AI Transcript", "Transcription IA"),
+                            detail: ready ? (transcript.lang?.uppercased()) : transcript.state,
+                            selected: selectedId == "ai_transcript") {
+                            Task { await vm.selectAiTranscript() }
+                            dismiss()
+                        }
+                        .disabled(!ready)
+                    }
+                }
+
+                ForEach(languages, id: \.self) { code in
+                    Section(languageName(code)) {
+                        ForEach(tracks.filter { $0.language.lowercased().hasPrefix(code) }) { track in
+                            row(track.release?.isEmpty == false ? track.release! : track.label,
+                                detail: detail(for: track),
+                                selected: selectedId == track.id) {
+                                Task { await vm.selectSubtitleTrack(track) }
+                                dismiss()
+                            }
+                        }
+                    }
+                }
+
+                if tracks.isEmpty {
+                    Text(tr("No subtitles found for this title.", "Aucun sous-titre trouvé pour ce titre."))
+                        .foregroundColor(.secondary)
+                }
+
+                if selectedId != nil {
+                    Section(tr("Sync", "Synchronisation")) {
+                        HStack {
+                            Button(tr("-0.25 s", "-0,25 s")) { vm.shiftSubtitleSync(-0.25) }
+                                .buttonStyle(.bordered)
+                            Spacer()
+                            Text(String(format: "%+.2f s", syncOffset))
+                                .monospacedDigit()
+                                .foregroundColor(.secondary)
+                            Spacer()
+                            Button(tr("+0.25 s", "+0,25 s")) { vm.shiftSubtitleSync(0.25) }
+                                .buttonStyle(.bordered)
+                        }
+                        if syncOffset != 0 {
+                            Button(tr("Reset sync", "Réinitialiser")) { vm.shiftSubtitleSync(-syncOffset) }
+                        }
+                    }
+                }
+            }
+            .navigationTitle(tr("Subtitles", "Sous-titres"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(tr("Done", "OK")) { dismiss() }
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private func detail(for track: SubtitleTrack) -> String? {
+        var parts: [String] = []
+        if track.remoteId != nil { parts.append(tr("Backup source", "Source de secours")) }
+        if track.machineTranslated { parts.append(tr("Machine-translated", "Traduction automatique")) }
+        if track.hearingImpaired { parts.append(tr("Hearing impaired", "Malentendants")) }
+        if let dl = track.downloads, dl > 0 { parts.append("↓ \(dl)") }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    private func row(_ title: String, detail: String?, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .foregroundColor(.primary)
+                        .lineLimit(2)
+                    if let detail {
+                        Text(detail)
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                }
+                Spacer()
+                if selected {
+                    Image(systemName: "checkmark")
+                        .foregroundColor(Theme.accent)
+                }
+            }
+        }
+    }
+}
+
+/// Half height first, with the video still showing above (iOS 16+).
+private struct SubtitlePickerDetents: ViewModifier {
+    func body(content: Content) -> some View {
+        content.presentationDetents([.medium, .large])
     }
 }

@@ -22,7 +22,7 @@ Module._resolveFilename = function (request, ...rest) {
 global.window = {};
 const { frenchAiRequest } = require('../js/player/subtitles');
 const wyzie = require('../src/wyzie');
-const { _withWyzieBackup: withWyzieBackup } = require('../src/ipc/subtitles.ipc');
+const { _withWyzieBackup: withWyzieBackup, _capPerLanguage: capPerLanguage } = require('../src/ipc/subtitles.ipc');
 
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
@@ -84,26 +84,37 @@ test('Wyzie result: listed like an OpenSubtitles one, marked (Wyzie)', () => {
     assert.ok(!JSON.stringify(e).includes('sub.wyzie.io'));
 });
 
-test('Wyzie backup: only for the languages OpenSubtitles has nothing in', async () => {
+test('Wyzie backup: for the languages OpenSubtitles has fewer than 3 results in', async () => {
     const calls = [];
     const fake = async (q) => { calls.push(q); return q.langs.map(l => ({ fileId: `wyzie:${l}1`, lang: l })); };
-    const os1 = [{ fileId: 1, lang: 'en' }];
+    const os1 = [{ fileId: 1, lang: 'en' }, { fileId: 2, lang: 'en' }, { fileId: 3, lang: 'en' }];
     const out = await withWyzieBackup(os1, { id: 'tt0111161', langs: ['en', 'fr'] }, fake);
     assert.deepStrictEqual(calls.map(c => c.langs), [['fr']]);
     assert.strictEqual(calls[0].id, 'tt0111161');
-    assert.deepStrictEqual(out.map(r => r.fileId), [1, 'wyzie:fr1']);
+    assert.deepStrictEqual(out.map(r => r.fileId), [1, 2, 3, 'wyzie:fr1']);
     // 'qc' (older settings) asks for French
     calls.length = 0;
     await withWyzieBackup([], { id: 'tt1', langs: ['qc'], season: 2, episode: 3 }, fake);
     assert.deepStrictEqual([calls[0].langs, calls[0].season, calls[0].episode], [['fr'], 2, 3]);
-    // every language covered, or no id: Wyzie is not asked
+    // a lone French result is topped up
     calls.length = 0;
     await withWyzieBackup([{ lang: 'fr' }], { id: 'tt1', langs: ['fr'] }, fake);
+    assert.deepStrictEqual(calls.map(c => c.langs), [['fr']]);
+    // every language covered, or no id: Wyzie is not asked
+    calls.length = 0;
+    await withWyzieBackup([{ lang: 'fr' }, { lang: 'fr' }, { lang: 'fr-CA' }], { id: 'tt1', langs: ['fr'] }, fake);
     await withWyzieBackup([], { id: null, langs: ['fr'] }, fake);
     assert.strictEqual(calls.length, 0);
     // a Wyzie failure keeps the OpenSubtitles results
     const out2 = await withWyzieBackup(os1, { id: 'tt1', langs: ['fr'] }, async () => { throw new Error('down'); });
     assert.deepStrictEqual(out2, os1);
+});
+
+test('OpenSubtitles results: capped per language, so English cannot push French out', () => {
+    const rows = [...Array(25)].map((_, i) => ({ fileId: i, lang: 'en' })).concat([{ fileId: 'f1', lang: 'fr' }, { fileId: 'f2', lang: 'fr-CA' }]);
+    const kept = rows.filter(capPerLanguage(20));
+    assert.strictEqual(kept.filter(r => r.lang === 'en').length, 20);
+    assert.deepStrictEqual(kept.filter(r => r.lang !== 'en').map(r => r.fileId), ['f1', 'f2']);
 });
 
 test('Wyzie with no key: no request, no results', async () => {

@@ -22,6 +22,12 @@ public struct SearchView: View {
     // shown before anything is typed: the last searches and what is popular in the catalog
     @State private var recentQueries: [String] = UserDefaults.standard.stringArray(forKey: SearchView.recentKey) ?? []
     @State private var trending: [MediaItem] = []
+    // "Describe it": the sentence is searched by meaning (the desktop's Ask bar), on Return only (operator,
+    // Wed 16 Dec 2026: "we need a separate box or toggle so the feature remains accessible")
+    @AppStorage("vw_ios_search_describe") private var describeMode: Bool = false
+    @State private var readAs: [String] = []
+    @State private var hasAsked: Bool = false
+    @State private var lastAsked: String = ""
 
     private static let recentKey = "vw_ios_recent_searches"
 
@@ -54,6 +60,12 @@ public struct SearchView: View {
                 Theme.background.ignoresSafeArea()
 
                 VStack(spacing: 0) {
+                    modePicker
+
+                    if describeMode && !readAs.isEmpty && !results.isEmpty {
+                        readAsRow
+                    }
+
                     if !results.isEmpty {
                         filterChipsRow
                     }
@@ -62,6 +74,8 @@ public struct SearchView: View {
                         searchingIndicator
                     } else if let errorMessage, results.isEmpty {
                         searchErrorView(message: errorMessage)
+                    } else if describeMode && results.isEmpty && !isSearching && !hasAsked {
+                        describeHintView
                     } else if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && results.isEmpty {
                         initialPromptView
                     } else if filteredResults.isEmpty && !isSearching {
@@ -76,15 +90,27 @@ public struct SearchView: View {
             }
             .navigationTitle(L10n.tabSearch)
             .navigationBarTitleDisplayMode(.inline)
-            .vaultSearchable(text: $query, prompt: Text(tr("Movies, series…", "Films, séries…")))
+            .vaultSearchable(text: $query, prompt: Text(describeMode
+                ? tr("Describe it: a 90s heist in Paris…", "Décrivez : un casse à Paris, années 90…")
+                : tr("Movies, series…", "Films, séries…")))
             .autocorrectionDisabled(true)
             .textInputAutocapitalization(.never)
             .environment(\.locale, lang.locale)
             .onChange(of: query) { newValue in
-                scheduleSearch(for: newValue)
+                if describeMode {
+                    // searched on Return only; a cleared field goes back to the hint
+                    if newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { resetResults() }
+                    if newValue != lastAsked { hasAsked = false }
+                } else {
+                    scheduleSearch(for: newValue)
+                }
+            }
+            .onChange(of: describeMode) { _ in
+                resetResults()
+                if !describeMode { scheduleSearch(for: query, immediate: true) }
             }
             .onSubmit(of: .search) {
-                scheduleSearch(for: query, immediate: true)
+                if describeMode { runAsk(query) } else { scheduleSearch(for: query, immediate: true) }
                 rememberQuery(query)
             }
             .task {
@@ -99,6 +125,70 @@ public struct SearchView: View {
     }
 
     // MARK: - Subviews
+
+    /// Titles (the name, as typed) or Describe it (a sentence, by meaning).
+    private var modePicker: some View {
+        Picker("", selection: $describeMode) {
+            Text(tr("Titles", "Titres")).tag(false)
+            Text(tr("Describe it", "Décrire")).tag(true)
+        }
+        .pickerStyle(.segmented)
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+    }
+
+    /// How the sentence was read: kind, years, genres, then the words searched by meaning.
+    private var readAsRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                Text(tr("Read as", "Compris"))
+                    .font(.caption2)
+                    .foregroundColor(Theme.textTertiary)
+                ForEach(readAs, id: \.self) { part in
+                    Text(part)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundColor(Theme.textPrimary)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Theme.cardBackground)
+                        .cornerRadius(Theme.radiusPill)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+        }
+    }
+
+    private var describeHintView: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(tr("Describe what you feel like watching, then press Search.",
+                    "Décrivez ce que vous avez envie de regarder, puis appuyez sur Rechercher."))
+                .font(.subheadline)
+                .foregroundColor(Theme.textSecondary)
+            ForEach([tr("a 90s heist in Paris", "un casse à Paris, années 90"),
+                     tr("cozy family comedy series", "série comédie familiale réconfortante"),
+                     tr("space survival after 2010", "survie dans l'espace depuis 2010")], id: \.self) { example in
+                Button {
+                    query = example
+                    runAsk(example)
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "sparkle.magnifyingglass")
+                            .foregroundColor(Theme.accent)
+                        Text(example)
+                            .foregroundColor(Theme.textPrimary)
+                        Spacer()
+                    }
+                    .padding(.vertical, 8)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 16)
+    }
 
     private var filterChipsRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -303,7 +393,7 @@ public struct SearchView: View {
 
     private func loadNextPage() {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard hasMore, !isLoadingMore, !isSearching, !trimmed.isEmpty else { return }
+        guard !describeMode, hasMore, !isLoadingMore, !isSearching, !trimmed.isEmpty else { return }
         isLoadingMore = true
         let next = page + 1
         Task {
@@ -317,6 +407,47 @@ public struct SearchView: View {
                 results.append(contentsOf: fresh)
                 page = next
                 hasMore = !fresh.isEmpty
+            }
+        }
+    }
+
+    private func resetResults() {
+        searchTask?.cancel()
+        results = []
+        readAs = []
+        hasMore = false
+        isSearching = false
+        errorMessage = nil
+    }
+
+    /// One search by meaning for the sentence (no paging: the catalog sends its best 60 per kind at once).
+    private func runAsk(_ text: String) {
+        searchTask?.cancel()
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { resetResults(); return }
+        hideKeyboard()
+        hasAsked = true
+        lastAsked = text
+        isSearching = true
+        errorMessage = nil
+        results = []
+        readAs = []
+        hasMore = false
+        searchTask = Task {
+            do {
+                let answer = try await Api.shared.askCatalog(sentence: trimmed)
+                if Task.isCancelled { return }
+                await MainActor.run {
+                    results = answer.items
+                    readAs = answer.readAs
+                    isSearching = false
+                }
+            } catch {
+                if Task.isCancelled { return }
+                await MainActor.run {
+                    errorMessage = error.localizedDescription
+                    isSearching = false
+                }
             }
         }
     }

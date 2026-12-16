@@ -297,9 +297,13 @@ function registerMediaIpc(ipcMain) {
         }
     });
 
-    // The Ask bar: { look, mediaType, yearMin, yearMax, genres, language } -> { success, results } (cards)
+    // The Ask bar: { look, mediaType, yearMin, yearMax, genres, language } -> { success, results } (cards).
+    // Or { sentence, language } (the iOS app's "Describe it" search, Wed 16 Dec 2026): the sentence is read here by
+    // the desktop's own parser, and films and series are both searched when it names neither; `parts` says how it
+    // was read.
     ipcMain.handle('raggae-ask', async (_event, data) => {
         try {
+            if (data && typeof data.sentence === 'string') return await askSentence(data.sentence, data.language);
             const { look, mediaType, yearMin, yearMax, genres, language } = data || {};
             const num = v => (Number.isInteger(v) ? v : undefined);
             return await require('../tmdb').askCards({
@@ -667,6 +671,23 @@ function registerMediaIpc(ipcMain) {
 
 }
 
+/** A whole "Describe it" sentence: its filters and words, films and series side by side when it names neither kind. */
+async function askSentence(sentence, language, askCards = require('../tmdb').askCards) {
+    const { parseAsk } = require('../../js/streaming/ask');
+    const asked = parseAsk(String(sentence).slice(0, 300));
+    const base = { look: asked.look, yearMin: asked.filters.yearMin, yearMax: asked.filters.yearMax,
+                   genres: asked.filters.genres.slice(0, 6), language };
+    const kinds = asked.filters.mediaType ? [asked.filters.mediaType] : ['movie', 'tv'];
+    const answers = await Promise.all(kinds.map(mediaType => askCards({ ...base, mediaType })));
+    if (answers.every(a => !a.success)) return { ...answers[0], parts: asked.parts };
+    // one of each in turn, so a sentence that fits series better still shows them near the top
+    const lists = answers.map(a => a.results || []);
+    const results = [];
+    for (let i = 0; lists.some(l => i < l.length); i++) for (const l of lists) if (i < l.length) results.push(l[i]);
+    return { success: true, results, parts: asked.parts };
+}
+
 module.exports = {
-    registerMediaIpc
+    registerMediaIpc,
+    _askSentence: askSentence,
 };
