@@ -8,12 +8,20 @@ on:
 jobs:
   build-unsigned-ipa:
     name: Build Unsigned IPA
-    # macos-14 was retired ("configuration not supported", Sat, 21 Nov 2026)
-    runs-on: macos-15
+    # macos-14 was retired ("configuration not supported", Sat, 21 Nov 2026); macos-26 for Xcode 26 (the iOS 26 tab bar
+    # and bottom search field, Wed, 16 Dec 2026)
+    runs-on: macos-26
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Use the newest Xcode
+        run: |
+          XC=$(ls -d /Applications/Xcode_*.app | sort -V | tail -n 1)
+          echo "using $XC"
+          sudo xcode-select -s "$XC/Contents/Developer"
+          xcodebuild -version
 
       - name: Show Xcode version
         run: |
@@ -62,10 +70,17 @@ jobs:
 
   simulator-smoke:
     name: Simulator check (details sheet, starting a movie)
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Use the newest Xcode
+        run: |
+          XC=$(ls -d /Applications/Xcode_*.app | sort -V | tail -n 1)
+          echo "using $XC"
+          sudo xcode-select -s "$XC/Contents/Developer"
+          xcodebuild -version
 
       - name: Build for the simulator (Debug)
         run: |

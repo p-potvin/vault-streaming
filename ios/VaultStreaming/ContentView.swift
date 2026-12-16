@@ -31,10 +31,8 @@ public struct ContentView: View {
         ZStack {
             if backend.requiresAuth || !AppConfig.hasCredentials {
                 FirstRunConnectView()
-            } else if AdaptiveGrid.isPad {
-                iPadSplitView
             } else {
-                mainTabView
+                rootTabs
             }
 
             if isResolvingStream {
@@ -154,6 +152,57 @@ public struct ContentView: View {
     }
 
     // MARK: - iPhone TabBar & iPad Sidebar
+
+    /// iOS 26: the system tab bar (Liquid Glass) for every tab, shrinking as you scroll down, Search as its own button
+    /// with the search field at the bottom of the screen as in Apple Music (operator, Wed 16 Dec 2026); on iPad the
+    /// same tabs turn into a sidebar. Before iOS 26 (or built with an older Xcode): the tab bar / split view as before.
+    @ViewBuilder
+    private var rootTabs: some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            modernTabView
+        } else {
+            legacyTabs
+        }
+        #else
+        legacyTabs
+        #endif
+    }
+
+    @ViewBuilder
+    private var legacyTabs: some View {
+        if AdaptiveGrid.isPad {
+            iPadSplitView
+        } else {
+            mainTabView
+        }
+    }
+
+    #if compiler(>=6.2)
+    @available(iOS 26.0, *)
+    private var modernTabView: some View {
+        TabView(selection: $selectedTab) {
+            Tab(L10n.tabDiscover, systemImage: "film", value: 0) {
+                discoverScreen
+            }
+            Tab(L10n.tabLibrary, systemImage: "bookmark", value: 2) {
+                libraryScreen
+            }
+            Tab(L10n.tabHistory, systemImage: "clock", value: 3) {
+                historyScreen
+            }
+            Tab(L10n.tabSettings, systemImage: "gearshape", value: 4) {
+                SettingsView()
+            }
+            Tab(value: 1, role: .search) {
+                searchScreen
+            }
+        }
+        .tabViewStyle(.sidebarAdaptable)
+        .tabBarMinimizeBehavior(.onScrollDown)
+        .tint(Theme.accent)
+    }
+    #endif
 
     private var mainTabView: some View {
         TabView(selection: $selectedTab) {

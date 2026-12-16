@@ -19,6 +19,11 @@ public struct SearchView: View {
     @State private var page: Int = 1
     @State private var hasMore: Bool = false
     @State private var isLoadingMore: Bool = false
+    // shown before anything is typed: the last searches and what is popular in the catalog
+    @State private var recentQueries: [String] = UserDefaults.standard.stringArray(forKey: SearchView.recentKey) ?? []
+    @State private var trending: [MediaItem] = []
+
+    private static let recentKey = "vw_ios_recent_searches"
 
     private var filteredResults: [MediaItem] {
         switch selectedFilter {
@@ -71,11 +76,7 @@ public struct SearchView: View {
             }
             .navigationTitle(L10n.tabSearch)
             .navigationBarTitleDisplayMode(.inline)
-            .searchable(
-                text: $query,
-                placement: .navigationBarDrawer(displayMode: .always),
-                prompt: Text(tr("Search movies, series...", "Rechercher films, séries…"))
-            )
+            .vaultSearchable(text: $query, prompt: Text(tr("Movies, series…", "Films, séries…")))
             .autocorrectionDisabled(true)
             .textInputAutocapitalization(.never)
             .environment(\.locale, lang.locale)
@@ -84,6 +85,10 @@ public struct SearchView: View {
             }
             .onSubmit(of: .search) {
                 scheduleSearch(for: query, immediate: true)
+                rememberQuery(query)
+            }
+            .task {
+                if trending.isEmpty { await loadTrending() }
             }
             .onReceive(NotificationCenter.default.publisher(for: .vaultStreamingLanguageChanged)) { _ in
                 if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -137,8 +142,8 @@ public struct SearchView: View {
                         MediaCardView(
                             item: item,
                             isWatchlisted: watchlistIds.contains(item.id),
-                            onTap: { onSelectMedia(item) },
-                            onPlay: { onPlayMedia(item) },
+                            onTap: { rememberQuery(query); onSelectMedia(item) },
+                            onPlay: { rememberQuery(query); onPlayMedia(item) },
                             onToggleWatchlist: { onToggleWatchlist(item) }
                         )
                         .onAppear {
@@ -171,22 +176,93 @@ public struct SearchView: View {
         }
     }
 
+    /// Before anything is typed: the last searches, then what is popular in the catalog (movies and series together).
     private var initialPromptView: some View {
-        VStack(spacing: 14) {
-            Spacer()
-            Image(systemName: "magnifyingglass.circle.fill")
-                .font(.system(size: 56))
-                .foregroundColor(Theme.accent.opacity(0.6))
-            Text(tr("Find Anything", "Trouvez n'importe quoi"))
-                .font(.headline)
-                .foregroundColor(Theme.textPrimary)
-            Text(tr("Movies and series from the catalog.", "Films et séries du catalogue."))
-                .font(.subheadline)
-                .foregroundColor(Theme.textSecondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 40)
-            Spacer()
+        GeometryReader { geo in
+            let columns = AdaptiveGrid.posterColumns(for: max(geo.size.width - 32, 300), spacing: 14)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    if !recentQueries.isEmpty {
+                        HStack {
+                            Text(tr("Recent Searches", "Recherches récentes"))
+                                .font(.headline)
+                                .foregroundColor(Theme.textPrimary)
+                            Spacer()
+                            Button(tr("Clear", "Effacer")) {
+                                recentQueries = []
+                                UserDefaults.standard.removeObject(forKey: Self.recentKey)
+                            }
+                            .font(.subheadline)
+                            .foregroundColor(Theme.accent)
+                        }
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(recentQueries, id: \.self) { q in
+                                Button {
+                                    query = q
+                                    scheduleSearch(for: q, immediate: true)
+                                } label: {
+                                    HStack(spacing: 10) {
+                                        Image(systemName: "clock.arrow.circlepath")
+                                            .foregroundColor(Theme.textTertiary)
+                                        Text(q)
+                                            .foregroundColor(Theme.textPrimary)
+                                        Spacer()
+                                    }
+                                    .padding(.vertical, 10)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                Divider().overlay(Theme.cardBorder)
+                            }
+                        }
+                    }
+
+                    if !trending.isEmpty {
+                        Text(tr("Popular in the Catalog", "Populaire dans le catalogue"))
+                            .font(.headline)
+                            .foregroundColor(Theme.textPrimary)
+                        LazyVGrid(columns: columns, spacing: 18) {
+                            ForEach(trending) { item in
+                                MediaCardView(
+                                    item: item,
+                                    isWatchlisted: watchlistIds.contains(item.id),
+                                    onTap: { onSelectMedia(item) },
+                                    onPlay: { onPlayMedia(item) },
+                                    onToggleWatchlist: { onToggleWatchlist(item) }
+                                )
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+                .padding(.bottom, 32)
+            }
+            .scrollDismissesKeyboard(.immediately)
         }
+    }
+
+    private func loadTrending() async {
+        async let movies = Api.shared.fetchDiscover(mediaType: "movie", page: 1)
+        async let series = Api.shared.fetchDiscover(mediaType: "tv", page: 1)
+        let m = (try? await movies) ?? []
+        let t = (try? await series) ?? []
+        // the best known first (a new title with a handful of votes is not "popular" yet), one of each in turn
+        let byVotes: ([MediaItem]) -> [MediaItem] = { $0.sorted { ($0.votes ?? 0) > ($1.votes ?? 0) } }
+        let a = byVotes(m), b = byVotes(t)
+        var mixed: [MediaItem] = []
+        for i in 0..<max(a.count, b.count) {
+            if i < a.count { mixed.append(a[i]) }
+            if i < b.count { mixed.append(b[i]) }
+        }
+        trending = Array(mixed.prefix(24))
+    }
+
+    private func rememberQuery(_ text: String) {
+        let q = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return }
+        recentQueries = Array(([q] + recentQueries.filter { $0.caseInsensitiveCompare(q) != .orderedSame }).prefix(8))
+        UserDefaults.standard.set(recentQueries, forKey: Self.recentKey)
     }
 
     private var emptyResultsView: some View {
@@ -287,5 +363,22 @@ public struct SearchView: View {
                 }
             }
         }
+    }
+}
+
+extension View {
+    /// The search field: on iOS 26, where the Search tab carries it, at the bottom of the screen as in Apple Music;
+    /// before, under the title.
+    @ViewBuilder
+    func vaultSearchable(text: Binding<String>, prompt: Text) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            self.searchable(text: text, prompt: prompt)
+        } else {
+            self.searchable(text: text, placement: .navigationBarDrawer(displayMode: .always), prompt: prompt)
+        }
+        #else
+        self.searchable(text: text, placement: .navigationBarDrawer(displayMode: .always), prompt: prompt)
+        #endif
     }
 }
