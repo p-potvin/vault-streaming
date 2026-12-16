@@ -34,6 +34,17 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## In flight
 
+- **2.23.0** (branch `claude/prefer-smaller-sources`, Wed 16 Dec 2026; operator's ask the same day): size ratio in
+  `rankTorrents` (`js/streaming/ranking.js`, `preferSmallerCopies`): a source more than 5x the size of a copy at 720p
+  or better goes after that copy, when the copy is no less cached, no worse for the preferred language, no worse a fit
+  (not a pack where the other is the episode) and not rejected for autoplay. The heavy source stays next in the queue.
+  Desktop app and web client alike. Checks: `tests/test_stream_picker.js` 23/23, `test_web_playback_devices.js`
+  (desktop case updated to the new rule). Not checked: a real play.
+- **Comet stream proxy off** (Wed 16 Dec 2026, operator's call, a trial): `PROXY_DEBRID_STREAM=False` in
+  `/opt/vw-comet/.env.comet` (backup `.env.comet.bak-20261216-053156`); `/playback/` now redirects the player to the
+  debrid link, so video goes debrid CDN -> PC instead of through comet-vpn and OVH. Revert: `True`, then
+  `docker compose up -d comet`. Comet's API calls still leave from comet-vpn (AllDebrid's from the PC's egress proxy).
+
 - **2.22.0** (branch `feat/french-ai-subtitles-wyzie`, Tue, 15 Dec 2026; michael's ask the same day):
   (1) CC menu row "AI subtitles (French)": runs vw better-subtitles on the PC (`start-live-subtitles`) on the audio
   track being listened to (`-map 0:a:N`), with `-TranslateTo fr -TranslateFrom <that track's language>`, or no

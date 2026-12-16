@@ -80,9 +80,12 @@ const fhdWeb = { desc: 'Movie.2019.1080p.WEB-DL.DDP5.1.H.264-GRP', quality: '108
 const uncached1080 = { desc: 'Movie.2019.1080p.BluRay.x264-GRP', quality: '1080p', size: '9 GB' };
 const hd720 = { desc: 'Movie.2019.720p.WEB-DL.x264-GRP', quality: '720p', size: '3 GB', isRDCached: true };
 
-test('desktop app: the best cached source is the UHD remux, as before', () => {
+test('desktop app: the UHD remux leads unless a cached copy over 5x lighter exists (size ratio, 16 Dec 2026)', () => {
     delete window.__vwSourceCeiling;
-    assert.strictEqual(rankTorrents([fhdWeb, fhdRemux, uhdRemux])[0], uhdRemux);
+    assert.strictEqual(rankTorrents([fhdRemux, uhdRemux])[0], uhdRemux, 'no copy 5x lighter: the remux, as before');
+    const order = rankTorrents([fhdWeb, fhdRemux, uhdRemux]);
+    assert.strictEqual(order[0], fhdWeb, 'the 6 GB encode before the remuxes');
+    assert.strictEqual(order[1], uhdRemux, 'then the ranked order');
 });
 
 test('web client: a 1080p encode first, a 1080p remux before the 4K one, cached before uncached', () => {
