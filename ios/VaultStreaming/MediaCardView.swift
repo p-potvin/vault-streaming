@@ -48,80 +48,72 @@ public struct MediaCardView: View {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             onTap()
         }) {
-            VStack(alignment: .leading, spacing: 6) {
-                // Poster Image Container
-                ZStack(alignment: .topTrailing) {
-                    posterImage
-                        .aspectRatio(2.0 / 3.0, contentMode: .fit)
-                        .cornerRadius(Theme.radiusMedium)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: Theme.radiusMedium)
-                                .stroke(Theme.cardBorder, lineWidth: 0.8)
-                        )
-                        .clipped()
-                    
-                    // Rating Badge
-                    if let rating = item.vote_average, rating > 0 {
-                        HStack(spacing: 3) {
-                            Image(systemName: "star.fill")
-                                .font(.system(size: 9))
-                                .foregroundColor(Theme.ratingGold)
-                            Text(String(format: "%.1f", rating))
-                                .font(.system(size: 11, weight: .bold))
-                                .foregroundColor(.white)
-                        }
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
-                        .background(Color.black.opacity(0.75))
-                        .cornerRadius(Theme.radiusSmall)
-                        .padding(6)
-                    }
-                    
-                    // Bookmark Indicator if in Library
-                    if isWatchlisted {
-                        VStack {
-                            Spacer()
-                            HStack {
-                                Spacer()
-                                Image(systemName: "bookmark.fill")
-                                    .font(.system(size: 12))
-                                    .foregroundColor(Theme.accent)
-                                    .padding(6)
-                                    .background(Color.black.opacity(0.8))
-                                    .clipShape(Circle())
-                                    .padding(6)
-                            }
-                        }
-                    }
-                }
-                
-                // Title and Release Year
-                VStack(alignment: .leading, spacing: 2) {
+            // the poster with its details laid over it, as the desktop app's cards: the poster sets the card's size
+            Color.clear
+                .aspectRatio(2.0 / 3.0, contentMode: .fit)
+                .overlay(posterImage)
+                .clipped()
+                .overlay(
+                    LinearGradient(
+                        colors: [.clear, Color.black.opacity(0.55), Color.black.opacity(0.92)],
+                        startPoint: .center,
+                        endPoint: .bottom
+                    )
+                    .allowsHitTesting(false)
+                )
+                .overlay(alignment: .bottomLeading) {
+                VStack(alignment: .leading, spacing: 3) {
                     Text(item.displayTitle)
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(Theme.textPrimary)
-                        .lineLimit(1)
-                    
-                    HStack {
+                        .foregroundColor(.white)
+                        .lineLimit(2)
+                        .shadow(color: .black.opacity(0.6), radius: 2)
+
+                    HStack(spacing: 6) {
                         if !item.releaseYear.isEmpty {
                             Text(item.releaseYear)
-                                .font(.system(size: 11, weight: .regular))
-                                .foregroundColor(Theme.textTertiary)
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundColor(Color.white.opacity(0.8))
                         }
-                        
-                        Spacer()
-                        
                         Text(item.effectiveMediaType == "tv" ? tr("SERIES", "SÉRIE") : tr("FILM", "FILM"))
                             .font(.system(size: 9, weight: .bold))
-                            .foregroundColor(Theme.accent)
+                            .foregroundColor(.white)
                             .padding(.horizontal, 4)
                             .padding(.vertical, 1)
-                            .background(Theme.accent.opacity(0.15))
+                            .background(Theme.accentSecondary.opacity(0.85))
                             .cornerRadius(3)
+                        Spacer(minLength: 0)
+                        if isWatchlisted {
+                            Image(systemName: "bookmark.fill")
+                                .font(.system(size: 11))
+                                .foregroundColor(Theme.accent)
+                        }
                     }
                 }
-                .padding(.horizontal, 2)
+                .padding(8)
+                }
+            .overlay(alignment: .topTrailing) {
+                if let rating = item.vote_average, rating > 0 {
+                    HStack(spacing: 3) {
+                        Image(systemName: "star.fill")
+                            .font(.system(size: 9))
+                            .foregroundColor(Theme.ratingGold)
+                        Text(String(format: "%.1f", rating))
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(.white)
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(Color.black.opacity(0.75))
+                    .cornerRadius(Theme.radiusSmall)
+                    .padding(6)
+                }
             }
+            .cornerRadius(Theme.radiusMedium)
+            .overlay(
+                RoundedRectangle(cornerRadius: Theme.radiusMedium)
+                    .stroke(Theme.cardBorder, lineWidth: 0.8)
+            )
         }
         .buttonStyle(PlainButtonStyle())
         // MARK: - Native iOS Long-Press Context Menu

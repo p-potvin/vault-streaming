@@ -31,10 +31,8 @@ public struct ContentView: View {
         ZStack {
             if backend.requiresAuth || !AppConfig.hasCredentials {
                 FirstRunConnectView()
-            } else if AdaptiveGrid.isPad {
-                iPadSplitView
             } else {
-                mainTabView
+                rootTabs
             }
 
             if isResolvingStream {
@@ -46,11 +44,15 @@ public struct ContentView: View {
             }
         }
         .environment(\.locale, lang.locale)
+        // the app is dark whatever the phone's setting: in light mode the titles, the segmented control and the
+        // tab bar drew black text on the dark background
+        .preferredColorScheme(.dark)
         .onAppear {
             loadWatchlist()
             if isLocked {
                 triggerUnlock()
             }
+            runSmokeTestIfAsked()
         }
         .onReceive(NotificationCenter.default.publisher(for: .vaultStreamingShouldLock)) { _ in
             if AppConfig.isBiometricLockEnabled {
@@ -137,7 +139,70 @@ public struct ContentView: View {
         }
     }
 
+    /// The simulator check on GitHub Actions (ios-unsigned-build.yml) starts the app with `-VWSmokeDetails` (opens a
+    /// movie's details) or `-VWSmokePlay` (starts a movie), then fails the run if the app died. Never used otherwise.
+    private func runSmokeTestIfAsked() {
+        let args = ProcessInfo.processInfo.arguments
+        let movie = MediaItem(id: 551332, rawId: "551332", tmdbId: 551332, title: "The Two Popes", media_type: "movie")
+        if args.contains("-VWSmokeDetails") {
+            selectedMedia = movie
+        } else if args.contains("-VWSmokePlay") {
+            playTopStreamForMedia(movie)
+        }
+    }
+
     // MARK: - iPhone TabBar & iPad Sidebar
+
+    /// iOS 26: the system tab bar (Liquid Glass) for every tab, shrinking as you scroll down, Search as its own button
+    /// with the search field at the bottom of the screen as in Apple Music (operator, Wed 16 Dec 2026); on iPad the
+    /// same tabs turn into a sidebar. Before iOS 26 (or built with an older Xcode): the tab bar / split view as before.
+    @ViewBuilder
+    private var rootTabs: some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            modernTabView
+        } else {
+            legacyTabs
+        }
+        #else
+        legacyTabs
+        #endif
+    }
+
+    @ViewBuilder
+    private var legacyTabs: some View {
+        if AdaptiveGrid.isPad {
+            iPadSplitView
+        } else {
+            mainTabView
+        }
+    }
+
+    #if compiler(>=6.2)
+    @available(iOS 26.0, *)
+    private var modernTabView: some View {
+        TabView(selection: $selectedTab) {
+            Tab(L10n.tabDiscover, systemImage: "film", value: 0) {
+                discoverScreen
+            }
+            Tab(L10n.tabLibrary, systemImage: "bookmark", value: 2) {
+                libraryScreen
+            }
+            Tab(L10n.tabHistory, systemImage: "clock", value: 3) {
+                historyScreen
+            }
+            Tab(L10n.tabSettings, systemImage: "gearshape", value: 4) {
+                SettingsView()
+            }
+            Tab(value: 1, role: .search) {
+                searchScreen
+            }
+        }
+        .tabViewStyle(.sidebarAdaptable)
+        .tabBarMinimizeBehavior(.onScrollDown)
+        .tint(Theme.accent)
+    }
+    #endif
 
     private var mainTabView: some View {
         TabView(selection: $selectedTab) {
@@ -244,9 +309,11 @@ public struct ContentView: View {
             retryAction = { playTopStreamForMedia(item) }
 
             resolveTask = Task {
-                async let prog = Api.shared.fetchShowProgress(rawId: item.rawId, title: item.displayTitle)
-                async let seasons = SeriesResumeHelper.seasonsOf(rawId: item.rawId)
-                let (items, availableSeasons) = await (prog, seasons)
+                // no `async let` (see MovieDetailsSheet.loadData)
+                let prog = Task { await Api.shared.fetchShowProgress(rawId: item.rawId, title: item.displayTitle) }
+                let seasons = Task { await SeriesResumeHelper.seasonsOf(rawId: item.rawId) }
+                let items = await prog.value
+                let availableSeasons = await seasons.value
                 if Task.isCancelled { return }
 
                 let target = SeriesResumeHelper.pickResumeTarget(items: items, seasons: availableSeasons)

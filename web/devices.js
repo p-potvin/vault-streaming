@@ -10,6 +10,10 @@
 // own copy of src/watch-history.js. A device seen for the first time starts with a copy of the shared settings (they
 // carry the service keys) and an empty history. Everything else (catalog, Moments, debrid, subtitles cache) stays
 // shared.
+//
+// The iOS app names its device itself (X-VW-Device: its install id, operator Wed 16 Dec 2026: "the library/settings/
+// history needs to be separated by device"): a phone that does not come through the tailnet (or shares an address)
+// still gets its own history. The first time an app device is seen, it starts from the history its address had.
 
 const child_process = require('child_process');
 const fs = require('fs');
@@ -21,6 +25,7 @@ const TRUSTED_PROXIES = new Set(['100.73.93.84', '127.0.0.1', '::1', '::ffff:127
 const TAILNET = /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}$/;              // 100.64.0.0/10
 const PER_DEVICE = new Set(['get-settings', 'save-settings']);
 const isPerDevice = (channel) => PER_DEVICE.has(channel) || channel.startsWith('watch-history:');
+const APP_DEVICE = /^[A-Za-z0-9][A-Za-z0-9_-]{5,63}$/;
 
 function localTailnetIps() {
     const out = new Set();
@@ -36,8 +41,15 @@ function localTailnetIps() {
     return out;
 }
 
-/** The device a request comes from ('' = this machine / shared data). */
+/** The device a request comes from ('' = this machine / shared data): the app's own device id, else its address. */
 function deviceOf(req, selfIps = localTailnetIps()) {
+    const named = String(req.get('x-vw-device') || '').trim();
+    if (APP_DEVICE.test(named)) return `app-${named}`;
+    return addressOf(req, selfIps);
+}
+
+/** The tailnet address a request comes from ('' = this machine / not the tailnet). */
+function addressOf(req, selfIps = localTailnetIps()) {
     const peer = String(req.socket.remoteAddress || '').replace(/^::ffff:/, '');
     const forwarded = TRUSTED_PROXIES.has(peer) || TRUSTED_PROXIES.has(req.socket.remoteAddress)
         ? String(req.get('x-real-ip') || '').trim() : '';
@@ -53,6 +65,7 @@ function createDevices({ userData, loadSharedSettings, envExtras }) {
     function nameOf(ip) {
         if (names.has(ip)) return names.get(ip);
         names.set(ip, ip);
+        if (!TAILNET.test(ip)) return ip;   // an app device: its id is its name
         try {
             const exe = process.platform === 'win32' ? 'C:\\Program Files\\Tailscale\\tailscale.exe' : 'tailscale';
             const out = child_process.execFileSync(exe, ['whois', '--json', ip], { timeout: 5000, windowsHide: true });
@@ -63,10 +76,18 @@ function createDevices({ userData, loadSharedSettings, envExtras }) {
         return names.get(ip);
     }
 
-    function bridgeFor(ip) {
+    const dirOf = (key) => path.join(root, key.replace(/[^A-Za-z0-9._-]/g, '_'));
+
+    function bridgeFor(ip, seedFrom = '') {
         if (bridges.has(ip)) return bridges.get(ip);
-        const dir = path.join(root, ip.replace(/[^0-9.]/g, '_'));
+        const dir = dirOf(ip);
         const settingsPath = path.join(dir, 'vault-settings.json');
+        const seedDir = seedFrom ? dirOf(seedFrom) : '';
+        if (seedDir && !fs.existsSync(dir) && fs.existsSync(path.join(seedDir, 'vault-settings.json'))) {
+            // an app device seen for the first time: it keeps what its address had (settings, history)
+            fs.cpSync(seedDir, dir, { recursive: true });
+            console.log(`[web:devices] new device ${ip}: started from ${nameOf(seedFrom)} (${seedFrom})`);
+        }
         fs.mkdirSync(dir, { recursive: true });
         if (!fs.existsSync(settingsPath)) {
             // a new device: the shared settings (service keys, language), its own history from now on
@@ -106,8 +127,8 @@ function createDevices({ userData, loadSharedSettings, envExtras }) {
     /** The bridge to run `channel` on for this request, or null for the shared one. */
     function route(req, channel) {
         if (!isPerDevice(channel)) return null;
-        const ip = deviceOf(req);
-        return ip ? bridgeFor(ip) : null;
+        const key = deviceOf(req);
+        return key ? bridgeFor(key, key.startsWith('app-') ? addressOf(req) : '') : null;
     }
 
     function flushAll() {
@@ -117,4 +138,4 @@ function createDevices({ userData, loadSharedSettings, envExtras }) {
     return { route, deviceOf, nameOf, flushAll };
 }
 
-module.exports = { createDevices, deviceOf, isPerDevice };
+module.exports = { createDevices, deviceOf, addressOf, isPerDevice };

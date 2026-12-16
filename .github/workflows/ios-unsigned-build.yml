@@ -2,18 +2,31 @@ name: Build Unsigned iOS App
 
 on:
   workflow_dispatch:
+    inputs:
+      simulator_check:
+        description: "Also run the simulator check (about 11 extra macOS minutes, billed x10)"
+        type: boolean
+        default: false
   repository_dispatch:
     types: [build-ios, build-ipa]
 
 jobs:
   build-unsigned-ipa:
     name: Build Unsigned IPA
-    # macos-14 was retired ("configuration not supported", Sat, 21 Nov 2026)
-    runs-on: macos-15
+    # macos-14 was retired ("configuration not supported", Sat, 21 Nov 2026); macos-26 for Xcode 26 (the iOS 26 tab bar
+    # and bottom search field, Wed, 16 Dec 2026)
+    runs-on: macos-26
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Use the newest Xcode
+        run: |
+          XC=$(ls -d /Applications/Xcode_*.app | sort -V | tail -n 1)
+          echo "using $XC"
+          sudo xcode-select -s "$XC/Contents/Developer"
+          xcodebuild -version
 
       - name: Show Xcode version
         run: |
@@ -49,3 +62,81 @@ jobs:
           path: build/VaultStreaming-unsigned.ipa
           retention-days: 14
           if-no-files-found: error
+
+      # the symbols of this build: a crash report from the phone (Settings > Privacy & Security > Analytics Data) is
+      # read against them
+      - name: Upload dSYM
+        uses: actions/upload-artifact@v4
+        with:
+          name: VaultStreaming-iOS-dSYM
+          path: build/Release-iphoneos/VaultStreaming.app.dSYM
+          retention-days: 30
+          if-no-files-found: warn
+
+  simulator-smoke:
+    name: Simulator check (details sheet, starting a movie)
+    # Opt-in only: it took 11.5 of a run's 12 minutes (Wed, 16 Dec 2026), and macOS minutes are scarce.
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.simulator_check }}
+    runs-on: macos-26
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Use the newest Xcode
+        run: |
+          XC=$(ls -d /Applications/Xcode_*.app | sort -V | tail -n 1)
+          echo "using $XC"
+          sudo xcode-select -s "$XC/Contents/Developer"
+          xcodebuild -version
+
+      - name: Build for the simulator (Debug)
+        run: |
+          xcodebuild build \
+            -project ios/VaultStreaming.xcodeproj \
+            -scheme VaultStreaming \
+            -sdk iphonesimulator \
+            -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO \
+            BUILD_DIR="${GITHUB_WORKSPACE}/simbuild" | tail -n 30
+
+      - name: Open a movie's details, then start a movie; fail if the app dies
+        run: |
+          set -u
+          APP="${GITHUB_WORKSPACE}/simbuild/Debug-iphonesimulator/VaultStreaming.app"
+          BUNDLE=ca.vaultwares.streaming
+          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k in sorted(d, reverse=True) if "iOS" in k for x in d[k] if x["name"].startswith("iPhone")))')
+          echo "simulator ${UDID}"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" "$APP"
+          mkdir -p crash
+          status=0
+          for mode in -VWSmokeDetails -VWSmokePlay; do
+            before=$(ls ~/Library/Logs/DiagnosticReports 2>/dev/null | wc -l)
+            out=$(xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE" "$mode")
+            pid=${out##*: }
+            echo "$mode: pid $pid"
+            sleep 25
+            if kill -0 "$pid" 2>/dev/null; then
+              echo "$mode: still running after 25 s"
+              xcrun simctl io "$UDID" screenshot "crash/${mode#-}.png" || true
+            else
+              echo "::error::$mode: the app died"
+              status=1
+            fi
+            xcrun simctl terminate "$UDID" "$BUNDLE" 2>/dev/null || true
+            sleep 2
+          done
+          find ~/Library/Logs/DiagnosticReports -name 'VaultStreaming*' -newer "$APP" -exec cp {} crash/ \; 2>/dev/null || true
+          for f in crash/*.ips crash/*.crash; do [ -f "$f" ] && { echo "==== $f"; head -c 20000 "$f"; echo; }; done
+          exit $status
+
+      - name: Upload crash reports and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: VaultStreaming-iOS-simulator-check
+          path: crash/
+          retention-days: 14
+          if-no-files-found: ignore

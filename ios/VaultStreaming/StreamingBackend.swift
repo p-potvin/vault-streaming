@@ -61,11 +61,26 @@ public enum BackendError: LocalizedError {
         case .invalidResponse:
             return "Invalid response from server."
         case .unauthorized(let message):
-            return message
-        case .httpError(_, let message):
-            return message
+            return Self.isHTMLPage(message) ? "Unauthorized (HTTP 401). Check your access token." : message
+        case .httpError(let code, let message):
+            return Self.isHTMLPage(message) ? Self.readable(code: code) : message
         case .backendFailure(let message):
             return message
+        }
+    }
+
+    /// A proxy in front of the server (nginx) answers with an HTML page; never show its markup.
+    private static func isHTMLPage(_ text: String) -> Bool {
+        let head = text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(64).lowercased()
+        return head.hasPrefix("<html") || head.hasPrefix("<!doctype") || head.hasPrefix("<head")
+    }
+
+    private static func readable(code: Int) -> String {
+        switch code {
+        case 403: return "The server refused the connection (HTTP 403). Make sure this device is on the Tailnet."
+        case 404: return "The server address doesn't point at Vault Streaming (HTTP 404). Check the server URL in Settings."
+        case 502, 503, 504: return "The server isn't answering right now (HTTP \(code)). Try again in a moment."
+        default: return "The server returned an error (HTTP \(code))."
         }
     }
 }
@@ -117,6 +132,7 @@ public class StreamingBackend: ObservableObject {
     public var authHeaders: [String: String] {
         var headers = [
             "x-vw-client": AppConfig.clientId,
+            "x-vw-device": AppConfig.clientId,   // the server keeps this phone's history apart (web/devices.js)
             "User-Agent": AppConfig.customUserAgent
         ]
         if !token.isEmpty {
@@ -237,6 +253,7 @@ public class StreamingBackend: ObservableObject {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(AppConfig.clientId, forHTTPHeaderField: "x-vw-client")
+        request.setValue(AppConfig.clientId, forHTTPHeaderField: "x-vw-device")
         request.setValue(AppConfig.customUserAgent, forHTTPHeaderField: "User-Agent")
         if !tokenOverride.isEmpty {
             request.setValue(tokenOverride, forHTTPHeaderField: "x-vw-token")

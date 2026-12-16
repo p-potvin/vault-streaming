@@ -747,13 +747,19 @@ public final class PlayerViewModel: NSObject, ObservableObject {
         guard let season = currentItem.season, let episode = currentItem.episode else { return }
         let rawId = effectiveRawId
 
-        async let fetchedSeasons = SeriesResumeHelper.seasonsOf(rawId: rawId)
-        async let fetchedNext = SeriesResumeHelper.adjacentEpisode(rawId: rawId, season: season, episode: episode, direction: +1)
-        async let fetchedPrev = SeriesResumeHelper.adjacentEpisode(rawId: rawId, season: season, episode: episode, direction: -1)
-        async let fetchedCur = SeriesResumeHelper.episodeInfo(rawId: rawId, season: season, episode: episode)
-        async let fetchedProgress = Api.shared.fetchShowProgress(rawId: rawId, title: currentItem.title)
+        // no `async let` (see MovieDetailsSheet.loadData)
+        let title = currentItem.title
+        let fetchedSeasons = Task { await SeriesResumeHelper.seasonsOf(rawId: rawId) }
+        let fetchedNext = Task { await SeriesResumeHelper.adjacentEpisode(rawId: rawId, season: season, episode: episode, direction: +1) }
+        let fetchedPrev = Task { await SeriesResumeHelper.adjacentEpisode(rawId: rawId, season: season, episode: episode, direction: -1) }
+        let fetchedCur = Task { await SeriesResumeHelper.episodeInfo(rawId: rawId, season: season, episode: episode) }
+        let fetchedProgress = Task { await Api.shared.fetchShowProgress(rawId: rawId, title: title) }
 
-        let (sList, nxt, prv, curInfo, progList) = await (fetchedSeasons, fetchedNext, fetchedPrev, fetchedCur, fetchedProgress)
+        let sList = await fetchedSeasons.value
+        let nxt = await fetchedNext.value
+        let prv = await fetchedPrev.value
+        let curInfo = await fetchedCur.value
+        let progList = await fetchedProgress.value
 
         self.seasons = sList
         self.nextEpisode = nxt

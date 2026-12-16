@@ -47,20 +47,11 @@ public struct SettingsView: View {
                 }
                 .scrollContentBackground(.hidden)
             }
+            // no Save button: every setting is kept as it changes, the server and token by Verify & Save
             .navigationTitle(L10n.tabSettings)
-            .navigationBarTitleDisplayMode(.large)
+            .navigationBarTitleDisplayMode(.inline)
             .environment(\.locale, lang.locale)
             .onAppear(perform: reloadFromConfig)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button(L10n.save) {
-                        saveLocally()
-                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                    }
-                    .foregroundColor(Theme.accent)
-                    .fontWeight(.bold)
-                }
-            }
         }
     }
 
@@ -191,7 +182,7 @@ public struct SettingsView: View {
                     AppConfig.muteTrailers = newValue
                 }
 
-            Toggle(tr("Skip KinoCheck Trailer Intro", "Passer l'intro KinoCheck"), isOn: $trailerSkipIntro)
+            Toggle(tr("Skip Trailer Intro", "Passer l'intro des bandes-annonces"), isOn: $trailerSkipIntro)
                 .tint(Theme.accent)
                 .onChange(of: trailerSkipIntro) { newValue in
                     AppConfig.trailerSkipIntro = newValue
@@ -290,19 +281,6 @@ public struct SettingsView: View {
 
     private func resolvedInputs() -> (serverURL: String, token: String) {
         AppConfig.resolveInputCredentials(serverURL: serverURLInput, token: tokenInput)
-    }
-
-    private func saveLocally() {
-        let inputs = resolvedInputs()
-        serverURLInput = inputs.serverURL
-        tokenInput = inputs.token
-        AppConfig.saveCredentials(
-            serverURL: inputs.serverURL,
-            token: inputs.token,
-            allowEmptyToken: inputs.token.isEmpty
-        )
-        statusIsError = false
-        statusMessage = tr("Saved.", "Enregistré.")
     }
 
     private func testAndSaveConnection() {

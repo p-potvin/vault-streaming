@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// Native iOS sheet displaying rich metadata, inline H.264 trailer, external links,
-/// cast carousel, series resume & episodes, skip intro/outro timers, Comet stream
-/// candidates, and OpenSubtitles / AI subtitle tracks.
+/// cast carousel, series resume & episodes, skip intro/outro timers, the catalog's
+/// sources, and subtitle tracks.
 public struct MovieDetailsSheet: View {
     public let item: MediaItem
     public let isWatchlisted: Bool
@@ -130,9 +130,14 @@ public struct MovieDetailsSheet: View {
             skipIntroSec = skip.intro
             skipOutroSec = skip.outro
             similar = []
-            async let more: Void = loadSimilar()
-            await loadData()
-            _ = await more
+            // side by side without `async let` (see loadData)
+            let more = Task { await loadSimilar() }
+            await withTaskCancellationHandler {
+                await loadData()
+            } onCancel: {
+                more.cancel()
+            }
+            await more.value
         }
     }
 
@@ -245,8 +250,7 @@ public struct MovieDetailsSheet: View {
 
     private var externalBadgesRow: some View {
         let encodedTitle = displayTitle.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? displayTitle
-        let imdbId = details?.imdb_id ?? item.imdb_id
-
+        // no IMDb / TMDB links: the app only speaks of the catalog
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 if let key = resolvedTrailerKey, let ytURL = URL(string: "https://www.youtube.com/watch?v=\(key)") {
@@ -255,27 +259,6 @@ public struct MovieDetailsSheet: View {
                         icon: "play.rectangle.fill",
                         tint: Color(hex: 0xFF3B30),
                         url: ytURL
-                    )
-                }
-
-                if let imdbId, !imdbId.isEmpty,
-                   let imdbURL = URL(string: "https://www.imdb.com/title/\(imdbId)/") {
-                    let ratingText = item.formattedRating != "—" ? "IMDb \(item.formattedRating)" : "IMDb"
-                    externalBadgeButton(
-                        title: ratingText,
-                        icon: "star.circle.fill",
-                        tint: Theme.ratingGold,
-                        url: imdbURL
-                    )
-                }
-
-                if Int(item.rawId) != nil,
-                   let tmdbURL = URL(string: "https://www.themoviedb.org/\(isTV ? "tv" : "movie")/\(item.rawId)") {
-                    externalBadgeButton(
-                        title: "TMDB",
-                        icon: "film.stack",
-                        tint: Theme.accentSecondary,
-                        url: tmdbURL
                     )
                 }
 
@@ -828,7 +811,7 @@ public struct MovieDetailsSheet: View {
             if isLoadingStreams {
                 HStack(spacing: 12) {
                     ProgressView().tint(Theme.accent)
-                    Text(tr("Searching Comet & Real-Debrid indexers...", "Recherche sur Comet et Real-Debrid…"))
+                    Text(tr("Searching the catalog for sources…", "Recherche de sources dans le catalogue…"))
                         .font(.subheadline)
                         .foregroundColor(Theme.textSecondary)
                 }
@@ -937,7 +920,7 @@ public struct MovieDetailsSheet: View {
             }
 
             if subtitles.isEmpty && !isLoadingSubtitles {
-                Text(tr("No external subtitles matched yet. OpenSubtitles tracks are also loaded inside the player.", "Aucun sous-titre trouvé pour l'instant. Les pistes OpenSubtitles sont aussi disponibles dans le lecteur."))
+                Text(tr("No subtitles found yet. More are loaded inside the player.", "Aucun sous-titre trouvé pour l'instant. D'autres sont chargés dans le lecteur."))
                     .font(.caption)
                     .foregroundColor(Theme.textSecondary)
             } else {
@@ -959,7 +942,7 @@ public struct MovieDetailsSheet: View {
                                     .lineLimit(1)
 
                                 HStack(spacing: 8) {
-                                    Text(track.isAi ? "Whisper AI" : (track.isOpenSubtitles ? "OpenSubtitles" : tr("Local", "Local")))
+                                    Text(track.isAi ? tr("AI", "IA") : (track.isOpenSubtitles ? tr("Catalog", "Catalogue") : tr("Local", "Local")))
                                         .font(.caption2)
                                         .foregroundColor(Theme.textSecondary)
                                     if track.hearingImpaired {
@@ -993,15 +976,19 @@ public struct MovieDetailsSheet: View {
         isLoadingStreams = true
         isLoadingSubtitles = true
 
-        async let fetchedDetails = Api.shared.fetchDetails(mediaType: item.effectiveMediaType, id: item.rawId)
-        async let fetchedShowProg = loadShowProgressIfNeeded()
-        async let fetchedMovieProg = loadMovieProgressIfNeeded()
+        // No `async let` in this app: on the phone (iOS 27.2.1) its teardown aborted the app in the Swift runtime
+        // (swift_task_dealloc_specific from asyncLet_finish_after_task_completion; every crash report of Wed 16 Dec 2026).
+        // Work that runs side by side is a Task whose value is awaited.
+        let mediaType = item.effectiveMediaType, rawId = item.rawId
+        let fetchedDetails = Task { try? await Api.shared.fetchDetails(mediaType: mediaType, id: rawId) }
+        let fetchedShowProg = Task { await loadShowProgressIfNeeded() }
+        let fetchedMovieProg = Task { await loadMovieProgressIfNeeded() }
 
-        if let d = try? await fetchedDetails {
+        if let d = await fetchedDetails.value {
             details = d
         }
-        showProgress = await fetchedShowProg
-        movieProgress = await fetchedMovieProg
+        showProgress = await fetchedShowProg.value
+        movieProgress = await fetchedMovieProg.value
         isLoadingDetails = false
 
         if isTV {
@@ -1030,7 +1017,7 @@ public struct MovieDetailsSheet: View {
         streamError = nil
 
         let yearInt = Int(item.releaseYear)
-        async let fetchedSubtitles = Api.shared.fetchSubtitles(
+        let fetchedSubtitles = Task { await Api.shared.fetchSubtitles(
             mediaType: item.effectiveMediaType,
             tmdbId: item.tmdbId,
             rawId: item.rawId,
@@ -1039,7 +1026,7 @@ public struct MovieDetailsSheet: View {
             season: season,
             episode: episode,
             langs: "en,fr"
-        )
+        ) }
 
         do {
             let fetchedStreams = try await Api.shared.fetchStreams(
@@ -1057,7 +1044,7 @@ public struct MovieDetailsSheet: View {
         }
         isLoadingStreams = false
 
-        subtitles = await fetchedSubtitles
+        subtitles = await fetchedSubtitles.value
         isLoadingSubtitles = false
     }
 

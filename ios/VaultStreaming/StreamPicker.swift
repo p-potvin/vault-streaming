@@ -337,7 +337,7 @@ public final class StreamResolver {
         }
 
         // 2) Search & rank candidates
-        statusCallback?(tr("Querying Comet for cached streams…", "Recherche des flux en cache sur Comet…"))
+        statusCallback?(tr("Searching the catalog for sources…", "Recherche de sources dans le catalogue…"))
         let ranked = try await Api.shared.fetchStreams(
             mediaType: mediaType,
             tmdbId: tmdbId,
@@ -359,7 +359,7 @@ public final class StreamResolver {
 
         if let manualPick, (manualPick.url == nil || manualPick.url?.isEmpty == true),
            let mag = manualPick.magnet, !mag.isEmpty {
-            statusCallback?(tr("Trying Deepbrid…", "Essai avec Deepbrid…"))
+            statusCallback?(tr("Trying another source…", "Essai d'une autre source…"))
             if let db = try? await Api.shared.resolveDeepbridStream(manualPick, season: season, episode: episode),
                db.success == true, let uStr = db.streamUrl, let url = URL(string: uStr) {
                 return ResolvedPlayOutcome(
@@ -408,7 +408,7 @@ public final class StreamResolver {
 
         // 3) Deepbrid fallback
         if let dbPick = StreamPicker.pickDeepbridSource(ranked: ranked, pick: manualPick) {
-            statusCallback?(tr("Trying Deepbrid…", "Essai avec Deepbrid…"))
+            statusCallback?(tr("Trying another source…", "Essai d'une autre source…"))
             if let db = try? await Api.shared.resolveDeepbridStream(dbPick, season: season, episode: episode),
                db.success == true, let uStr = db.streamUrl, let url = URL(string: uStr) {
                 return ResolvedPlayOutcome(
@@ -427,8 +427,8 @@ public final class StreamResolver {
             for round in 1...2 {
                 if Task.isCancelled { throw CancellationError() }
                 statusCallback?(tr(
-                    "Real-Debrid is downloading this… retry \(round)/2",
-                    "Real-Debrid télécharge ce contenu… essai \(round)/2"
+                    "The catalog is fetching this… retry \(round)/2",
+                    "Le catalogue récupère ce contenu… essai \(round)/2"
                 ))
                 try? await Task.sleep(nanoseconds: 10_000_000_000)
                 if Task.isCancelled { throw CancellationError() }
