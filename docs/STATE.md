@@ -38,9 +38,9 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
   subtitles (French)" come from the Moments transcript (vault-raggae, Nemotron; the language it heard is recorded)
   instead of vw better-subtitles reading the whole source a second time with its own ffmpeg. `subtitles:ai-translated`
   (`src/ipc/subtitles.ipc.js`): the transcript as it is when French, else its lines translated by
-  `python-scripts/translate_cues.py` (vw_media Translator, Hugging Face `openai/gpt-oss-120b:cheapest`, the model vw
-  better-subtitles uses; `CohereLabs/command-a-translate-08-2025`, the translator's default, is served by no provider on
-  this account), each line once (`translations.json` in the subtitle cache). The menu waits for the transcript and
+  `python-scripts/translate_cues.py` (vault-commander's `cli/utils/hf_translate.py`, the same prompt and model as vw
+  better-subtitles: translation plus word-level ASR fixes, cues kept one to one, `openai/gpt-oss-120b:cheapest`; the
+  vw_media Translator only when vault-commander is missing or fails), each line once (`translations.json` in the subtitle cache). The menu waits for the transcript and
   follows it as it grows. A library file without a transcript still uses better-subtitles. Checks:
   `tests/test_ai_subtitles_from_transcript.js` 4/4 offline, plus one live run through the handler (English -> French).
   Not checked: in the app.
