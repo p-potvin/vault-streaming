@@ -34,6 +34,12 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## In flight
 
+- **2.27.1** (branch `vw-codex-reload-diagnostics`, Wed, 16 Dec 2026): "Reloading the stream…" mid-play is the auto
+  reload after a MediaError (`js/player/player.js`). The log only had the error's code, which cannot tell an expired
+  or dropped debrid link from a bad transcode chunk. It now logs the browser's message, direct or transcode (copied or
+  encoded, ffmpeg paused by backpressure or running, chunks queued), seconds buffered ahead and since the last progress;
+  the main process logs ffmpeg's source reconnects / read errors and its last stderr lines on a failed exit. Next:
+  read those lines after a reload on Clopeux-Desktop (`%APPDATA%\vault-streaming\logs`) and fix the cause they show.
 - **2.25.0, iOS app 2.11.0** (branch `claude/ios-copy-hls`, Wed, 16 Dec 2026; operator: "get rid of the remuxing for
   the iOS native app ... better to pick another stream rather than transcode a whole file"): `/api/hls/index.m3u8?copy=1`
   sends the video as it is (H.264 8-bit, HEVC 8/10-bit, any height, not DV profile 7) in fMP4 segments cut on the

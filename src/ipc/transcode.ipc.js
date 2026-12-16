@@ -186,12 +186,17 @@ function registerTranscodeIpc(ipcMain) {
                 const str = data.toString();
                 // Keep only the tail so a long run doesn't balloon memory.
                 stderrTail = (stderrTail + str).slice(-4000);
+                // the source connection dropped and ffmpeg reopened it (-reconnect): the likeliest start of a
+                // mid-play failure, so it goes to the log (app-log.js strips the Comet config from the address)
+                const drop = str.match(/[^\r\n]*(?:Will reconnect|reconnect at|Connection reset|End of file|I\/O error|Invalid data found)[^\r\n]*/i);
+                if (drop) console.warn(`[transcode] ffmpeg source: ${drop[0].trim().slice(0, 300)}`);
                 const m = str.match(/time=(\d+:\d+:\d+\.\d+)/);
                 if (m) sendStatus('processing', { time: m[1] });
             });
 
             proc.on('close', (code) => {
                 console.log(`[transcode] ffmpeg exited with code ${code}`);
+                if (code) console.warn(`[transcode] ffmpeg's last words: ${stderrTail.trim().slice(-600)}`);
                 if (transcodeProcess === proc) { transcodeProcess = null; transcodeEvent = null; }
                 if (code === 0 || code === null) sendStatus('done');
                 else sendStatus('error', { error: stderrTail.trim() || `ffmpeg exited with code ${code}` });

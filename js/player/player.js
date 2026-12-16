@@ -209,6 +209,29 @@ window.reloadStream = function ({ auto = false } = {}) {
 };
 let _reloadOnMeta = null;
 
+/** One line saying why the player failed and in what state, for the log (an auto reload otherwise only had the
+ *  MediaError code, which does not tell an expired debrid link from a bad transcode chunk or a stalled pipe). */
+function playbackErrorDetail(err) {
+    const parts = [`code ${err ? err.code : '?'}`];
+    if (err && err.message) parts.push(`"${String(err.message).slice(0, 300)}"`);
+    let mode = 'direct';
+    if (window.isTranscodeActive && window.isTranscodeActive()) {
+        const t = typeof window.transcodeState === 'function' ? window.transcodeState() : null;
+        mode = t ? `transcode (${t.copied ? 'video copied' : 'video encoded'}${t.reencoded ? ', re-encode' : ''}`
+            + `, ffmpeg ${t.ffmpegPaused ? 'paused' : 'running'}, ${t.queued} chunks queued, source ${t.msState})` : 'transcode';
+    }
+    parts.push(mode);
+    let ahead = 0;
+    try {
+        const b = vp.buffered, t = vp.currentTime;
+        for (let i = 0; i < b.length; i++) if (t >= b.start(i) - 0.5 && t <= b.end(i)) ahead = b.end(i) - t;
+    } catch (_) { /* no buffer */ }
+    parts.push(`${ahead.toFixed(1)} s buffered ahead`, `readyState ${vp.readyState}`, `networkState ${vp.networkState}`);
+    const since = window._streamLastGoodAt ? Math.round((Date.now() - window._streamLastGoodAt) / 1000) : null;
+    if (since !== null) parts.push(`last progress ${since} s ago`);
+    return parts.join(', ');
+}
+
 /** The address the player was given, before the web client rewrote it to one of its own routes. */
 function playingSrc() {
     return (vp && vp._vwSourceUrl) || (vp ? vp.src : '');
@@ -858,7 +881,7 @@ function initPlayer() {
             if (r.count < AUTO_RELOADS) {
                 r.count++;
                 r.at = window._streamLastGood;
-                console.warn(`[streaming] playback error ${err.code} at ${Math.round(r.at)} s — auto reload ${r.count}/${AUTO_RELOADS}`);
+                console.warn(`[streaming] playback error at ${Math.round(r.at)} s — auto reload ${r.count}/${AUTO_RELOADS}: ${playbackErrorDetail(err)}`);
                 if (window.reloadStream({ auto: true })) return;
             }
         }
@@ -874,7 +897,7 @@ function initPlayer() {
                 case 4: errMsg = 'This video could not be played (format not supported, or the link stopped working).'; break;
             }
         }
-        console.error('[Video Player Error]', err || e);
+        console.error(`[Video Player Error] ${playbackErrorDetail(err)}`);
         window.showToast(`${window.tr('toastPlaybackError', 'Playback Error')}: ${errMsg}`, 'error');
 
         // Tear the element down. Without this the <video> keeps painting the last
@@ -897,6 +920,7 @@ function initPlayer() {
     vp.addEventListener('timeupdate', () => {
         if (vp.seeking || !(vp.currentTime > 1) || vp.paused) return;
         window._streamLastGood = vp.currentTime;
+        window._streamLastGoodAt = Date.now();
         const r = window._streamAutoReloads;
         if (r.count && vp.currentTime > r.at + 60) { r.count = 0; r.at = 0; }
     });

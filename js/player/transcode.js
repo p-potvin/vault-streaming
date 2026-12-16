@@ -117,6 +117,12 @@
     }
 
     window.isTranscodeActive = function () { return active; };
+    /** The running session as the player's error log needs it (js/player/player.js, playbackErrorDetail). */
+    window.transcodeState = function () {
+        if (!active || !session) return null;
+        return { copied: !!session.copied, reencoded: !!session.reencoded, ffmpegPaused, queued: queue.length,
+                 msState: ms ? ms.readyState : 'none' };
+    };
     /** True while one transcode session is being replaced by another: <video> errors then belong to the old one. */
     window.isTranscodeSwitching = function () { return switching; };
 
