@@ -144,8 +144,13 @@ public class StreamingBackend: ObservableObject {
         return components.url
     }
 
-    public func hlsURL(for sourceURL: String, audioIndex: Int? = nil, maxHeight: Int = 1080) -> URL? {
+    /// `copy`: the server sends the video as it is (H.264 / HEVC, any height) for the device's own decoder and encodes
+    /// only the audio; a source it cannot copy (not MKV, AV1, 10-bit H.264...) is encoded to `maxHeight` as before.
+    public func hlsURL(for sourceURL: String, audioIndex: Int? = nil, maxHeight: Int = 1080, copy: Bool = true) -> URL? {
         var items = [URLQueryItem(name: "src", value: sourceURL)]
+        if copy {
+            items.append(URLQueryItem(name: "copy", value: "1"))
+        }
         if let audioIndex {
             items.append(URLQueryItem(name: "audio", value: String(audioIndex)))
         }
