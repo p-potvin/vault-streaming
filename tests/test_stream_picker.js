@@ -285,6 +285,36 @@ test("cache flag: a Real-Debrid ⚡ and an AllDebrid ⚡ both count", () => {
     assert.strictEqual(t.alt.cached, true);
 });
 
+// Size ratio (Wed 16 Dec 2026): the Spider-Man case, a 43 GB 4K remux against a 1.4 GB 720p
+const film = (desc, size, extra = {}) => ({ desc, size, url: `https://example.invalid/${desc}`, isRDCached: true, cached: true, fit: 'exact', ...extra });
+
+test('size ratio: a copy over 5x lighter (720p or better) goes first, the heavy one stays as fallback', () => {
+    const big = film('Spider-Man.Brand.New.Day.2026.2160p.iT.WEB-DL.DV.HDR10+.Atmos.H265-BTM', '43 GB');
+    const small = film('Spider-Man.Brand.New.Day.2026.720p.10bit.BluRay.6CH.x265.HEVC-PSA', '1.4 GB');
+    const ranked = rankTorrents([big, small]);
+    assert.deepStrictEqual(ranked, [small, big]);
+});
+
+test('size ratio: under 5x, or a lighter copy below 720p, keeps the ranked order', () => {
+    const big = film('Film.2024.2160p.WEB-DL.x265', '20 GB');
+    assert.strictEqual(rankTorrents([big, film('Film.2024.1080p.WEB-DL.x265', '5 GB')])[0], big, '4x');
+    assert.strictEqual(rankTorrents([big, film('Film.2024.480p.WEB-DL.x265', '700 MB')])[0], big, '480p is not a substitute');
+});
+
+test('size ratio: never trades for an uncached, worse-language or season-pack copy', () => {
+    const big = film('Film.2024.2160p.WEB-DL.x265', '40 GB');
+    assert.strictEqual(rankTorrents([big, film('Film.2024.720p.WEB-DL.x265', '1.5 GB', { isRDCached: false, cached: false })])[0], big, 'uncached');
+    assert.strictEqual(rankTorrents([big, film('Film.2024.720p.WEB-DL.RUSSIAN.x265', '1.5 GB')])[0], big, 'a foreign dub');
+    const ep = film('Show.S01E01.2160p.WEB-DL.x265', '12 GB');
+    assert.strictEqual(rankTorrents([ep, film('Show.S01.720p.WEB-DL.x265', '2 GB', { fit: 'pack' })])[0], ep, 'a pack');
+});
+
+test('size ratio: unknown sizes are left as ranked', () => {
+    const big = film('Film.2024.2160p.WEB-DL.x265', '');
+    const small = film('Film.2024.720p.WEB-DL.x265', '1 GB');
+    assert.strictEqual(rankTorrents([big, small])[0], big);
+});
+
 (async () => {
     let failed = 0;
     for (const [name, fn] of tests) {
