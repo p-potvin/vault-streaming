@@ -34,6 +34,17 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## In flight
 
+- **2.24.0** (branch `claude/ai-subs-from-moments`, Wed 16 Dec 2026; operator's ask the same day): the CC menu's "AI
+  subtitles (French)" come from the Moments transcript (vault-raggae, Nemotron; the language it heard is recorded)
+  instead of vw better-subtitles reading the whole source a second time with its own ffmpeg. `subtitles:ai-translated`
+  (`src/ipc/subtitles.ipc.js`): the transcript as it is when French, else its lines translated by
+  `python-scripts/translate_cues.py` (vw_media Translator, Hugging Face `openai/gpt-oss-120b:cheapest`, the model vw
+  better-subtitles uses; `CohereLabs/command-a-translate-08-2025`, the translator's default, is served by no provider on
+  this account), each line once (`translations.json` in the subtitle cache). The menu waits for the transcript and
+  follows it as it grows. A library file without a transcript still uses better-subtitles. Checks:
+  `tests/test_ai_subtitles_from_transcript.js` 4/4 offline, plus one live run through the handler (English -> French).
+  Not checked: in the app.
+
 - **2.22.0** (branch `feat/french-ai-subtitles-wyzie`, Tue, 15 Dec 2026; michael's ask the same day):
   (1) CC menu row "AI subtitles (French)": runs vw better-subtitles on the PC (`start-live-subtitles`) on the audio
   track being listened to (`-map 0:a:N`), with `-TranslateTo fr -TranslateFrom <that track's language>`, or no
