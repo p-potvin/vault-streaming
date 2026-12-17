@@ -49,8 +49,9 @@ public enum L10n {
     // MARK: - Navigation & Tabs
     public static var tabDiscover: String { tr("Discover", "Découvrir") }
     public static var tabSearch: String { tr("Search", "Rechercher") }
-    public static var tabLibrary: String { tr("Library", "Bibliothèque") }
-    public static var tabHistory: String { tr("History", "Historique") }
+    public static var tabLibrary: String { tr("My Feed", "Mon fil") }
+    public static var tabHistory: String { tr("Resume", "Continuer") }
+    public static var watchlist: String { tr("Watchlist", "Ma liste") }
     public static var tabSettings: String { tr("Settings", "Paramètres") }
 
     // MARK: - Common

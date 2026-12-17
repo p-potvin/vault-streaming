@@ -113,6 +113,7 @@ registerMomentsIpc(ipcMain);
 registerDebridStatsIpc(ipcMain);
 registerNormalizationHandlers(ipcMain);
 tmdbHandlers.registerTmdbHandlers(ipcMain);
+require('../src/for-you').registerForYouHandlers(ipcMain);   // Discover's For You rows (the iOS app)
 realDebridHandlers.registerRealDebridHandlers(ipcMain);
 watchHistoryHandlers.registerWatchHistoryHandlers(ipcMain, electronShim.app);
 liveSubtitlesHandlers.registerLiveSubtitlesHandlers(ipcMain);

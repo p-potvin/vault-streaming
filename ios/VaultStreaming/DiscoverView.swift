@@ -8,8 +8,15 @@ public struct DiscoverView: View {
     public let onResumeProgress: ((WatchProgressRecord) -> Void)?
     public let watchlistIds: Set<Int>
     public let onToggleWatchlist: (MediaItem) -> Void
+    /// the watchlist itself: part of the taste the For You rows are built from
+    public var watchlist: [MediaItem] = []
 
     @ObservedObject private var lang = LanguageManager.shared
+    @ObservedObject private var ratings = RatingsStore.shared
+    @State private var forYouRows: [ForYouRow] = []
+    @State private var forYouLoading: Bool = false
+    @State private var forYouError: String? = nil
+    @State private var forYouLoadedFor: String = ""
 
     @State private var feedGeneration: Int = 0   // bumped by every reset: an older load's page is dropped
     @State private var selectedCategory: String = "movie"
@@ -37,9 +44,10 @@ public struct DiscoverView: View {
 
     private var providers: [ProviderFilter] {
         [
+            // For You took Disney+'s place (operator, Thu 17 Dec 2026)
+            ProviderFilter(id: Self.forYouId, labelEn: "For You", labelFr: "Pour vous"),
             ProviderFilter(id: "all", labelEn: "All", labelFr: "Tous"),
             ProviderFilter(id: "8", labelEn: "Netflix", labelFr: "Netflix"),
-            ProviderFilter(id: "337", labelEn: "Disney+", labelFr: "Disney+"),
             ProviderFilter(id: "350", labelEn: "Apple TV+", labelFr: "Apple TV+"),
             ProviderFilter(id: "119", labelEn: "Prime Video", labelFr: "Prime Video")
         ]
@@ -58,14 +66,18 @@ public struct DiscoverView: View {
         onPlayMedia: @escaping (MediaItem) -> Void,
         onResumeProgress: ((WatchProgressRecord) -> Void)? = nil,
         watchlistIds: Set<Int>,
-        onToggleWatchlist: @escaping (MediaItem) -> Void
+        onToggleWatchlist: @escaping (MediaItem) -> Void,
+        watchlist: [MediaItem] = []
     ) {
         self.onSelectMedia = onSelectMedia
         self.onPlayMedia = onPlayMedia
         self.onResumeProgress = onResumeProgress
         self.watchlistIds = watchlistIds
         self.onToggleWatchlist = onToggleWatchlist
+        self.watchlist = watchlist
     }
+
+    private static let forYouId = "foryou"
 
     public var body: some View {
         NavigationStack {
@@ -82,7 +94,9 @@ public struct DiscoverView: View {
                                 continueWatchingSection
                             }
 
-                            if isLoading && items.isEmpty {
+                            if selectedProvider == Self.forYouId {
+                                forYouSection
+                            } else if isLoading && items.isEmpty {
                                 feedLoadingView
                             } else if let errorMessage, items.isEmpty {
                                 feedErrorView(message: errorMessage)
@@ -97,7 +111,11 @@ public struct DiscoverView: View {
                         .padding(.bottom, 32)
                     }
                     .refreshable {
-                        await loadFeed(reset: true)
+                        if selectedProvider == Self.forYouId {
+                            await loadForYou(force: true)
+                        } else {
+                            await loadFeed(reset: true)
+                        }
                     }
                 }
             }
@@ -120,8 +138,12 @@ public struct DiscoverView: View {
             .onChange(of: selectedCategory) { _ in
                 Task { await loadFeed(reset: true) }
             }
-            .onChange(of: selectedProvider) { _ in
-                Task { await loadFeed(reset: true) }
+            .onChange(of: selectedProvider) { newValue in
+                if newValue == Self.forYouId {
+                    Task { await loadForYou(force: false) }
+                } else {
+                    Task { await loadFeed(reset: true) }
+                }
             }
             .onChange(of: selectedSort) { _ in
                 Task { await loadFeed(reset: true) }
@@ -311,18 +333,26 @@ public struct DiscoverView: View {
 
     private func featuredHeroBanner(_ item: MediaItem) -> some View {
         ZStack(alignment: .bottomLeading) {
-            VaultImage(url: item.backdropURL ?? item.posterURL) { phase in
-                switch phase {
-                case .success(let image):
-                    image
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                default:
-                    Theme.secondaryBackground
+            // the picture fills a box of the banner's size, held at its top: a filled picture is bigger than its
+            // frame, and drawn centred it lost its top while its unseen part covered the Continue Watching row
+            // above and took its taps (operator, Thu 17 Dec 2026)
+            Color.clear
+                .frame(maxWidth: .infinity)
+                .frame(height: AdaptiveGrid.isPad ? 340 : 210)
+                .overlay(alignment: .top) {
+                    VaultImage(url: item.backdropURL ?? item.posterURL) { phase in
+                        switch phase {
+                        case .success(let image):
+                            image
+                                .resizable()
+                                .aspectRatio(contentMode: .fill)
+                        default:
+                            Theme.secondaryBackground
+                        }
+                    }
                 }
-            }
-            .frame(height: AdaptiveGrid.isPad ? 280 : 210)
-            .clipped()
+                .clipped()
+                .contentShape(Rectangle())
             .overlay(
                 LinearGradient(
                     colors: [.clear, Theme.background.opacity(0.65), Theme.background],
@@ -403,10 +433,102 @@ public struct DiscoverView: View {
             .padding(16)
         }
         .cornerRadius(Theme.radiusLarge)
+        .contentShape(RoundedRectangle(cornerRadius: Theme.radiusLarge))
         .padding(.horizontal, 16)
         .onTapGesture {
             onSelectMedia(item)
         }
+    }
+
+    // MARK: - For You
+
+    @ViewBuilder
+    private var forYouSection: some View {
+        if forYouLoading && forYouRows.isEmpty {
+            VStack(spacing: 14) {
+                ProgressView().tint(Theme.accent).scaleEffect(1.2)
+                Text(tr("Picking titles for you…", "Sélection de titres pour vous…"))
+                    .font(.subheadline)
+                    .foregroundColor(Theme.textSecondary)
+            }
+            .frame(maxWidth: .infinity, minHeight: 280)
+        } else if let forYouError, forYouRows.isEmpty {
+            VStack(spacing: 12) {
+                Text(forYouError)
+                    .font(.caption)
+                    .foregroundColor(Theme.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 32)
+                Button {
+                    Task { await loadForYou(force: true) }
+                } label: {
+                    Text(L10n.retry)
+                        .font(.subheadline.bold())
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 24)
+                        .padding(.vertical, 10)
+                        .background(Theme.accentGradient)
+                        .cornerRadius(Theme.radiusMedium)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 280)
+        } else if forYouRows.isEmpty {
+            VStack(spacing: 12) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 40))
+                    .foregroundColor(Theme.textTertiary)
+                Text(tr("Rate a few titles and watch some: your rows appear here.",
+                        "Notez quelques titres et regardez-en : vos rangées apparaîtront ici."))
+                    .font(.subheadline)
+                    .foregroundColor(Theme.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 40)
+            }
+            .frame(maxWidth: .infinity, minHeight: 280)
+        } else {
+            LazyVStack(alignment: .leading, spacing: 24) {
+                ForEach(forYouRows) { row in
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(row.title)
+                            .font(AdaptiveGrid.isPad ? .title3.bold() : .headline.bold())
+                            .foregroundColor(Theme.textPrimary)
+                            .lineLimit(2)
+                            .padding(.horizontal, 16)
+                        SnapRow {
+                            ForEach(row.items) { item in
+                                MediaCardView(
+                                    item: item,
+                                    isWatchlisted: watchlistIds.contains(item.id),
+                                    onTap: { onSelectMedia(item) },
+                                    onPlay: { onPlayMedia(item) },
+                                    onToggleWatchlist: { onToggleWatchlist(item) }
+                                )
+                                .frame(width: RowMetrics.posterWidth)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// The rows, built on the server from this device's ratings, history and watchlist; built again only when that
+    /// taste changed (or on pull to refresh).
+    private func loadForYou(force: Bool) async {
+        let history = (try? await Api.shared.fetchWatchHistory(limit: 500)) ?? []
+        let input = TasteInput.build(ratings: ratings.entries, history: history, watchlist: watchlist)
+        let signature = "\(AppConfig.serverLanguage)|\(input.liked.map { "\($0.mediaType):\($0.tmdbId):\($0.weight)" })|\(input.disliked.count)|\(input.seen.count)"
+        if !force && signature == forYouLoadedFor && !forYouRows.isEmpty { return }
+        forYouLoading = true
+        forYouError = nil
+        do {
+            let rows = try await Api.shared.fetchForYou(input)
+            forYouRows = rows
+            forYouLoadedFor = signature
+        } catch {
+            forYouError = error.localizedDescription
+        }
+        forYouLoading = false
     }
 
     // MARK: - Responsive Grid & Pagination
@@ -542,7 +664,7 @@ public struct DiscoverView: View {
             let fetched = try await Api.shared.fetchDiscover(
                 mediaType: selectedCategory,
                 page: requestedPage,
-                providerId: selectedProvider,
+                providerId: selectedProvider == Self.forYouId ? "all" : selectedProvider,
                 sort: selectedSort
             )
             guard generation == feedGeneration else { return }

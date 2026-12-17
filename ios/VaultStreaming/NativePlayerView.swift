@@ -13,6 +13,7 @@ public struct NativePlayerView: View {
     @State private var barVisible: Bool = true
     @State private var hideBarTask: Task<Void, Never>? = nil
     @State private var showSubtitlePicker: Bool = false
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     public init(
         item: StreamPlaybackItem,
@@ -151,9 +152,9 @@ public struct NativePlayerView: View {
                 vm.cleanup()
             }) {
                 Image(systemName: "xmark")
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.system(size: 15, weight: .bold))
                     .foregroundColor(.white)
-                    .padding(8)
+                    .padding(10)
                     .background(Color.black.opacity(0.65))
                     .clipShape(Circle())
             }
@@ -177,9 +178,9 @@ public struct NativePlayerView: View {
                                 Task { await vm.playEpisode(season: prev.season, episode: prev.episode) }
                             }) {
                                 Image(systemName: "backward.end.fill")
-                                    .font(.system(size: 12))
+                                    .font(.system(size: 14))
                                     .foregroundColor(.white)
-                                    .padding(8)
+                                    .padding(10)
                                     .background(Color.black.opacity(0.65))
                                     .clipShape(Circle())
                             }
@@ -190,9 +191,9 @@ public struct NativePlayerView: View {
                                 Task { await vm.playEpisode(season: next.season, episode: next.episode) }
                             }) {
                                 Image(systemName: "forward.end.fill")
-                                    .font(.system(size: 12))
+                                    .font(.system(size: 14))
                                     .foregroundColor(.white)
-                                    .padding(8)
+                                    .padding(10)
                                     .background(Color.black.opacity(0.65))
                                     .clipShape(Circle())
                             }
@@ -204,9 +205,9 @@ public struct NativePlayerView: View {
                             }
                         }) {
                             Image(systemName: "list.bullet.rectangle")
-                                .font(.system(size: 13))
+                                .font(.system(size: 15))
                                 .foregroundColor(vm.showEpisodesDrawer ? Theme.accent : .white)
-                                .padding(8)
+                                .padding(10)
                                 .background(Color.black.opacity(0.65))
                                 .clipShape(Circle())
                         }
@@ -226,9 +227,9 @@ public struct NativePlayerView: View {
                         Task { await vm.reloadActiveStream(auto: false) }
                     }) {
                         Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 13))
+                            .font(.system(size: 15))
                             .foregroundColor(.white)
-                            .padding(8)
+                            .padding(10)
                             .background(Color.black.opacity(0.65))
                             .clipShape(Circle())
                     }
@@ -242,10 +243,11 @@ public struct NativePlayerView: View {
                     showControlsBar.toggle()
                 }
             }) {
-                Image(systemName: showControlsBar ? "chevron.up" : "ellipsis")
-                    .font(.system(size: 12, weight: .bold))
+                // in landscape the bar runs to its left: the arrow points at the buttons it folds away
+                Image(systemName: showControlsBar ? (verticalSizeClass == .compact ? "chevron.left" : "chevron.up") : "ellipsis")
+                    .font(.system(size: 14, weight: .bold))
                     .foregroundColor(.white)
-                    .padding(8)
+                    .padding(10)
                     .background(Color.black.opacity(0.65))
                     .clipShape(Circle())
             }
@@ -268,9 +270,9 @@ public struct NativePlayerView: View {
             }
         } label: {
             Image(systemName: "waveform")
-                .font(.system(size: 13))
+                .font(.system(size: 15))
                 .foregroundColor(.white)
-                .padding(8)
+                .padding(10)
                 .background(Color.black.opacity(0.65))
                 .clipShape(Circle())
         }
@@ -281,9 +283,9 @@ public struct NativePlayerView: View {
     private var subtitlesMenu: some View {
         Button(action: { showSubtitlePicker = true }) {
             Image(systemName: vm.selectedSubtitleId == nil ? "captions.bubble" : "captions.bubble.fill")
-                .font(.system(size: 13))
+                .font(.system(size: 15))
                 .foregroundColor(vm.selectedSubtitleId == nil ? .white : Theme.accent)
-                .padding(8)
+                .padding(10)
                 .background(Color.black.opacity(0.65))
                 .clipShape(Circle())
         }
@@ -307,9 +309,9 @@ public struct NativePlayerView: View {
             }
         } label: {
             Image(systemName: "slider.horizontal.3")
-                .font(.system(size: 13))
+                .font(.system(size: 15))
                 .foregroundColor(.white)
-                .padding(8)
+                .padding(10)
                 .background(Color.black.opacity(0.65))
                 .clipShape(Circle())
         }
@@ -720,9 +722,20 @@ private struct SubtitlePickerSheet: View {
     }
 }
 
-/// Half height first, with the video still showing above (iOS 16+).
+/// Full height, and never closed by a drag: at half height a swipe down to scroll the list pulled the sheet down and
+/// closed it (operator, Thu 17 Dec 2026: "it just closes as soon as we start sliding down"). Done closes it.
 private struct SubtitlePickerDetents: ViewModifier {
+    @ViewBuilder
     func body(content: Content) -> some View {
-        content.presentationDetents([.medium, .large])
+        if #available(iOS 16.4, *) {
+            content
+                .presentationDetents([.large])
+                .presentationContentInteraction(.scrolls)
+                .interactiveDismissDisabled()
+        } else {
+            content
+                .presentationDetents([.large])
+                .interactiveDismissDisabled()
+        }
     }
 }

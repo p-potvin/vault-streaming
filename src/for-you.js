@@ -1,0 +1,235 @@
+// src/for-you.js — Discover's "For You" rows (iOS app, operator Thu 17 Dec 2026): horizontally scrolled rows built
+// from what the device liked and disliked, in the spirit of vault-music's Listen Now (vault-raggae
+// app/music/sections.py): "Because you liked X", "Because you like <actor>", "<director> fan", "Popular now, picked
+// for you" and "Something different" (popular, outside the usual genres, never in the disliked ones).
+//
+// The device sends its own taste (its ratings, watched titles and watchlist are per device): `for-you:rows`
+//   { language, liked: [{ mediaType, tmdbId, title, weight }], disliked: [{ mediaType, tmdbId, title }],
+//     seen: ['movie:<tmdb>', 'tv:<tmdb>'] }
+// -> { success, rows: [{ id, kind, title, items: [card] }] }. A title is shown in one row at most, never one seen or
+// disliked. Every row is ranked by taste (genres liked, people liked, genres disliked) with a lot of weight on
+// popularity (votes) and recency. Reads go through the catalog (src/tmdb.js); the details of a title are kept 6 h,
+// a whole answer 10 min, and at most 12 liked / 6 disliked titles are read per answer.
+
+const DETAILS_TTL_MS = 6 * 3600 * 1000;
+const ANSWER_TTL_MS = 10 * 60 * 1000;
+const MAX_LIKED = 12;
+const MAX_DISLIKED = 6;
+const ROW_SIZE = 16;
+
+const detailsCache = new Map();   // "movie:123|fr-CA" -> { at, data }
+const answerCache = new Map();    // input key -> { at, rows }
+
+const T = {
+    because: (fr, x) => fr ? `Parce que vous avez aimé ${x}` : `Because you liked ${x}`,
+    actor: (fr, x) => fr ? `Parce que vous aimez ${x}` : `Because you like ${x}`,
+    director: (fr, x) => fr ? `Pour l'amateur de ${x} que vous êtes` : `You might like these: you're a ${x} fan`,
+    popular: (fr) => fr ? 'Populaire en ce moment, choisi pour vous' : 'Popular now, picked for you',
+    different: (fr) => fr ? 'Pour changer un peu' : 'Something different',
+};
+
+const keyOf = (mediaType, id) => `${mediaType === 'tv' ? 'tv' : 'movie'}:${id}`;
+const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+const genreList = (card) => String(card && card.genres || '').split(',').map(g => g.trim().toLowerCase()).filter(Boolean);
+
+function cleanRefs(list, max) {
+    const out = [];
+    const seen = new Set();
+    for (const r of Array.isArray(list) ? list : []) {
+        if (!r || !/^\d+$/.test(String(r.tmdbId))) continue;
+        const k = keyOf(r.mediaType, r.tmdbId);
+        if (seen.has(k)) continue;
+        seen.add(k);
+        out.push({ mediaType: r.mediaType === 'tv' ? 'tv' : 'movie', tmdbId: Number(r.tmdbId),
+            title: String(r.title || '').slice(0, 200), weight: Math.max(0.1, Math.min(3, num(r.weight) || 1)) });
+    }
+    return out.sort((a, b) => b.weight - a.weight).slice(0, max);
+}
+
+/** The people of a title: actors with their billing order, directors (films) and creators / directors (series). */
+function peopleOf(details) {
+    const credits = details && details.credits;
+    const cast = (credits && Array.isArray(credits.cast) ? credits.cast : [])
+        .filter(p => p && p.id && p.name).slice(0, 6)
+        .map((p, i) => ({ id: p.id, name: p.name, order: Number.isInteger(p.order) ? p.order : i }));
+    const crew = credits && Array.isArray(credits.crew) ? credits.crew : [];
+    const directors = crew.filter(p => p && p.id && p.name && (/^director$/i.test(p.job || '')
+        || (Array.isArray(p.jobs) && p.jobs.some(j => /^director$/i.test(j.job || '')))))
+        .slice(0, 2).map(p => ({ id: p.id, name: p.name }));
+    const creators = (Array.isArray(details && details.created_by) ? details.created_by : [])
+        .filter(p => p && p.id && p.name).slice(0, 2).map(p => ({ id: p.id, name: p.name }));
+    return { cast, directors: directors.length ? directors : creators };
+}
+
+/** Taste from the liked and disliked titles' details: genre weights, people scores, anti-genres. */
+function buildProfile(likedDetails, dislikedDetails) {
+    const genres = new Map();
+    const anti = new Map();
+    const actors = new Map();
+    const directors = new Map();
+    const add = (m, k, v, extra) => {
+        const cur = m.get(k) || { score: 0, ...extra };
+        cur.score += v;
+        m.set(k, cur);
+    };
+    for (const { ref, details } of likedDetails) {
+        for (const g of (details.genres || [])) if (g && g.name) add(genres, g.name.toLowerCase(), ref.weight);
+        const { cast, directors: dirs } = peopleOf(details);
+        for (const p of cast) add(actors, p.id, ref.weight / (1 + p.order * 0.35), { name: p.name, from: [] });
+        for (const p of dirs) add(directors, p.id, ref.weight * 1.5, { name: p.name, from: [] });
+        for (const p of cast) actors.get(p.id).from.push(ref.title);
+        for (const p of dirs) directors.get(p.id).from.push(ref.title);
+    }
+    for (const { details } of dislikedDetails) {
+        for (const g of (details.genres || [])) if (g && g.name) add(anti, g.name.toLowerCase(), 1);
+        const { cast, directors: dirs } = peopleOf(details);
+        for (const p of cast) if (actors.has(p.id)) actors.get(p.id).score -= 0.8;
+        for (const p of dirs) if (directors.has(p.id)) directors.get(p.id).score -= 1.5;
+    }
+    // a genre disliked as often as liked is not a taste
+    for (const [g, n] of anti) if (genres.has(g)) genres.get(g).score -= n * 0.5;
+    const maxGenre = Math.max(1, ...[...genres.values()].map(v => v.score));
+    return { genres, anti, actors, directors, maxGenre };
+}
+
+/** Taste, popularity and recency: the order of a row's titles. */
+function scoreCard(card, profile, nowYear) {
+    const gs = genreList(card);
+    const affinity = gs.reduce((s, g) => s + Math.max(0, (profile.genres.get(g) || { score: 0 }).score), 0) / profile.maxGenre;
+    const antiHits = gs.filter(g => profile.anti.has(g) && !((profile.genres.get(g) || { score: 0 }).score > 0)).length;
+    const popularity = Math.min(1, Math.log10(num(card.votes) + 1) / 6);           // 1M votes -> 1
+    const year = parseInt(card.year, 10);
+    const age = Number.isFinite(year) ? Math.max(0, nowYear - year) : 30;
+    const recency = Math.max(0, 1 - age / 15);
+    const rating = Math.min(1, num(card.rating) / 10);
+    return 0.35 * popularity + 0.25 * recency + 0.25 * Math.min(1, affinity) + 0.15 * rating - 0.6 * antiHits;
+}
+
+function pickRow(cards, { profile, used, blocked, nowYear, keepOutsideTaste = true, minScore = -Infinity }) {
+    const out = [];
+    const ranked = (cards || [])
+        .filter(c => c && c.id != null && c.poster && !/placeholder/i.test(String(c.poster)))
+        .map(c => ({ c, s: scoreCard(c, profile, nowYear) }))
+        .filter(x => x.s > minScore && (keepOutsideTaste || x.s > 0))
+        .sort((a, b) => b.s - a.s);
+    for (const { c } of ranked) {
+        const k = keyOf(c.media_type, c.id);
+        const imdbKey = c.imdb_id ? `imdb:${c.imdb_id}` : null;
+        if (used.has(k) || blocked.has(k) || (imdbKey && used.has(imdbKey))) continue;
+        used.add(k);
+        if (imdbKey) used.add(imdbKey);
+        out.push(c);
+        if (out.length >= ROW_SIZE) break;
+    }
+    return out;
+}
+
+/**
+ * The rows. `deps` (tests give their own): details(mediaType, tmdbId, language) -> details | null,
+ * similar({ mediaType, tmdbId, language }) -> [card], person({ id, role, language }) -> [card],
+ * popular(mediaType, language) -> [card].
+ */
+async function forYouRows(input = {}, deps = defaultDeps()) {
+    const language = typeof input.language === 'string' ? input.language : 'en-US';
+    const fr = /^fr/i.test(language);
+    const liked = cleanRefs(input.liked, MAX_LIKED);
+    const disliked = cleanRefs(input.disliked, MAX_DISLIKED);
+    const seen = new Set((Array.isArray(input.seen) ? input.seen : []).map(String).slice(0, 2000));
+
+    const cacheKey = JSON.stringify([language, liked.map(r => [keyOf(r.mediaType, r.tmdbId), r.weight]),
+        disliked.map(r => keyOf(r.mediaType, r.tmdbId)), [...seen].sort()]);
+    const cached = answerCache.get(cacheKey);
+    if (cached && Date.now() - cached.at < ANSWER_TTL_MS) return { success: true, rows: cached.rows, cached: true };
+
+    const readAll = async (refs) => {
+        const out = [];
+        for (const ref of refs) {            // one at a time: a cold catalog reads TMDB once per title
+            const d = await deps.details(ref.mediaType, ref.tmdbId, language).catch(() => null);
+            if (d) out.push({ ref, details: d });
+        }
+        return out;
+    };
+    const likedDetails = await readAll(liked);
+    const dislikedDetails = await readAll(disliked);
+    const profile = buildProfile(likedDetails, dislikedDetails);
+
+    const blocked = new Set([...seen, ...disliked.map(r => keyOf(r.mediaType, r.tmdbId)),
+        ...liked.map(r => keyOf(r.mediaType, r.tmdbId))]);
+    const used = new Set();
+    const nowYear = new Date().getFullYear();
+    const ctx = { profile, used, blocked, nowYear };
+    const rows = [];
+    const push = (id, kind, title, items) => { if (items.length >= 4) rows.push({ id, kind, title, items }); };
+
+    // "Because you liked X": the two titles liked most
+    for (const ref of liked.slice(0, 2)) {
+        const cards = await deps.similar({ mediaType: ref.mediaType, tmdbId: ref.tmdbId, language }).catch(() => []);
+        push(`because:${keyOf(ref.mediaType, ref.tmdbId)}`, 'because', T.because(fr, ref.title), pickRow(cards, ctx));
+    }
+
+    const top = (m, n) => [...m.entries()].filter(([, v]) => v.score > 0.6).sort((a, b) => b[1].score - a[1].score).slice(0, n);
+    // a director first (a stronger signal than an actor), then actors
+    for (const [id, p] of top(profile.directors, 1)) {
+        const cards = await deps.person({ id, role: 'director', language }).catch(() => []);
+        push(`director:${id}`, 'director', T.director(fr, p.name), pickRow(cards, ctx));
+    }
+    for (const [id, p] of top(profile.actors, 2)) {
+        const cards = await deps.person({ id, role: 'cast', language }).catch(() => []);
+        push(`actor:${id}`, 'actor', T.actor(fr, p.name), pickRow(cards, ctx));
+    }
+
+    const popular = [
+        ...(await deps.popular('movie', language).catch(() => [])),
+        ...(await deps.popular('tv', language).catch(() => [])),
+    ];
+    // picked for you: in a liked genre (anything popular when nothing is liked yet)
+    const liking = (c) => genreList(c).some(g => (profile.genres.get(g) || { score: 0 }).score > 0);
+    push('popular', 'popular', T.popular(fr), pickRow(profile.genres.size ? popular.filter(liking) : popular, { ...ctx, minScore: 0.25 }));
+    // the anti-taste row: popular titles in none of the liked genres and none of the disliked ones
+    if (profile.genres.size) {
+        const outside = popular.filter(c => !genreList(c).some(g => profile.genres.has(g) || profile.anti.has(g)));
+        push('different', 'different', T.different(fr), pickRow(outside, ctx));
+    }
+
+    answerCache.set(cacheKey, { at: Date.now(), rows });
+    if (answerCache.size > 50) answerCache.delete(answerCache.keys().next().value);
+    return { success: true, rows };
+}
+
+function defaultDeps() {
+    const tmdb = require('./tmdb');
+    return {
+        details: async (mediaType, tmdbId, language) => {
+            const k = `${keyOf(mediaType, tmdbId)}|${language}`;
+            const hit = detailsCache.get(k);
+            if (hit && Date.now() - hit.at < DETAILS_TTL_MS) return hit.data;
+            const res = await tmdb.readThroughDetails(String(tmdbId), mediaType, language);
+            const data = res && res.success ? res.data : null;
+            if (data) detailsCache.set(k, { at: Date.now(), data });
+            return data;
+        },
+        similar: (p) => tmdb.similarCards({ ...p, tmdbId: String(p.tmdbId) }),
+        person: async ({ id, role, language }) => {
+            const r = await tmdb._internals.personCredits({ id, role, language, limit: 60 });
+            return (r && r.results) || [];
+        },
+        popular: async (mediaType, language) => {
+            const r = await tmdb._internals.trendingFromCatalog(1, language);
+            const all = (r && r.results) || [];
+            return all.filter(c => (c.media_type === 'tv' ? 'tv' : 'movie') === mediaType);
+        },
+    };
+}
+
+function registerForYouHandlers(ipcMain) {
+    ipcMain.handle('for-you:rows', async (_e, input) => {
+        try {
+            return await forYouRows(input || {});
+        } catch (err) {
+            console.error('[for-you] rows failed:', err.message);
+            return { success: false, error: err.message, rows: [] };
+        }
+    });
+}
+
+module.exports = { registerForYouHandlers, forYouRows, _internals: { buildProfile, scoreCard, pickRow, peopleOf, cleanRefs, answerCache } };

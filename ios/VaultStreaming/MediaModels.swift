@@ -971,3 +971,138 @@ public struct WatchProgressRecord: Identifiable, Codable {
         return min(max(position / duration, 0.0), 1.0)
     }
 }
+
+// MARK: - For You, faces
+
+/// One of Discover's For You rows ("Because you liked X", "Because you like <actor>"…), built by the server.
+public struct ForYouRow: Identifiable {
+    public let id: String
+    public let kind: String
+    public let title: String
+    public let items: [MediaItem]
+}
+
+/// A face found in a photo, with the person it most likely is.
+public struct FaceMatch: Identifiable, Hashable {
+    public let id: String
+    public let name: String
+    public let score: Double
+    /// a confident match (otherwise a "maybe")
+    public let likely: Bool
+    public let picture: String?
+
+    public var pictureURL: URL? {
+        guard let p = picture, !p.isEmpty else { return nil }
+        return URL(string: p)
+    }
+}
+
+/// What the server's For You rows are built from: this device's ratings, finished titles and watchlist.
+public struct TasteInput {
+    public struct Ref {
+        let mediaType: String
+        let tmdbId: Int
+        let title: String
+        let weight: Double
+    }
+    public var liked: [Ref] = []
+    public var disliked: [Ref] = []
+    public var seen: [String] = []
+
+    var payload: [String: Any] {
+        let enc: (Ref) -> [String: Any] = { ["mediaType": $0.mediaType, "tmdbId": $0.tmdbId, "title": $0.title, "weight": $0.weight] }
+        return ["liked": liked.map(enc), "disliked": disliked.map(enc), "seen": seen]
+    }
+
+    /// Rated 7+ is liked (the higher the more), 4 or less disliked; a finished film or a series watched is liked
+    /// once; the watchlist a little.
+    public static func build(ratings: [String: RatedEntry], history: [WatchProgressRecord], watchlist: [MediaItem]) -> TasteInput {
+        var input = TasteInput()
+        var weights: [String: (Ref)] = [:]
+        func bump(_ type: String, _ id: Int?, _ title: String, _ w: Double) {
+            guard let id else { return }
+            let k = "\(type):\(id)"
+            let cur = weights[k]?.weight ?? 0
+            weights[k] = Ref(mediaType: type, tmdbId: id, title: title, weight: min(3, cur + w))
+        }
+        var seen = Set<String>()
+        var episodesBySeries: [Int: Int] = [:]
+        for rec in history {
+            guard let id = rec.tmdbId else { continue }
+            let type = rec.mediaType == "tv" ? "tv" : "movie"
+            seen.insert("\(type):\(id)")
+            if type == "tv" {
+                episodesBySeries[id, default: 0] += 1
+                if episodesBySeries[id] == 2 { bump("tv", id, rec.title, 1) }   // two episodes: a series kept up with
+            } else if rec.completed {
+                bump("movie", id, rec.title, 1)
+            }
+        }
+        for item in watchlist {
+            bump(item.effectiveMediaType, item.tmdbId, item.displayTitle, 0.5)
+        }
+        for (_, r) in ratings {
+            let type = r.item.effectiveMediaType
+            guard let id = r.item.tmdbId else { continue }
+            seen.insert("\(type):\(id)")
+            if r.score >= 7 {
+                bump(type, id, r.item.displayTitle, Double(r.score - 5) / 2.5)
+            } else if r.score <= 4 {
+                weights.removeValue(forKey: "\(type):\(id)")
+                input.disliked.append(Ref(mediaType: type, tmdbId: id, title: r.item.displayTitle, weight: 1))
+            }
+        }
+        input.liked = weights.values.sorted { $0.weight > $1.weight }
+        input.seen = Array(seen)
+        return input
+    }
+}
+
+// MARK: - My ratings
+
+/// The user's own score for a title (0 to 10), as the desktop app's js/ratings.js. Kept on this device.
+public struct RatedEntry: Codable, Hashable {
+    public let score: Int
+    public let item: MediaItem
+    public let ratedAt: Date
+}
+
+public final class RatingsStore: ObservableObject {
+    public static let shared = RatingsStore()
+    private static let storageKey = "vw_ios_my_ratings"
+
+    @Published public private(set) var entries: [String: RatedEntry] = [:]
+
+    private init() {
+        if let data = UserDefaults.standard.data(forKey: Self.storageKey),
+           let saved = try? JSONDecoder().decode([String: RatedEntry].self, from: data) {
+            entries = saved
+        }
+    }
+
+    public static func key(for item: MediaItem) -> String {
+        "\(item.effectiveMediaType):\(item.tmdbId.map(String.init) ?? item.rawId)"
+    }
+
+    public func score(for item: MediaItem) -> Int? {
+        entries[Self.key(for: item)]?.score
+    }
+
+    /// nil clears the rating.
+    public func set(_ score: Int?, for item: MediaItem) {
+        let k = Self.key(for: item)
+        if let score {
+            entries[k] = RatedEntry(score: max(0, min(10, score)), item: item, ratedAt: Date())
+        } else {
+            entries.removeValue(forKey: k)
+        }
+        if let data = try? JSONEncoder().encode(entries) {
+            UserDefaults.standard.set(data, forKey: Self.storageKey)
+        }
+    }
+
+    /// Rated titles, the most recently rated first.
+    public var ratedItems: [RatedEntry] {
+        entries.values.sorted { $0.ratedAt > $1.ratedAt }
+    }
+}

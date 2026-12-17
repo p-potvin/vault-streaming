@@ -358,8 +358,8 @@ function norm(s) {
  * searching a title: exact title matches first, then the most voted (FTS order alone put "Rifftrax: The Matrix"
  * above The Matrix). Resolves at most `limit` items.
  */
-async function searchTitles(query, { limit = 20 } = {}) {
-    const lists = await Promise.all(TITLE_CATEGORIES.map(category => search(query, { category, limit: 40 })));
+async function searchTitles(query, { limit = 20, mode = 'fts' } = {}) {
+    const lists = await Promise.all(TITLE_CATEGORIES.map(category => search(query, { category, limit: 40, mode })));
     const q = norm(query);
     const seen = new Set();
     const hits = [];
@@ -372,6 +372,19 @@ async function searchTitles(query, { limit = 20 } = {}) {
     // "Rifftrax: The Matrix" (28 votes) has "The Matrix" as original title
     const exact = item => (norm(item.title) === q ? 2
         : norm(item.original_title) === q && (item.votes || 0) >= 1000 ? 1 : 0);
+    if (mode !== 'fts') {
+        // by meaning: the gateway's relevance order, the two kinds taken in turn; well-known titles lead a tie
+        const byKind = TITLE_CATEGORIES.map(category => lists[TITLE_CATEGORIES.indexOf(category)] || []);
+        const out = [];
+        const taken = new Set();
+        for (let i = 0; out.length < limit && byKind.some(l => i < l.length); i++) {
+            for (const l of byKind) {
+                const it = l[i];
+                if (it && !taken.has(it.catalog_id)) { taken.add(it.catalog_id); out.push(it); }
+            }
+        }
+        return out.slice(0, limit);
+    }
     hits.sort((a, b) => exact(b) - exact(a) || (b.votes || 0) - (a.votes || 0));
     return hits.slice(0, limit);
 }
