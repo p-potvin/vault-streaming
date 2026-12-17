@@ -475,6 +475,7 @@ registerNormalizationHandlers(ipcMain);
 
 // Register Modular Handlers
 tmdbHandlers.registerTmdbHandlers(ipcMain);
+require('./src/for-you').registerForYouHandlers(ipcMain);   // Discover's For You rows (the iOS app)
 realDebridHandlers.registerRealDebridHandlers(ipcMain);
 watchHistoryHandlers.registerWatchHistoryHandlers(ipcMain, app);
 // taste history (VaultWares Taste Profile template): vault-streaming-taste.db in userData; the older JSON history is

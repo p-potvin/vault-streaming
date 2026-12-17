@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 
 /// Native Search view supporting debounced live catalog queries across TMDB and RAGGAE,
 /// media type filters (`all` / `movie` / `tv`), live localization, and responsive iPad/iPhone grids.
@@ -28,6 +29,20 @@ public struct SearchView: View {
     @State private var readAs: [String] = []
     @State private var hasAsked: Bool = false
     @State private var lastAsked: String = ""
+    // Smart: the words searched by meaning and by keyword together (the catalog's hybrid search), kept apart from
+    // the title search so a plain search stays as it was (operator, Thu 17 Dec 2026)
+    @AppStorage("vw_ios_search_smart") private var smartMode: Bool = false
+    @State private var showFaceSearch: Bool = false
+
+    private var modeSelection: Binding<String> {
+        Binding(
+            get: { describeMode ? "describe" : (smartMode ? "smart" : "titles") },
+            set: { v in
+                smartMode = (v == "smart")
+                describeMode = (v == "describe")
+            }
+        )
+    }
 
     private static let recentKey = "vw_ios_recent_searches"
 
@@ -92,7 +107,29 @@ public struct SearchView: View {
             .navigationBarTitleDisplayMode(.inline)
             .vaultSearchable(text: $query, prompt: Text(describeMode
                 ? tr("Describe it: a 90s heist in Paris…", "Décrivez : un casse à Paris, années 90…")
-                : tr("Movies, series…", "Films, séries…")))
+                : smartMode
+                    ? tr("Words or ideas: time loop, revenge…", "Mots ou idées : boucle temporelle, vengeance…")
+                    : tr("Movies, series…", "Films, séries…")))
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button {
+                        showFaceSearch = true
+                    } label: {
+                        Image(systemName: "camera.viewfinder")
+                    }
+                    .accessibilityLabel(tr("Search by face", "Rechercher par visage"))
+                }
+            }
+            .sheet(isPresented: $showFaceSearch) {
+                FaceSearchSheet(
+                    onSelectMedia: { item in
+                        showFaceSearch = false
+                        onSelectMedia(item)
+                    },
+                    watchlistIds: watchlistIds,
+                    onToggleWatchlist: onToggleWatchlist
+                )
+            }
             .autocorrectionDisabled(true)
             .textInputAutocapitalization(.never)
             .environment(\.locale, lang.locale)
@@ -106,6 +143,10 @@ public struct SearchView: View {
                 }
             }
             .onChange(of: describeMode) { _ in
+                resetResults()
+                if !describeMode { scheduleSearch(for: query, immediate: true) }
+            }
+            .onChange(of: smartMode) { _ in
                 resetResults()
                 if !describeMode { scheduleSearch(for: query, immediate: true) }
             }
@@ -126,11 +167,12 @@ public struct SearchView: View {
 
     // MARK: - Subviews
 
-    /// Titles (the name, as typed) or Describe it (a sentence, by meaning).
+    /// Titles (the name, as typed), Smart (words and meaning together) or Describe it (a sentence, by meaning).
     private var modePicker: some View {
-        Picker("", selection: $describeMode) {
-            Text(tr("Titles", "Titres")).tag(false)
-            Text(tr("Describe it", "Décrire")).tag(true)
+        Picker("", selection: modeSelection) {
+            Text(tr("Titles", "Titres")).tag("titles")
+            Text(tr("Smart", "Intelligente")).tag("smart")
+            Text(tr("Describe it", "Décrire")).tag("describe")
         }
         .pickerStyle(.segmented)
         .padding(.horizontal, 16)
@@ -393,7 +435,7 @@ public struct SearchView: View {
 
     private func loadNextPage() {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !describeMode, hasMore, !isLoadingMore, !isSearching, !trimmed.isEmpty else { return }
+        guard !describeMode, !smartMode, hasMore, !isLoadingMore, !isSearching, !trimmed.isEmpty else { return }
         isLoadingMore = true
         let next = page + 1
         Task {
@@ -469,9 +511,11 @@ public struct SearchView: View {
             return
         }
 
+        let smart = smartMode
         searchTask = Task {
             if !immediate {
-                try? await Task.sleep(nanoseconds: 300_000_000)
+                // a search by meaning is heavier: it waits for a longer pause in the typing
+                try? await Task.sleep(nanoseconds: smart ? 650_000_000 : 300_000_000)
             }
             if Task.isCancelled { return }
 
@@ -481,12 +525,17 @@ public struct SearchView: View {
             }
 
             do {
-                let fetched = try await Api.shared.searchMedia(query: trimmed, page: 1)
+                let fetched: [MediaItem]
+                if smart {
+                    fetched = try await Api.shared.searchSmart(query: trimmed)
+                } else {
+                    fetched = try await Api.shared.searchMedia(query: trimmed, page: 1)
+                }
                 if Task.isCancelled { return }
                 await MainActor.run {
                     results = fetched
                     page = 1
-                    hasMore = !fetched.isEmpty
+                    hasMore = !smart && !fetched.isEmpty
                     isSearching = false
                 }
             } catch {
@@ -514,5 +563,270 @@ extension View {
         #else
         self.searchable(text: text, placement: .navigationBarDrawer(displayMode: .always), prompt: prompt)
         #endif
+    }
+}
+
+
+// MARK: - Search by face
+
+/// A photo (taken, or picked from the library) sent to the catalog's face search, as the desktop app's "Who is
+/// this": the people found, then the titles of the one tapped.
+struct FaceSearchSheet: View {
+    let onSelectMedia: (MediaItem) -> Void
+    let watchlistIds: Set<Int>
+    let onToggleWatchlist: (MediaItem) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var pickerItem: PhotosPickerItem? = nil
+    @State private var showCamera: Bool = false
+    @State private var photo: UIImage? = nil
+    @State private var faces: [FaceMatch] = []
+    @State private var isLooking: Bool = false
+    @State private var lookedUp: Bool = false
+    @State private var errorMessage: String? = nil
+    @State private var chosen: FaceMatch? = nil
+    @State private var titles: [MediaItem] = []
+    @State private var isLoadingTitles: Bool = false
+
+    private var cameraAvailable: Bool { UIImagePickerController.isSourceTypeAvailable(.camera) }
+
+    var body: some View {
+        NavigationStack {
+            GeometryReader { geo in
+                let columns = AdaptiveGrid.posterColumns(for: max(geo.size.width - 32, 300), spacing: 14)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        sourceButtons
+
+                        if let photo {
+                            Image(uiImage: photo)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(maxHeight: AdaptiveGrid.isPad ? 360 : 240)
+                                .cornerRadius(Theme.radiusMedium)
+                                .frame(maxWidth: .infinity)
+                        }
+
+                        if isLooking {
+                            HStack(spacing: 10) {
+                                ProgressView().tint(Theme.accent)
+                                Text(tr("Looking for faces…", "Recherche des visages…"))
+                                    .foregroundColor(Theme.textSecondary)
+                            }
+                        } else if let errorMessage {
+                            Text(errorMessage)
+                                .font(.subheadline)
+                                .foregroundColor(.orange)
+                        } else if lookedUp && faces.isEmpty {
+                            Text(tr("No one known was found in this photo.", "Personne de connu dans cette photo."))
+                                .font(.subheadline)
+                                .foregroundColor(Theme.textSecondary)
+                        }
+
+                        if !faces.isEmpty {
+                            VStack(alignment: .leading, spacing: 8) {
+                                ForEach(faces) { face in
+                                    faceRow(face)
+                                }
+                            }
+                        }
+
+                        if let chosen {
+                            Text(tr("With \(chosen.name)", "Avec \(chosen.name)"))
+                                .font(.headline)
+                                .foregroundColor(Theme.textPrimary)
+                            if isLoadingTitles {
+                                ProgressView().tint(Theme.accent)
+                            } else if titles.isEmpty {
+                                Text(tr("No titles found for this person.", "Aucun titre trouvé pour cette personne."))
+                                    .font(.subheadline)
+                                    .foregroundColor(Theme.textSecondary)
+                            } else {
+                                LazyVGrid(columns: columns, spacing: 18) {
+                                    ForEach(titles) { item in
+                                        MediaCardView(
+                                            item: item,
+                                            isWatchlisted: watchlistIds.contains(item.id),
+                                            onTap: { onSelectMedia(item) },
+                                            onPlay: { onSelectMedia(item) },
+                                            onToggleWatchlist: { onToggleWatchlist(item) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .padding(16)
+                }
+            }
+            .background(Theme.background.ignoresSafeArea())
+            .navigationTitle(tr("Search by face", "Recherche par visage"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.close) { dismiss() }
+                }
+            }
+            .onChange(of: pickerItem) { newItem in
+                guard let newItem else { return }
+                Task {
+                    if let data = try? await newItem.loadTransferable(type: Data.self), let img = UIImage(data: data) {
+                        await lookUp(img)
+                    }
+                }
+            }
+            .fullScreenCover(isPresented: $showCamera) {
+                CameraPicker { img in
+                    showCamera = false
+                    if let img { Task { await lookUp(img) } }
+                }
+                .ignoresSafeArea()
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private var sourceButtons: some View {
+        HStack(spacing: 12) {
+            if cameraAvailable {
+                Button {
+                    showCamera = true
+                } label: {
+                    Label(tr("Take a photo", "Prendre une photo"), systemImage: "camera.fill")
+                        .font(.subheadline.bold())
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .foregroundColor(.white)
+                        .background(Theme.accentGradient)
+                        .cornerRadius(Theme.radiusMedium)
+                }
+            }
+            PhotosPicker(selection: $pickerItem, matching: .images) {
+                Label(tr("Choose a photo", "Choisir une photo"), systemImage: "photo.on.rectangle")
+                    .font(.subheadline.bold())
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .foregroundColor(Theme.textPrimary)
+                    .background(Theme.cardBackground)
+                    .overlay(RoundedRectangle(cornerRadius: Theme.radiusMedium).stroke(Theme.cardBorder, lineWidth: 1))
+                    .cornerRadius(Theme.radiusMedium)
+            }
+        }
+    }
+
+    private func faceRow(_ face: FaceMatch) -> some View {
+        Button {
+            Task { await loadTitles(for: face) }
+        } label: {
+            HStack(spacing: 12) {
+                VaultImage(url: face.pictureURL) { phase in
+                    switch phase {
+                    case .success(let img):
+                        img.resizable().aspectRatio(contentMode: .fill)
+                    default:
+                        Theme.secondaryBackground
+                            .overlay(Image(systemName: "person.fill").foregroundColor(Theme.textTertiary))
+                    }
+                }
+                .frame(width: 48, height: 48)
+                .clipShape(Circle())
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(face.name)
+                        .font(.subheadline.bold())
+                        .foregroundColor(Theme.textPrimary)
+                    if !face.likely {
+                        Text(tr("Maybe", "Peut-être"))
+                            .font(.caption)
+                            .foregroundColor(Theme.textTertiary)
+                    }
+                }
+                Spacer()
+                Image(systemName: chosen?.id == face.id ? "checkmark.circle.fill" : "chevron.right")
+                    .foregroundColor(Theme.accent)
+            }
+            .padding(10)
+            .background(Theme.cardBackground)
+            .cornerRadius(Theme.radiusMedium)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// The photo at most 1280 px on its long side, as JPEG: enough to find a face, light to send.
+    private static func jpeg(_ image: UIImage) -> Data? {
+        let maxSide: CGFloat = 1280
+        let size = image.size
+        let scale = min(1, maxSide / max(size.width, size.height, 1))
+        let target = CGSize(width: max(1, size.width * scale), height: max(1, size.height * scale))
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let resized = UIGraphicsImageRenderer(size: target, format: format).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: target))
+        }
+        return resized.jpegData(compressionQuality: 0.85)
+    }
+
+    @MainActor
+    private func lookUp(_ image: UIImage) async {
+        photo = image
+        faces = []
+        chosen = nil
+        titles = []
+        errorMessage = nil
+        lookedUp = false
+        guard let data = Self.jpeg(image) else {
+            errorMessage = tr("The photo couldn't be read.", "La photo n'a pas pu être lue.")
+            return
+        }
+        isLooking = true
+        do {
+            faces = try await Api.shared.whoIsThis(jpeg: data)
+            if faces.count == 1, let only = faces.first {
+                await loadTitles(for: only)
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+        isLooking = false
+        lookedUp = true
+    }
+
+    @MainActor
+    private func loadTitles(for face: FaceMatch) async {
+        chosen = face
+        isLoadingTitles = true
+        titles = (try? await Api.shared.personTitles(name: face.name)) ?? []
+        isLoadingTitles = false
+    }
+}
+
+/// The camera (UIImagePickerController): the photo taken, or nil when cancelled.
+struct CameraPicker: UIViewControllerRepresentable {
+    let onDone: (UIImage?) -> Void
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let picker = UIImagePickerController()
+        picker.sourceType = .camera
+        picker.cameraDevice = .rear
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator { Coordinator(onDone: onDone) }
+
+    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        let onDone: (UIImage?) -> Void
+        init(onDone: @escaping (UIImage?) -> Void) { self.onDone = onDone }
+
+        func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+            onDone(info[.originalImage] as? UIImage)
+        }
+
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+            onDone(nil)
+        }
     }
 }

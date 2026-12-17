@@ -1,0 +1,57 @@
+// tests/test_for_you.js — src/for-you.js: the For You rows from a device's taste (no network: fake catalog reads).
+const assert = require('assert');
+const { forYouRows, _internals } = require('../src/for-you');
+
+const card = (id, title, genres, votes, year, extra = {}) => ({ id, media_type: 'movie', title, genres, votes, year: String(year),
+    rating: '7.5', poster: `https://img/${id}.jpg`, ...extra });
+const DETAILS = {
+    'movie:1': { genres: [{ name: 'Crime' }, { name: 'Drama' }], credits: {
+        cast: [{ id: 100, name: 'Actor A', order: 0 }, { id: 101, name: 'Actor B', order: 1 }],
+        crew: [{ id: 200, name: 'Director D', job: 'Director' }] } },
+    'movie:2': { genres: [{ name: 'Crime' }], credits: { cast: [{ id: 100, name: 'Actor A', order: 0 }],
+        crew: [{ id: 200, name: 'Director D', job: 'Director' }] } },
+    'movie:9': { genres: [{ name: 'Horror' }], credits: { cast: [], crew: [] } },
+};
+const calls = [];
+const deps = {
+    details: async (t, id) => DETAILS[`${t}:${id}`] || null,
+    similar: async ({ tmdbId }) => { calls.push(['similar', tmdbId]);
+        return [card(11, 'Sim 1', 'Crime', 50000, 2024), card(12, 'Sim 2', 'Drama', 20000, 2020), card(13, 'Sim 3', 'Crime', 9000, 2019),
+            card(14, 'Sim 4', 'Crime', 3000, 2023), card(2, 'Liked already', 'Crime', 900000, 2010), card(15, 'Seen', 'Crime', 1000, 2024)]; },
+    person: async ({ id, role }) => { calls.push(['person', id, role]);
+        return [card(30 + id, `P${id}a`, 'Crime', 100000, 2022), card(40 + id, `P${id}b`, 'Drama', 5000, 2015),
+            card(50 + id, `P${id}c`, 'Crime', 70000, 2024), card(60 + id, `P${id}d`, 'Thriller', 800, 2001),
+            card(11, 'Sim 1 again', 'Crime', 50000, 2024)]; },
+    popular: async (t) => t === 'movie' ? [card(70, 'Pop crime', 'Crime', 300000, 2025), card(71, 'Pop horror', 'Horror', 300000, 2025),
+        card(72, 'Pop comedy', 'Comedy', 200000, 2025), card(73, 'Pop family', 'Family', 150000, 2024), card(74, 'Pop doc', 'Documentary', 90000, 2025),
+        card(75, 'Pop music', 'Music', 90000, 2024), card(76, 'Pop drama', 'Drama', 400000, 2025), card(77, 'Pop war', 'War', 120000, 2023),
+        card(78, 'Pop crime 2', 'Crime', 250000, 2024), card(79, 'Pop crime 3', 'Crime', 200000, 2025)] : [],
+};
+
+(async () => {
+    const res = await forYouRows({ language: 'en-US',
+        liked: [{ mediaType: 'movie', tmdbId: 1, title: 'Liked One', weight: 2 }, { mediaType: 'movie', tmdbId: 2, title: 'Liked Two', weight: 1 }],
+        disliked: [{ mediaType: 'movie', tmdbId: 9, title: 'Bad' }], seen: ['movie:15'] }, deps);
+    assert.ok(res.success);
+    const kinds = res.rows.map(r => r.kind);
+    assert.strictEqual(res.rows[0].title, 'Because you liked Liked One');
+    assert.ok(kinds.includes('director') && res.rows.find(r => r.kind === 'director').title.includes('Director D'), 'a director row');
+    assert.ok(res.rows.find(r => r.kind === 'actor' && r.title === 'Because you like Actor A'), 'an actor row');
+    const all = res.rows.flatMap(r => r.items.map(c => `${c.media_type}:${c.id}`));
+    assert.strictEqual(new Set(all).size, all.length, 'a title in one row at most');
+    assert.ok(!all.includes('movie:15') && !all.includes('movie:2') && !all.includes('movie:1'), 'seen and liked titles left out');
+    assert.ok(!all.includes('movie:71'), 'the disliked genre is kept out of the popular rows');
+    const diff = res.rows.find(r => r.kind === 'different');
+    assert.ok(diff && diff.items.every(c => !/crime|drama|horror/i.test(c.genres)), 'Something different: outside liked and disliked genres');
+    // newer, more voted first in a row
+    const because = res.rows[0].items.map(c => c.id);
+    assert.ok(because.indexOf(11) < because.indexOf(13), 'popular and recent ranked first');
+    // French titles
+    _internals.answerCache.clear();
+    const frRes = await forYouRows({ language: 'fr-CA', liked: [{ mediaType: 'movie', tmdbId: 1, title: 'Liked One', weight: 2 }] }, deps);
+    assert.strictEqual(frRes.rows[0].title, 'Parce que vous avez aimé Liked One');
+    // nothing liked: only the popular row, no crash
+    const empty = await forYouRows({ language: 'en-US' }, deps);
+    assert.ok(empty.success && empty.rows.every(r => r.kind === 'popular'));
+    console.log(`✓ for-you: ${res.rows.length} rows (${kinds.join(', ')})`);
+})().catch(e => { console.error(e); process.exit(1); });

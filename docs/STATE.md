@@ -34,6 +34,21 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## In flight
 
+- **2.28.0, iOS app 2.14.0** (branch `vw-codex-ios-feed-foryou`, Thu, 17 Dec 2026 09:30; operator's iPad-first list):
+  Discover: the featured banner's picture is held at its top in a box of the banner's size (it lost its top and its
+  hidden part covered Continue Watching and took its taps); For You replaces the Disney+ pill: rows from
+  `for-you:rows` (`src/for-you.js`, shared by desktop and web server) built from the device's ratings, finished titles
+  and watchlist: "Because you liked X", a director "fan" row, "Because you like <actor>", "Popular now, picked for
+  you" (liked genres), "Something different" (outside liked and disliked genres); ranked by taste, popularity
+  (votes) and recency; rows snap to a poster (iOS 17+). Library is now My Feed (Watchlist, Watched & rated); History
+  is Resume / Continuer (in progress, last 9 months, richer cards that open the details sheet; play button resumes).
+  Details: + Watchlist button, my rating (0-10, kept on the device, `RatingsStore`) beside IMDb's, on every card too;
+  the YouTube link row is gone. Search: a Smart mode (`search-smart`: the catalog's hybrid search, apart from
+  Titles and Describe it) and a camera button (photo or library -> `raggae-who` -> the person's titles via
+  `tmdb-person-credits`). Player: buttons a little bigger, the bar's arrow points left in landscape, the subtitle
+  sheet opens full height and is not closed by a drag. Checks: `tests/test_for_you.js`, raggae / ask / devices /
+  catalog tests. Not checked: no Swift compiler here, the GitHub build is the first compile; nothing tried on a
+  device. Needs the web server on Clopeux-Desktop pulled and restarted for `for-you:rows` and `search-smart`.
 - **2.27.2** (branch `vw-codex-mse-detached-guard`, Thu, 17 Dec 2026 07:40): a transcode whose `<video>` was given
   another source without being stopped kept running: every timeupdate read `SourceBuffer.buffered` on a removed
   buffer (`Uncaught InvalidStateError`, seen on Clopeux-Desktop Wed, 16 Dec 2026 20:44) and ffmpeg kept feeding

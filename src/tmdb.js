@@ -1236,6 +1236,25 @@ function registerTmdbHandlers(ipcMain) {
         if (warm.unref) warm.unref();
     }
 
+    // The iOS app's Smart search (operator, Thu 17 Dec 2026), apart from the title search: { query, mode: 'hybrid'
+    // (words and meaning) | 'semantic' (meaning only), language } -> { success, results } (cards, films and series)
+    ipcMain.handle('search-smart', async (event, arg) => {
+        try {
+            const query = String((arg && arg.query) || '').trim().slice(0, 300);
+            if (!query) return { success: true, results: [] };
+            const mode = arg && arg.mode === 'semantic' ? 'semantic' : 'hybrid';
+            const language = (arg && arg.language) || 'en-US';
+            if (raggae.isOffline()) return { success: false, error: 'catalog unavailable', results: [] };
+            const hits = await raggae.searchTitles(query, { limit: 40, mode });
+            const cards = await localizeCards(hits.map(it => catalogToCard(it, language)), language);
+            console.log(`[Search] smart (${mode}) "${query}": ${cards.length} hits`);
+            return { success: true, source: 'raggae', results: [...cards.filter(hasPoster), ...cards.filter(c => !hasPoster(c))] };
+        } catch (e) {
+            console.error('[Search] search-smart failed:', e.message);
+            return { success: false, error: e.message, results: [] };
+        }
+    });
+
     ipcMain.handle('tmdb-person-credits', async (event, arg) => {
         try {
             return await personCredits(arg || {});

@@ -38,6 +38,8 @@ public struct MovieDetailsSheet: View {
     @State private var skipOutroSec: Int = 0
     @State private var showSkipConfig: Bool = false
     @State private var similar: [MediaItem] = []
+    @State private var showRatingPicker: Bool = false
+    @ObservedObject private var ratings = RatingsStore.shared
 
     public init(
         item: MediaItem,
@@ -98,7 +100,6 @@ public struct MovieDetailsSheet: View {
 
                     VStack(alignment: .leading, spacing: 20) {
                         metadataHeader
-                        externalBadgesRow
                         actionButtonsRow
                         synopsisSection
 
@@ -203,6 +204,8 @@ public struct MovieDetailsSheet: View {
                     .cornerRadius(Theme.radiusSmall)
                 }
 
+                myRatingChip
+
                 if let runtime = details?.formattedRuntime {
                     Text(runtime)
                         .font(.caption.weight(.medium))
@@ -246,44 +249,32 @@ public struct MovieDetailsSheet: View {
         }
     }
 
-    // MARK: - External Badges
+    // MARK: - My rating
 
-    private var externalBadgesRow: some View {
-        // no IMDb / TMDB, JustWatch or Apple TV links: the app only speaks of the catalog (operator, Wed 16 Dec 2026)
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                if let key = resolvedTrailerKey, let ytURL = URL(string: "https://www.youtube.com/watch?v=\(key)") {
-                    externalBadgeButton(
-                        title: "YouTube",
-                        icon: "play.rectangle.fill",
-                        tint: Color(hex: 0xFF3B30),
-                        url: ytURL
-                    )
-                }
-            }
-        }
-    }
-
-    private func externalBadgeButton(title: String, icon: String, tint: Color, url: URL) -> some View {
-        Button {
-            openURL(url)
+    /// The user's own score beside IMDb's: tap to rate, or to change or remove the rating.
+    private var myRatingChip: some View {
+        let score = ratings.score(for: item)
+        return Button {
+            showRatingPicker = true
         } label: {
-            HStack(spacing: 5) {
-                Image(systemName: icon)
-                    .font(.caption.weight(.semibold))
-                    .foregroundColor(tint)
-                Text(title)
-                    .font(.caption.weight(.semibold))
+            HStack(spacing: 4) {
+                Image(systemName: score == nil ? "star" : "person.crop.circle.badge.checkmark")
+                    .font(.caption2)
+                    .foregroundColor(Theme.accent)
+                Text(score.map { "\($0)" } ?? tr("Rate it", "Noter"))
+                    .font(.subheadline.bold())
                     .foregroundColor(Theme.textPrimary)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
             .background(Theme.cardBackground)
-            .overlay(
-                RoundedRectangle(cornerRadius: Theme.radiusSmall)
-                    .stroke(Theme.cardBorder, lineWidth: 1)
-            )
+            .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).stroke(Theme.accent.opacity(score == nil ? 0.5 : 0.9), lineWidth: 1))
             .cornerRadius(Theme.radiusSmall)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(score.map { tr("Your rating: \($0) out of 10", "Votre note : \($0) sur 10") } ?? tr("Rate it", "Noter"))
+        .sheet(isPresented: $showRatingPicker) {
+            RatingPickerSheet(item: item)
         }
     }
 
@@ -311,14 +302,14 @@ public struct MovieDetailsSheet: View {
 
             Button(action: onToggleWatchlist) {
                 VStack(spacing: 4) {
-                    Image(systemName: isWatchlisted ? "bookmark.fill" : "bookmark")
+                    Image(systemName: isWatchlisted ? "checkmark" : "plus")
                         .font(.system(size: 18, weight: .semibold))
                         .foregroundColor(isWatchlisted ? Theme.accentSecondary : Theme.textPrimary)
-                    Text(isWatchlisted ? L10n.saved : L10n.tabLibrary)
+                    Text(isWatchlisted ? tr("In Watchlist", "Dans ma liste") : L10n.watchlist)
                         .font(.caption2.weight(.semibold))
                         .foregroundColor(isWatchlisted ? Theme.accentSecondary : Theme.textSecondary)
                 }
-                .frame(width: 86, height: 48)
+                .frame(width: 104, height: 48)
                 .background(Theme.cardBackground)
                 .overlay(
                     RoundedRectangle(cornerRadius: Theme.radiusMedium)

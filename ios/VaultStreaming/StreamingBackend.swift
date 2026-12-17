@@ -11,6 +11,10 @@ public enum IpcChannel: String, Sendable {
     case getTmdbTv = "get-tmdb-tv"
     case getTmdbTvSeason = "get-tmdb-tv-season"
     case raggaeSimilar = "raggae-similar"
+    case searchSmart = "search-smart"
+    case forYouRows = "for-you:rows"
+    case raggaeWho = "raggae-who"
+    case personCredits = "tmdb-person-credits"
 
     // Trailers
     case trailerGet = "trailer:get"
@@ -421,6 +425,74 @@ public class StreamingBackend: ObservableObject {
         let rows = result["results"] as? [[String: Any]] ?? []
         let data = try JSONSerialization.data(withJSONObject: rows, options: [])
         return (try JSONDecoder().decode([MediaItem].self, from: data), readAs)
+    }
+
+    // MARK: - Smart search, For You, faces
+
+    private func decodeCards(_ rows: Any?) throws -> [MediaItem] {
+        guard let rows = rows as? [[String: Any]], !rows.isEmpty else { return [] }
+        let data = try JSONSerialization.data(withJSONObject: rows, options: [])
+        return try JSONDecoder().decode([MediaItem].self, from: data)
+    }
+
+    /// Smart search: the words searched by meaning and by keyword together (the catalog's hybrid search), apart from
+    /// the title search. Films and series.
+    public func searchSmart(query: String, semantic: Bool = false) async throws -> [MediaItem] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return [] }
+        let params: [String: Any] = ["query": trimmed, "mode": semantic ? "semantic" : "hybrid",
+                                     "language": AppConfig.serverLanguage]
+        let json = try await invoke(.searchSmart, args: [params])
+        guard let result = json["result"] as? [String: Any] else { return [] }
+        if (result["success"] as? Bool) == false {
+            throw BackendError.backendFailure(tr("The smart search isn't answering right now.",
+                                                 "La recherche intelligente ne répond pas pour l'instant."))
+        }
+        return try decodeCards(result["results"])
+    }
+
+    /// Discover's For You rows, built on the server from this device's taste (see `TasteInput`).
+    public func fetchForYou(_ input: TasteInput) async throws -> [ForYouRow] {
+        var params: [String: Any] = input.payload
+        params["language"] = AppConfig.serverLanguage
+        let json = try await invoke(.forYouRows, args: [params])
+        guard let result = json["result"] as? [String: Any],
+              let rows = result["rows"] as? [[String: Any]] else { return [] }
+        return rows.compactMap { row -> ForYouRow? in
+            guard let id = row["id"] as? String, let title = row["title"] as? String,
+                  let items = try? decodeCards(row["items"]), !items.isEmpty else { return nil }
+            return ForYouRow(id: id, kind: (row["kind"] as? String) ?? "", title: title, items: items)
+        }
+    }
+
+    /// Who is in this picture: the faces matched against the catalog's celebrity gallery (the desktop's "Who is
+    /// this"). `jpeg`: the photo, at most a few MB.
+    public func whoIsThis(jpeg: Data) async throws -> [FaceMatch] {
+        let params: [String: Any] = ["image": jpeg.base64EncodedString()]
+        let json = try await invoke(.raggaeWho, args: [params])
+        guard let result = json["result"] as? [String: Any] else { return [] }
+        if (result["success"] as? Bool) == false {
+            let err = (result["error"] as? String) ?? ""
+            throw BackendError.backendFailure(err == "timeout" || err == "unreachable"
+                ? tr("The face search isn't answering right now.", "La recherche par visage ne répond pas pour l'instant.")
+                : tr("The photo couldn't be read.", "La photo n'a pas pu être lue."))
+        }
+        let faces = result["faces"] as? [[String: Any]] ?? []
+        return faces.enumerated().compactMap { pair -> FaceMatch? in
+            let (i, f) = (pair.offset, pair.element)
+            guard let name = f["name"] as? String, !name.isEmpty else { return nil }
+            return FaceMatch(id: "\(i)-\(name)", name: name, score: (f["score"] as? Double) ?? 0,
+                             likely: (f["match"] as? Bool) ?? false, picture: f["picture"] as? String)
+        }
+    }
+
+    /// A person's titles (actor, or director with `directing`), the most voted first.
+    public func personTitles(name: String, directing: Bool = false) async throws -> [MediaItem] {
+        var params: [String: Any] = ["name": name, "language": AppConfig.serverLanguage]
+        if directing { params["role"] = "director" }
+        let json = try await invoke(.personCredits, args: [params])
+        guard let result = json["result"] as? [String: Any] else { return [] }
+        return try decodeCards(result["results"])
     }
 
     // MARK: - Trailers

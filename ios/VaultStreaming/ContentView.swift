@@ -185,10 +185,10 @@ public struct ContentView: View {
             Tab(L10n.tabDiscover, systemImage: "film", value: 0) {
                 discoverScreen
             }
-            Tab(L10n.tabLibrary, systemImage: "bookmark", value: 2) {
+            Tab(L10n.tabLibrary, systemImage: "rectangle.stack", value: 2) {
                 libraryScreen
             }
-            Tab(L10n.tabHistory, systemImage: "clock", value: 3) {
+            Tab(L10n.tabHistory, systemImage: "play.circle", value: 3) {
                 historyScreen
             }
             Tab(L10n.tabSettings, systemImage: "gearshape", value: 4) {
@@ -215,11 +215,11 @@ public struct ContentView: View {
                 .tag(1)
 
             libraryScreen
-                .tabItem { Label(L10n.tabLibrary, systemImage: "bookmark") }
+                .tabItem { Label(L10n.tabLibrary, systemImage: "rectangle.stack") }
                 .tag(2)
 
             historyScreen
-                .tabItem { Label(L10n.tabHistory, systemImage: "clock") }
+                .tabItem { Label(L10n.tabHistory, systemImage: "play.circle") }
                 .tag(3)
 
             SettingsView()
@@ -237,8 +237,8 @@ public struct ContentView: View {
             )) {
                 Label(L10n.tabDiscover, systemImage: "film").tag(0)
                 Label(L10n.tabSearch, systemImage: "magnifyingglass").tag(1)
-                Label(L10n.tabLibrary, systemImage: "bookmark").tag(2)
-                Label(L10n.tabHistory, systemImage: "clock").tag(3)
+                Label(L10n.tabLibrary, systemImage: "rectangle.stack").tag(2)
+                Label(L10n.tabHistory, systemImage: "play.circle").tag(3)
                 Label(L10n.tabSettings, systemImage: "gearshape").tag(4)
             }
             .navigationTitle("Vault Streaming")
@@ -267,7 +267,8 @@ public struct ContentView: View {
             onPlayMedia: { item in playTopStreamForMedia(item) },
             onResumeProgress: { record in resumeHistoryPlayback(record) },
             watchlistIds: Set(watchlistedItems.map { $0.id }),
-            onToggleWatchlist: { item in toggleWatchlist(item) }
+            onToggleWatchlist: { item in toggleWatchlist(item) },
+            watchlist: watchlistedItems
         )
     }
 
