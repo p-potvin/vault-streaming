@@ -34,6 +34,13 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## In flight
 
+- **2.27.2** (branch `vw-codex-mse-detached-guard`, Thu, 17 Dec 2026 07:40): a transcode whose `<video>` was given
+  another source without being stopped kept running: every timeupdate read `SourceBuffer.buffered` on a removed
+  buffer (`Uncaught InvalidStateError`, seen on Clopeux-Desktop Wed, 16 Dec 2026 20:44) and ffmpeg kept feeding
+  nothing. `js/player/transcode.js` now reads the buffer only while its MediaSource is attached, and stops the
+  transcode when that MediaSource closes under a running session. Checks: transcode / playback tests. Not checked:
+  a real play. Note: Clopeux-Desktop runs an installed 2.22.0 build, so 2.27.1's logging is not there yet; the
+  Thu, 17 Dec 2026 07:11 reload was direct play (no transcode), error 3 (decode) at 1103 s, and recovered.
 - **2.27.1** (branch `vw-codex-reload-diagnostics`, Wed, 16 Dec 2026): "Reloading the stream…" mid-play is the auto
   reload after a MediaError (`js/player/player.js`). The log only had the error's code, which cannot tell an expired
   or dropped debrid link from a bad transcode chunk. It now logs the browser's message, direct or transcode (copied or

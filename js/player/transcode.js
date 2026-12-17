@@ -68,11 +68,19 @@
         }
     }
 
+    /** The SourceBuffer's ranges, or null once it left its MediaSource (the <video> was given another source):
+     *  reading `buffered` then throws InvalidStateError, which as an uncaught error fired on every timeupdate. */
+    function sbBuffered() {
+        if (!sb || !ms || ms.readyState === 'closed') return null;
+        try { return sb.buffered; } catch (_) { return null; }
+    }
+
     // Pause ffmpeg when enough is buffered ahead or queued, resume when it runs low.
     function checkWatermarks() {
         if (!active || !B) return;
         const vp = el('video-player');
-        const ahead = vp && sb ? B.forwardSeconds(sb.buffered, vp.currentTime) : 0;
+        const buf = sbBuffered();
+        const ahead = vp && buf ? B.forwardSeconds(buf, vp.currentTime) : 0;
         const w = B.watermark(ahead, queue.length, ffmpegPaused);
         if (w) setFfmpegPaused(w === 'pause');
     }
@@ -82,13 +90,15 @@
         if (!sb || !B || evicting || appending || sb.updating) return;
         const vp = el('video-player');
         let r = null;
-        try { r = vp ? B.pruneRange(sb.buffered, vp.currentTime) : null; } catch (_) { return; }
+        const buf = sbBuffered();
+        if (!buf) return;
+        try { r = vp ? B.pruneRange(buf, vp.currentTime) : null; } catch (_) { return; }
         if (!r) return;
         try { evicting = true; sb.remove(r[0], r[1]); } catch (e) { evicting = false; }
     }
 
     function flush() {
-        if (!sb || appending || evicting || sb.updating || queue.length === 0) return;
+        if (!sb || !ms || ms.readyState === 'closed' || appending || evicting || sb.updating || queue.length === 0) return;
         appending = true;
         try {
             sb.appendBuffer(queue[0]);
@@ -101,7 +111,8 @@
                 // With nothing behind to free, the next timeupdate (playback using the buffer) tries again.
                 setFfmpegPaused(true);
                 const vp = el('video-player');
-                const r = B && vp ? B.quotaEvictRange(sb.buffered, vp.currentTime) : null;
+                const buf = sbBuffered();
+                const r = B && vp && buf ? B.quotaEvictRange(buf, vp.currentTime) : null;
                 if (r) { try { evicting = true; sb.remove(r[0], r[1]); } catch (_) { evicting = false; } }
                 return;
             }
@@ -276,6 +287,13 @@
             } catch (e) {
                 if (!window.transcodeRecover('addSourceBuffer: ' + e.message, thisSession)) fallbackDirect(url, 'addSourceBuffer failed: ' + e.message);
             }
+        }, { once: true });
+        // The MediaSource closed while this session still ran: something gave the <video> another source without
+        // stopping the transcode (a new stream, a direct fallback). Stop it, so ffmpeg is not left feeding nothing.
+        ms.addEventListener('sourceclose', () => {
+            if (!active || session !== thisSession) return;
+            console.warn('[transcode] the player moved to another source — stopping the transcode');
+            window.stopTranscode();
         }, { once: true });
 
         teardownListeners();
