@@ -20,7 +20,13 @@ public struct DiscoverView: View {
 
     @State private var feedGeneration: Int = 0   // bumped by every reset: an older load's page is dropped
     @State private var selectedCategory: String = "movie"
-    @State private var selectedProvider: String = "all"
+    // For You first (operator, Sat 19 Dec 2026)
+    @State private var selectedProvider: String = DiscoverView.forYouId
+    /// For You scrolled past its end: the pill says All, For You's rows stay above the All grid
+    @State private var forYouContinued: Bool = false
+    /// set by the automatic switch between For You and All: the pill changes, nothing is reloaded
+    @State private var providerSwitchIsAutomatic: Bool = false
+    @State private var scrollContentTop: CGFloat = 0
     @State private var selectedSort: String = "popularity.desc"
     @State private var items: [MediaItem] = []
     @State private var continueWatching: [WatchProgressRecord] = []
@@ -85,17 +91,25 @@ public struct DiscoverView: View {
                 Theme.background.ignoresSafeArea()
 
                 GeometryReader { geo in
+                    ScrollViewReader { proxy in
                     ScrollView {
                         VStack(alignment: .leading, spacing: 20) {
                             categoryAndSortRow
-                            providerFilterRow
+                                .id(Self.topAnchor)
+                            providerFilterRow(scrollToTop: { withAnimation { proxy.scrollTo(Self.topAnchor, anchor: .top) } })
 
                             if AppConfig.showContinueWatchingOnDiscover && !continueWatching.isEmpty {
+                                // above the banner for taps too: a later sibling is drawn (and hit-tested) on top
                                 continueWatchingSection
+                                    .zIndex(1)
                             }
 
-                            if selectedProvider == Self.forYouId {
+                            if selectedProvider == Self.forYouId || forYouContinued {
                                 forYouSection
+                                // past For You's end the scroll goes on into All: the pill switches by itself
+                                if !forYouRows.isEmpty {
+                                    continueIntoAll(width: geo.size.width - 32)
+                                }
                             } else if isLoading && items.isEmpty {
                                 feedLoadingView
                             } else if let errorMessage, items.isEmpty {
@@ -104,18 +118,27 @@ public struct DiscoverView: View {
                                 if let hero = featured {
                                     featuredHeroBanner(hero)
                                 }
-                                mediaGrid(width: geo.size.width - 32)
+                                mediaGrid(width: geo.size.width - 32, leaveOutFeatured: true)
                                 loadMoreFooter
                             }
                         }
                         .padding(.bottom, 32)
+                        .background(GeometryReader { g in
+                            Color.clear.preference(key: DiscoverContentTopKey.self,
+                                                   value: g.frame(in: .named(Self.scrollSpace)).minY)
+                        })
+                    }
+                    .coordinateSpace(name: Self.scrollSpace)
+                    .onPreferenceChange(DiscoverContentTopKey.self) { scrollContentTop = $0 }
+                    .onPreferenceChange(DiscoverAllSectionTopKey.self) { top in
+                        autoSwitchForYou(allSectionTop: top, viewportHeight: geo.size.height)
                     }
                     .refreshable {
-                        if selectedProvider == Self.forYouId {
+                        if selectedProvider == Self.forYouId || forYouContinued {
                             await loadForYou(force: true)
-                        } else {
-                            await loadFeed(reset: true)
                         }
+                        await loadFeed(reset: true)
+                    }
                     }
                 }
             }
@@ -123,6 +146,9 @@ public struct DiscoverView: View {
             .navigationBarTitleDisplayMode(.inline)
             .environment(\.locale, lang.locale)
             .task {
+                if selectedProvider == Self.forYouId && forYouRows.isEmpty {
+                    Task { await loadForYou(force: false) }
+                }
                 if items.isEmpty {
                     await loadFeed(reset: true)
                 } else {
@@ -139,11 +165,16 @@ public struct DiscoverView: View {
                 Task { await loadFeed(reset: true) }
             }
             .onChange(of: selectedProvider) { newValue in
+                if providerSwitchIsAutomatic {
+                    // For You <-> All by scrolling: the All list below For You is loaded already
+                    providerSwitchIsAutomatic = false
+                    return
+                }
                 if newValue == Self.forYouId {
                     Task { await loadForYou(force: false) }
-                } else {
-                    Task { await loadFeed(reset: true) }
                 }
+                // For You's continuation is the All list (loadFeed asks "all" for For You)
+                Task { await loadFeed(reset: true) }
             }
             .onChange(of: selectedSort) { _ in
                 Task { await loadFeed(reset: true) }
@@ -202,12 +233,16 @@ public struct DiscoverView: View {
         .padding(.top, 8)
     }
 
-    private var providerFilterRow: some View {
+    private func providerFilterRow(scrollToTop: @escaping () -> Void) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(providers) { provider in
                     let isSelected = selectedProvider == provider.id
                     Button {
+                        // a pill tapped is a plain tab change: For You's rows go, the list starts at its top
+                        let wasContinued = forYouContinued
+                        forYouContinued = false
+                        if selectedProvider != provider.id || wasContinued { scrollToTop() }
                         selectedProvider = provider.id
                     } label: {
                         Text(tr(provider.labelEn, provider.labelFr))
@@ -350,16 +385,19 @@ public struct DiscoverView: View {
                             Theme.secondaryBackground
                         }
                     }
+                    // the picture never takes a tap: `.clipped()` clips what is drawn, not what is hit, so its
+                    // unseen part still took the taps meant for the Continue Watching row (operator, Sat 19 Dec 2026)
+                    .allowsHitTesting(false)
                 }
                 .clipped()
-                .contentShape(Rectangle())
-            .overlay(
-                LinearGradient(
-                    colors: [.clear, Theme.background.opacity(0.65), Theme.background],
-                    startPoint: .top,
-                    endPoint: .bottom
+                .overlay(
+                    LinearGradient(
+                        colors: [.clear, Theme.background.opacity(0.65), Theme.background],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .allowsHitTesting(false)
                 )
-            )
 
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
@@ -432,11 +470,55 @@ public struct DiscoverView: View {
             }
             .padding(16)
         }
-        .cornerRadius(Theme.radiusLarge)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.radiusLarge))
+        // the banner's tap area is exactly its box (nothing inside it reaches past it any more)
         .contentShape(RoundedRectangle(cornerRadius: Theme.radiusLarge))
+        .onTapGesture { onSelectMedia(item) }
         .padding(.horizontal, 16)
-        .onTapGesture {
-            onSelectMedia(item)
+    }
+
+    // MARK: - For You, continued into All
+
+    private static let topAnchor = "discover-top"
+    private static let scrollSpace = "discover-scroll"
+
+    /// Below For You's rows: the All list in the usual grid. Its top crossing the upper third of the screen (the
+    /// person scrolling down) switches the pill to All; back below the middle, to For You again.
+    private func continueIntoAll(width: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Color.clear
+                .frame(height: 1)
+                .background(GeometryReader { g in
+                    Color.clear.preference(key: DiscoverAllSectionTopKey.self,
+                                           value: g.frame(in: .named(Self.scrollSpace)).minY)
+                })
+            Text(selectedCategory == "tv" ? tr("All series", "Toutes les séries") : tr("All movies", "Tous les films"))
+                .font(AdaptiveGrid.isPad ? .title3.bold() : .headline.bold())
+                .foregroundColor(Theme.textPrimary)
+                .padding(.horizontal, 16)
+            if isLoading && items.isEmpty {
+                feedLoadingView
+            } else if let errorMessage, items.isEmpty {
+                feedErrorView(message: errorMessage)
+            } else {
+                mediaGrid(width: width, leaveOutFeatured: false)
+                loadMoreFooter
+            }
+        }
+        .padding(.top, 12)
+    }
+
+    private func autoSwitchForYou(allSectionTop: CGFloat, viewportHeight: CGFloat) {
+        guard viewportHeight > 0, !forYouRows.isEmpty else { return }
+        let scrolled = scrollContentTop < -40
+        if selectedProvider == Self.forYouId, scrolled, allSectionTop < viewportHeight * 0.35 {
+            forYouContinued = true
+            providerSwitchIsAutomatic = true
+            selectedProvider = "all"
+        } else if forYouContinued, selectedProvider == "all", allSectionTop > viewportHeight * 0.6 {
+            providerSwitchIsAutomatic = true
+            selectedProvider = Self.forYouId
+            forYouContinued = false
         }
     }
 
@@ -533,9 +615,9 @@ public struct DiscoverView: View {
 
     // MARK: - Responsive Grid & Pagination
 
-    private func mediaGrid(width: CGFloat) -> some View {
-        let heroId = featured?.id
-        let gridItems = items.count > 1 ? items.filter { $0.id != heroId } : items
+    private func mediaGrid(width: CGFloat, leaveOutFeatured: Bool = true) -> some View {
+        let heroId = leaveOutFeatured ? featured?.id : nil
+        let gridItems = items.count > 1 && heroId != nil ? items.filter { $0.id != heroId } : items
         let columns = AdaptiveGrid.posterColumns(for: max(width, 300), spacing: 14)
         // the next page loads as the last rows come into view (no Load More button)
         let prefetchFrom = Set(gridItems.suffix(8).map(\.id))
@@ -694,4 +776,16 @@ public struct DiscoverView: View {
             isLoadingMore = false
         }
     }
+}
+
+/// Where Discover's content starts, in the scroll view's space (negative once scrolled down)
+private struct DiscoverContentTopKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+}
+
+/// Where the All list below For You starts, in the scroll view's space
+private struct DiscoverAllSectionTopKey: PreferenceKey {
+    static var defaultValue: CGFloat = .greatestFiniteMagnitude
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = min(value, nextValue()) }
 }

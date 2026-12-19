@@ -787,6 +787,20 @@ public struct TranscriptStatus: Codable {
     public let error: String?
 }
 
+/// `subtitles:ai-from-catalog`: "working" (step searching / downloading / translating, done of total lines),
+/// "ready" (path, lang, from) or "failed" (error).
+public struct AiSubtitleStatus: Codable, Equatable {
+    public let state: String
+    public let step: String?
+    public let done: Int?
+    public let total: Int?
+    public let path: String?
+    public let lang: String?
+    public let from: String?
+    public let translated: Bool?
+    public let error: String?
+}
+
 // MARK: - Watch Progress
 
 public struct LastSourceRecord: Codable, Hashable {

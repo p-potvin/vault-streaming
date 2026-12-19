@@ -4,7 +4,7 @@ Read this first every session; update it before you stop. Keep it under about 20
 `docs/state/SESSIONS.md` (newest first) or a dated file under `docs/state/`. Hard rules are in `AGENTS.md`.
 
 Owner: agents
-Last updated: Tue, 15 Dec 2026 (Claude, cloud session: web plays stopping after ~10 s, reload that left the stream stopped; French AI subtitles, Wyzie backup subtitles)
+Last updated: Sat, 19 Dec 2026 (Claude, Clopeux-Desktop session: iOS 2.15.0 fixes: banner taps, AI subtitles from the catalog, subtitle delay on top, numbers in search, For You first)
 
 ## Mandate
 
@@ -33,6 +33,25 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 - Not verified from this session (cloud, no access to the PC).
 
 ## In flight
+
+- **2.29.0, iOS app 2.15.0** (branch `claude/ios-subs-search-foryou`, Sat, 19 Dec 2026; operator's iOS list):
+  (1) the Featured banner still took Continue Watching's taps: `.clipped()` clips the drawing, not the hit area, so
+  its picture and gradient no longer take taps at all and Continue Watching sits above it (`zIndex`). (2) AI subtitles
+  never started on iOS (the row needed a finished Moments transcript). New `subtitles:ai-from-catalog`
+  (`src/ipc/subtitles.ipc.js`): an OpenSubtitles file in another language (English made by people first,
+  `pickCatalogSource`) downloaded and translated by `translate_cues.py` (hf_translate's prompt,
+  `openai/gpt-oss-120b:cheapest`); no Nemotron, no ASR. A job (a film takes minutes, an iOS request 25 s): the app
+  asks every 3 s, the row shows searching / downloading / translating n %, the result is selected when ready.
+  Language: Settings' subtitle language, French when off. (3) the subtitle delay section is the first of the sheet.
+  (4) title search (`src/raggae.js` `searchTitles`): a query with a number 1-20 is also asked as words ("Dune 2" ->
+  "Dune two"), and hits are ranked by how many of the query's words the title holds (2 = two = II) before votes: by
+  votes alone, well-known films matching only "two" went ahead of the sequels. Smart search sends the words form.
+  (5) Discover opens on For You; below its rows the All grid follows, and scrolling into it switches the pill to All
+  (back up, to For You); a pill tapped is a plain tab change. Checks: `tests/test_ai_subtitles_from_catalog.js`,
+  `tests/test_search_numbers.js`, the transcript subtitle test. Not checked: no Swift compiler here, no live
+  OpenSubtitles + translation run, no gateway query (the probe hung). Needs the web server pulled and restarted.
+  vault-tv "can't play anything": nothing found on this side (`search-torrents` takes its IMDb id, its ExoPlayer
+  follows Comet's http -> https redirect); its STATE says the box still runs a v0.14.0 build through the old gateway.
 
 - **2.28.0, iOS app 2.14.0** (branch `vw-codex-ios-feed-foryou`, Thu, 17 Dec 2026 09:30; operator's iPad-first list):
   Discover: the featured banner's picture is held at its top in a box of the banner's size (it lost its top and its

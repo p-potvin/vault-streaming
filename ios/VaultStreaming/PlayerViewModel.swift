@@ -27,6 +27,8 @@ public final class PlayerViewModel: NSObject, ObservableObject {
     @Published public var activeSubtitleText: String? = nil
     @Published public var subtitleSyncOffset: Double = 0
     @Published public var transcriptStatus: TranscriptStatus? = nil
+    /// AI subtitles asked for in the subtitle sheet (a catalog file translated on the server); nil = not asked
+    @Published public var aiSubtitleStatus: AiSubtitleStatus? = nil
 
     // Series Flow
     @Published public var seasons: [SeasonSummary] = []
@@ -64,6 +66,7 @@ public final class PlayerViewModel: NSObject, ObservableObject {
     private var lastReloadAt: Date? = nil
     private var countdownTask: Task<Void, Never>? = nil
     private var transcriptPollTask: Task<Void, Never>? = nil
+    private var aiSubtitleTask: Task<Void, Never>? = nil
     private var artworkTask: Task<Void, Never>? = nil
     private var cachedArtwork: MPMediaItemArtwork? = nil
     private var remoteCommandCleanups: [() -> Void] = []
@@ -121,6 +124,8 @@ public final class PlayerViewModel: NSObject, ObservableObject {
         countdownTask = nil
         transcriptPollTask?.cancel()
         transcriptPollTask = nil
+        aiSubtitleTask?.cancel()
+        aiSubtitleTask = nil
         artworkTask?.cancel()
         artworkTask = nil
 
@@ -570,6 +575,73 @@ public final class PlayerViewModel: NSObject, ObservableObject {
                 }
             }
         }
+    }
+
+    /// The language AI subtitles are made in: the subtitle language set in Settings, French when it is off.
+    public var aiSubtitleLanguage: String {
+        let pref = AppConfig.defaultSubtitleLang.lowercased()
+        return (pref.isEmpty || pref == "none" || pref == "off") ? "fr" : String(pref.prefix(2))
+    }
+
+    /// AI subtitles (operator, Sat 19 Dec 2026): the server takes a catalog subtitle file in another language and
+    /// translates it (no speech recognition), which takes a minute or two; shown once ready unless another subtitle
+    /// was picked meanwhile.
+    public func requestAiSubtitles() {
+        if aiSubtitleStatus?.state == "working" { return }
+        if let st = aiSubtitleStatus, st.state == "ready" {
+            Task { await self.selectAiSubtitles(st) }
+            return
+        }
+        let pickedBefore = selectedSubtitleId
+        let target = aiSubtitleLanguage
+        aiSubtitleStatus = AiSubtitleStatus(state: "working", step: "searching", done: nil, total: nil,
+                                            path: nil, lang: target, from: nil, translated: nil, error: nil)
+        showTransientBanner(tr("Preparing AI subtitles…", "Préparation des sous-titres IA…"))
+        aiSubtitleTask?.cancel()
+        aiSubtitleTask = Task { [weak self] in
+            // up to ~15 min: a long film's translation goes in chunks of 200 lines
+            for attempt in 0..<300 {
+                if attempt > 0 { try? await Task.sleep(nanoseconds: 3_000_000_000) }
+                guard !Task.isCancelled, let self else { return }
+                let st: AiSubtitleStatus
+                do {
+                    st = try await Api.shared.fetchAiCatalogSubtitles(
+                        mediaType: self.currentItem.mediaType ?? "movie",
+                        rawId: self.effectiveRawId,
+                        title: self.currentItem.title,
+                        year: self.currentItem.year.flatMap(Int.init),
+                        season: self.currentItem.season,
+                        episode: self.currentItem.episode,
+                        targetLang: target
+                    )
+                } catch {
+                    if attempt < 3 { continue }   // a dropped request: ask again
+                    self.aiSubtitleStatus = AiSubtitleStatus(state: "failed", step: nil, done: nil, total: nil, path: nil,
+                                                             lang: target, from: nil, translated: nil,
+                                                             error: error.localizedDescription)
+                    self.showTransientBanner(tr("AI subtitles failed.", "Échec des sous-titres IA."))
+                    return
+                }
+                guard !Task.isCancelled else { return }
+                self.aiSubtitleStatus = st
+                if st.state == "ready" {
+                    if self.selectedSubtitleId == pickedBefore {
+                        await self.selectAiSubtitles(st)
+                        self.showTransientBanner(tr("AI subtitles ready.", "Sous-titres IA prêts."))
+                    }
+                    return
+                }
+                if st.state == "failed" {
+                    self.showTransientBanner(st.error ?? tr("AI subtitles failed.", "Échec des sous-titres IA."))
+                    return
+                }
+            }
+        }
+    }
+
+    private func selectAiSubtitles(_ st: AiSubtitleStatus) async {
+        guard let path = st.path, let url = Api.shared.mediaFileURL(serverPath: path) else { return }
+        await loadVTT(from: url, trackId: "ai_catalog")
     }
 
     public func disableSubtitles() {
