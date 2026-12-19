@@ -35,6 +35,7 @@ public enum IpcChannel: String, Sendable {
     // Subtitles & Transcripts
     case subtitlesSearch = "subtitles:search"
     case subtitlesTranscript = "subtitles:transcript"
+    case subtitlesAiFromCatalog = "subtitles:ai-from-catalog"
     case downloadSubtitleTrack = "download-subtitle-track"
 
     // Watch History
@@ -973,6 +974,35 @@ public class StreamingBackend: ObservableObject {
             throw BackendError.backendFailure(err ?? "Could not download subtitle track.")
         }
         return mediaURL
+    }
+
+    /// AI subtitles in `targetLang`: the server translates a catalog subtitle file (another language) with the ASR
+    /// pipeline's translation step. Starts the job on the first call; ask again until `state` is "ready" or "failed".
+    public func fetchAiCatalogSubtitles(
+        mediaType: String,
+        rawId: String,
+        title: String?,
+        year: Int?,
+        season: Int?,
+        episode: Int?,
+        targetLang: String
+    ) async throws -> AiSubtitleStatus {
+        var params: [String: Any] = [
+            "mediaType": mediaType,
+            "tmdbId": Int(rawId) ?? rawId,
+            "targetLang": targetLang
+        ]
+        if let title, !title.isEmpty { params["title"] = title }
+        if let year { params["year"] = year }
+        if let season { params["season"] = season }
+        if let episode { params["episode"] = episode }
+
+        let json = try await invoke(.subtitlesAiFromCatalog, args: [params])
+        guard let result = json["result"] as? [String: Any] else {
+            throw BackendError.invalidResponse
+        }
+        let data = try JSONSerialization.data(withJSONObject: result, options: [])
+        return try JSONDecoder().decode(AiSubtitleStatus.self, from: data)
     }
 
     public func fetchTranscript(

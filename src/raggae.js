@@ -358,8 +358,52 @@ function norm(s) {
  * searching a title: exact title matches first, then the most voted (FTS order alone put "Rifftrax: The Matrix"
  * above The Matrix). Resolves at most `limit` items.
  */
+// Small numbers as words (operator, Sat 19 Dec 2026: "Dune 2" brought random titles, the catalog has "Dune: Part Two")
+const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven',
+    'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
+const ROMAN = ['', 'i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x'];
+
+/** `query` with its standalone numbers 1-20 written as words ("Dune 2" -> "Dune two"); years and other numbers kept. */
+function numbersToWords(query) {
+    return String(query || '').replace(/(^|[^\p{L}\p{N}])(\d{1,2})(?![\p{L}\p{N}])/gu, (m, pre, n) => {
+        const v = Number(n);
+        return v >= 1 && v <= 20 && String(v) === n ? pre + NUMBER_WORDS[v] : m;
+    });
+}
+
+/** One token's comparable form: "2", "two" and "ii" are the same word. */
+function numberKey(token) {
+    if (/^\d+$/.test(token)) return String(Number(token));
+    const w = NUMBER_WORDS.indexOf(token);
+    if (w > 0) return String(w);
+    const r = ROMAN.indexOf(token);
+    return r > 1 ? String(r) : token;   // a lone "i" stays a word
+}
+
+const QUERY_STOPWORDS = new Set(['the', 'a', 'an', 'of', 'and', 'le', 'la', 'les', 'de', 'des', 'du', 'et', 'part', 'partie']);
+
+/**
+ * How well an item's title (or original title) holds the query's words: 2 = every word, 1 = every word that is not a
+ * number ("Dune" for "Dune 2"), 0 = less ("The Two Towers" for "Dune 2": only the number).
+ */
+function titleCoverage(item, query) {
+    const words = norm(query).split(' ').filter(w => w && !QUERY_STOPWORDS.has(w)).map(numberKey);
+    if (!words.length) return 2;
+    const have = new Set(`${norm(item.title)} ${norm(item.original_title)}`.split(' ').filter(Boolean).map(numberKey));
+    if (words.every(w => have.has(w))) return 2;
+    const plain = words.filter(w => !/^\d+$/.test(w));
+    return plain.length && plain.every(w => have.has(w)) ? 1 : 0;
+}
+
 async function searchTitles(query, { limit = 20, mode = 'fts' } = {}) {
-    const lists = await Promise.all(TITLE_CATEGORIES.map(category => search(query, { category, limit: 40, mode })));
+    // a query with a small number is also searched with it in words: "Dune 2" finds "Dune: Part Two", and
+    // "Apollo 13" (a title with its digits) is still found by the first form
+    const asWords = numbersToWords(query);
+    const forms = mode === 'fts' && asWords !== query ? [asWords, query] : [mode === 'fts' ? query : asWords];
+    const lists = [];
+    for (const q of forms) {
+        lists.push(...await Promise.all(TITLE_CATEGORIES.map(category => search(q, { category, limit: 40, mode }))));
+    }
     const q = norm(query);
     const seen = new Set();
     const hits = [];
@@ -385,7 +429,11 @@ async function searchTitles(query, { limit = 20, mode = 'fts' } = {}) {
         }
         return out.slice(0, limit);
     }
-    hits.sort((a, b) => exact(b) - exact(a) || (b.votes || 0) - (a.votes || 0));
+    // a title with every word of the query before one with only some of them: by votes alone, any well-known film
+    // that matched one word ("two") went ahead of the lesser sequels that matched them all
+    const cover = new Map(hits.map(it => [it.catalog_id, titleCoverage(it, query)]));
+    const tier = it => cover.get(it.catalog_id);
+    hits.sort((a, b) => exact(b) - exact(a) || tier(b) - tier(a) || (b.votes || 0) - (a.votes || 0));
     return hits.slice(0, limit);
 }
 
@@ -489,4 +537,6 @@ module.exports = {
     markOnline,
     markOffline,
     _norm: norm,
+    _numbersToWords: numbersToWords,
+    _titleCoverage: titleCoverage,
 };

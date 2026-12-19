@@ -296,9 +296,10 @@ function trCache() {
     return _trCache;
 }
 const _trRunning = new Map();   // one translation at a time per language pair
+const _catalogJobs = new Map(); // subtitles:ai-from-catalog: "<target>|<type>|<id>|<season>|<episode>" -> job
 
 /** `cues` ({ start_ms, end_ms, text }) with their text in `to`; lines already translated come from the cache. */
-async function translateCues(cues, from, to, run = runTranslateScript) {
+async function translateCues(cues, from, to, run = runTranslateScript, onProgress = null) {
     const key = `${from}|${to}`;
     while (_trRunning.has(key)) await _trRunning.get(key).catch(() => {});
     const cache = trCache();
@@ -309,6 +310,7 @@ async function translateCues(cues, from, to, run = runTranslateScript) {
                 const chunk = todo.slice(i, i + 200);
                 const got = await run({ source: from, target: to, texts: chunk });
                 chunk.forEach((t, j) => { if (got[j] && got[j] !== t) cache[`${key}|${t}`] = got[j]; });
+                if (onProgress) { try { onProgress(Math.min(todo.length, i + chunk.length), todo.length); } catch (_) {} }
             }
             try { fs.writeFileSync(trCachePath(), JSON.stringify(cache), 'utf8'); } catch (_) { /* cache only */ }
         })();
@@ -353,6 +355,51 @@ function cuesToVtt(cues) {
         out.push(`${msToVtt(c.start_ms)} --> ${msToVtt(Math.max(c.end_ms, c.start_ms + 500))}`, text, '');
     }
     return out.join('\n');
+}
+
+const vttTimeMs = (t) => {
+    const m = /^(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{1,3})$/.exec(String(t).trim());
+    if (!m) return null;
+    return ((Number(m[1] || 0) * 60 + Number(m[2])) * 60 + Number(m[3])) * 1000 + Number(m[4].padEnd(3, '0'));
+};
+
+/** WebVTT (or SRT) text -> cues ({ start_ms, end_ms, text }); styling tags dropped, lines of a cue joined by \n. */
+function vttToCues(text) {
+    const cues = [];
+    const blocks = String(text || '').replace(/\r\n?/g, '\n').split(/\n{2,}/);
+    for (const block of blocks) {
+        const lines = block.split('\n');
+        const at = lines.findIndex(l => l.includes('-->'));
+        if (at < 0) continue;
+        const [a, b] = lines[at].split('-->');
+        const start = vttTimeMs(a);
+        const end = vttTimeMs(String(b || '').trim().split(/\s+/)[0]);
+        if (start == null || end == null) continue;
+        const body = lines.slice(at + 1)
+            .map(l => l.replace(/<[^>]+>/g, '').replace(/\{\\[^}]*\}/g, '').trim())
+            .filter(Boolean).join('\n');
+        if (body) cues.push({ start_ms: start, end_ms: end, text: body });
+    }
+    return cues;
+}
+
+/**
+ * Which OpenSubtitles file to translate: English made by people first (the translator does best from it), then any
+ * other language made by people, then a machine translation, and a file already in the target language last (sent as
+ * it is). CAM-timed files after the others. `results` are best first already (subtitles:search order).
+ */
+function pickCatalogSource(results, target) {
+    const rows = (results || []).filter(r => r && r.fileId);
+    const lang = (r) => baseLang(r.lang);
+    const rank = (r) => {
+        if (lang(r) === target) return 6;
+        let n = lang(r) === 'en' ? 0 : 2;
+        if (r.machineTranslated) n += 3;
+        return n;
+    };
+    return rows.map((r, i) => ({ r, i }))
+        .sort((x, y) => (rank(x.r) - rank(y.r)) || ((x.r.cam ? 1 : 0) - (y.r.cam ? 1 : 0)) || (x.i - y.i))
+        .map(x => x.r)[0] || null;
 }
 
 const subtitleCacheDir = () => {
@@ -427,7 +474,9 @@ function registerSubtitlesIpc(ipcMain, _settingsPath, loadSettings) {
 
     // OpenSubtitles for the title being played, matched by IMDb id (a film; a series + season + episode), falling
     // back to its name and year: { success, results: [...best first], imdbId } or { success: false, error }.
-    ipcMain.handle('subtitles:search', async (_e, p = {}) => {
+    ipcMain.handle('subtitles:search', (_e, p = {}) => searchSubtitles(p));
+
+    async function searchSubtitles(p = {}) {
         const apiKey = apiKeyFrom(loadSettings);
         if (!apiKey && !wyzie.hasKey()) return { success: false, error: 'No OpenSubtitles API key configured (Settings).' };
         try {
@@ -459,7 +508,7 @@ function registerSubtitlesIpc(ipcMain, _settingsPath, loadSettings) {
         } catch (e) {
             return { success: false, error: e.message };
         }
-    });
+    }
 
     // The AI transcript of what is playing — made by vault-raggae's Moments job for every played stream (and by
     // Moments for library files). Never starts a job: { state: 'ready', path, lang, cues } once it exists, else
@@ -535,7 +584,9 @@ function registerSubtitlesIpc(ipcMain, _settingsPath, loadSettings) {
 
     // Download a remote OpenSubtitles track by fileId -> a .vtt in the subtitle cache (UTF-8, whatever the source
     // encoding). Streams and library files alike: the cache is keyed by file id, nothing is written beside videos.
-    ipcMain.handle('download-subtitle-track', async (_event, { fileId, apiKey } = {}) => {
+    ipcMain.handle('download-subtitle-track', (_event, { fileId, apiKey } = {}) => downloadTrack(fileId, apiKey));
+
+    async function downloadTrack(fileId, apiKey) {
         // a Wyzie result (the backup source): its own link, no OpenSubtitles key or quota needed
         if (wyzie.isWyzieId(fileId)) {
             const safeId = String(fileId).slice(6).replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 120);
@@ -568,10 +619,70 @@ function registerSubtitlesIpc(ipcMain, _settingsPath, loadSettings) {
         } catch (e) {
             return { success: false, error: `Failed to save subtitle: ${e.message}` };
         }
+    }
+
+    // AI subtitles in `targetLang` from the subtitle catalog (operator, Sat 19 Dec 2026): no Nemotron and no ASR pass.
+    // A subtitle file in another language (English first, pickCatalogSource) is downloaded and its lines translated
+    // with the translation step of the ASR pipeline (python-scripts/translate_cues.py -> vault-commander's
+    // hf_translate.py: the same prompt, openai/gpt-oss-120b:cheapest). A film takes a minute or two, longer than one
+    // web request may last, so this starts a job and answers its state; the client asks again until it is ready:
+    //   { state: 'working', step: 'searching' | 'downloading' | 'translating', done, total }
+    //   { state: 'ready', path, lang, from, translated, cues, release }
+    //   { state: 'failed', error }   (said once; the next call starts again)
+    ipcMain.handle('subtitles:ai-from-catalog', async (_e, p = {}) => {
+        const target = baseLang(p.targetLang || 'fr');
+        const id = p.tmdbId || p.title || '';
+        if (!id) return { state: 'failed', error: 'No title to look subtitles up for.' };
+        const key = [target, p.mediaType || 'movie', id, p.season ?? '', p.episode ?? ''].join('|');
+        const job = _catalogJobs.get(key);
+        if (job) {
+            if (job.state === 'failed') _catalogJobs.delete(key);
+            return job.state === 'ready' ? job.result : { ...job.status };
+        }
+        const entry = { state: 'working', status: { state: 'working', step: 'searching', done: 0, total: 0 }, result: null };
+        _catalogJobs.set(key, entry);
+        runCatalogJob(entry, p, target).catch((e) => {
+            console.warn('[subtitles] AI subtitles from the catalog failed:', e.message);
+            entry.state = 'failed';
+            entry.status = { state: 'failed', error: e.message };
+        });
+        return { ...entry.status };
     });
 
-    console.log('[subtitles] IPC handlers registered (find-subtitles, subtitles:search, subtitles:transcript, download-subtitle-track).');
+    async function runCatalogJob(entry, p, target) {
+        const langs = ['en', target, 'es', 'de', 'it', 'pt-br', 'nl'].filter((l, i, a) => a.indexOf(l) === i).join(',');
+        const found = await searchSubtitles({ ...p, langs, limit: 5 });
+        if (!found.success) throw new Error(found.error || 'Subtitle search failed');
+        const src = pickCatalogSource(found.results, target);
+        if (!src) throw new Error('No subtitles found for this title to translate.');
+        entry.status = { state: 'working', step: 'downloading', done: 0, total: 0 };
+        const got = await downloadTrack(src.fileId);
+        if (!got.success) throw new Error(got.error || 'Subtitle download failed');
+        const from = baseLang(src.lang);
+        const base = { lang: target, from, release: src.release || null };
+        if (from === target) {
+            entry.result = { state: 'ready', path: got.path, translated: false, cues: null, ...base };
+            entry.state = 'ready';
+            return;
+        }
+        const safe = String(src.fileId).replace(/[^A-Za-z0-9._-]+/g, '_').slice(-120);
+        const out = path.join(subtitleCacheDir(), `ai-catalog-${target}-${safe}.vtt`);
+        const cues = vttToCues(fs.readFileSync(got.path, 'utf8'));
+        if (!cues.length) throw new Error('The downloaded subtitle file has no lines.');
+        if (!fs.existsSync(out)) {
+            entry.status = { state: 'working', step: 'translating', done: 0, total: cues.length };
+            const translated = await translateCues(cues, from, target, runTranslateScript, (done, total) => {
+                entry.status = { state: 'working', step: 'translating', done, total };
+            });
+            fs.writeFileSync(out, cuesToVtt(translated), 'utf8');
+        }
+        entry.result = { state: 'ready', path: out, translated: true, cues: cues.length, ...base };
+        entry.state = 'ready';
+    }
+
+    console.log('[subtitles] IPC handlers registered (find-subtitles, subtitles:search, subtitles:transcript, subtitles:ai-translated, subtitles:ai-from-catalog, download-subtitle-track).');
 }
 
 module.exports = { registerSubtitlesIpc, _decodeSubtitle: decodeSubtitle, _cuesToVtt: cuesToVtt, _translateCues: translateCues, _searchOpenSubtitles: searchOpenSubtitles, _episodeImdbIdIfLocked: episodeImdbIdIfLocked,
-                   _withWyzieBackup: withWyzieBackup, _capPerLanguage: capPerLanguage };
+                   _withWyzieBackup: withWyzieBackup, _capPerLanguage: capPerLanguage,
+                   _vttToCues: vttToCues, _pickCatalogSource: pickCatalogSource };

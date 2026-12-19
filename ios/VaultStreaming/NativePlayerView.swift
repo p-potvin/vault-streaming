@@ -127,6 +127,7 @@ public struct NativePlayerView: View {
                 tracks: vm.subtitleTracks,
                 selectedId: vm.selectedSubtitleId,
                 transcript: vm.transcriptStatus,
+                aiStatus: vm.aiSubtitleStatus,
                 syncOffset: vm.subtitleSyncOffset
             )
             .modifier(SubtitlePickerDetents())
@@ -606,6 +607,7 @@ private struct SubtitlePickerSheet: View {
     let tracks: [SubtitleTrack]
     let selectedId: String?
     let transcript: TranscriptStatus?
+    let aiStatus: AiSubtitleStatus?
     let syncOffset: Double
     @Environment(\.dismiss) private var dismiss
 
@@ -625,6 +627,26 @@ private struct SubtitlePickerSheet: View {
     var body: some View {
         NavigationStack {
             List {
+                // the delay first: at the bottom of a long list it was out of sight (operator, Sat 19 Dec 2026)
+                if selectedId != nil {
+                    Section(tr("Delay", "Décalage")) {
+                        HStack {
+                            Button(tr("-0.25 s", "-0,25 s")) { vm.shiftSubtitleSync(-0.25) }
+                                .buttonStyle(.bordered)
+                            Spacer()
+                            Text(String(format: "%+.2f s", syncOffset))
+                                .monospacedDigit()
+                                .foregroundColor(.secondary)
+                            Spacer()
+                            Button(tr("+0.25 s", "+0,25 s")) { vm.shiftSubtitleSync(0.25) }
+                                .buttonStyle(.bordered)
+                        }
+                        if syncOffset != 0 {
+                            Button(tr("Reset delay", "Réinitialiser le décalage")) { vm.shiftSubtitleSync(-syncOffset) }
+                        }
+                    }
+                }
+
                 Section {
                     row(tr("Off", "Désactivés"), detail: nil, selected: selectedId == nil) {
                         vm.disableSubtitles()
@@ -639,6 +661,14 @@ private struct SubtitlePickerSheet: View {
                             dismiss()
                         }
                         .disabled(!ready)
+                    }
+                    // always offered: a catalog subtitle file translated on the server (no transcript needed)
+                    row(tr("AI subtitles (\(languageName(vm.aiSubtitleLanguage)))",
+                           "Sous-titres IA (\(languageName(vm.aiSubtitleLanguage)))"),
+                        detail: aiDetail,
+                        selected: selectedId == "ai_catalog") {
+                        vm.requestAiSubtitles()
+                        if aiStatus?.state == "ready" { dismiss() }
                     }
                 }
 
@@ -660,24 +690,6 @@ private struct SubtitlePickerSheet: View {
                         .foregroundColor(.secondary)
                 }
 
-                if selectedId != nil {
-                    Section(tr("Sync", "Synchronisation")) {
-                        HStack {
-                            Button(tr("-0.25 s", "-0,25 s")) { vm.shiftSubtitleSync(-0.25) }
-                                .buttonStyle(.bordered)
-                            Spacer()
-                            Text(String(format: "%+.2f s", syncOffset))
-                                .monospacedDigit()
-                                .foregroundColor(.secondary)
-                            Spacer()
-                            Button(tr("+0.25 s", "+0,25 s")) { vm.shiftSubtitleSync(0.25) }
-                                .buttonStyle(.bordered)
-                        }
-                        if syncOffset != 0 {
-                            Button(tr("Reset sync", "Réinitialiser")) { vm.shiftSubtitleSync(-syncOffset) }
-                        }
-                    }
-                }
             }
             .navigationTitle(tr("Subtitles", "Sous-titres"))
             .navigationBarTitleDisplayMode(.inline)
@@ -688,6 +700,27 @@ private struct SubtitlePickerSheet: View {
             }
         }
         .preferredColorScheme(.dark)
+    }
+
+    private var aiDetail: String? {
+        guard let st = aiStatus else {
+            return tr("Translated by AI from another language", "Traduits par IA depuis une autre langue")
+        }
+        switch st.state {
+        case "ready":
+            if st.translated == true, let from = st.from {
+                return tr("Ready · from \(languageName(from))", "Prêts · depuis \(languageName(from))")
+            }
+            return tr("Ready", "Prêts")
+        case "failed":
+            return (st.error ?? tr("Failed", "Échec")) + " · " + tr("tap to try again", "touchez pour réessayer")
+        default:
+            if st.step == "translating", let total = st.total, total > 0 {
+                let pct = Int((Double(st.done ?? 0) / Double(total) * 100).rounded())
+                return tr("Translating… \(pct)%", "Traduction… \(pct) %")
+            }
+            return st.step == "downloading" ? tr("Downloading…", "Téléchargement…") : tr("Searching…", "Recherche…")
+        }
     }
 
     private func detail(for track: SubtitleTrack) -> String? {
