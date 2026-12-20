@@ -17,6 +17,9 @@ function redact(text) {
         // up to the Comet route that follows the config (a base64 config may itself contain "/"), else to the next "/"
         .replace(/\/eyJ[A-Za-z0-9_\-+=/]*?(?=\/(?:stream|playback|manifest|configure)\/)/g, '/<config>')
         .replace(/\/eyJ[A-Za-z0-9_\-+=]{16,}/g, '/<config>')
+        // a config cut by a stderr tail (no /eyJ left): any long base64 run right before a Comet route (Sun, 20 Dec
+        // 2026: an audio probe failure logged one this way)
+        .replace(/[A-Za-z0-9_\-+=/]{24,}(?=\/(?:stream|playback|manifest|configure)\/)/g, '<config>')
         .replace(/([?&](?:api_?key|apikey|token|access_token|key)=)[^&\s"']+/gi, '$1<redacted>');
 }
 

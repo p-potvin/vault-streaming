@@ -10,6 +10,7 @@
 
 const { execFile } = require('child_process');
 const utils = require('../utils');
+const { redact: redactLine } = require('../app-log');
 
 // Language of an audio track, most trusted first (operator, Wed 18 Nov 2026: what the stream reports wins; a model
 // guess mislabels close languages, e.g. Ukrainian as Russian):
@@ -182,7 +183,8 @@ function registerAudioTracksIpc(ipcMain) {
                     env: { ...process.env, ...proxyEnv(proxy) },
                 },
                 (err, stdout, stderr) => {
-                    if (err && !stdout) return reject(new Error((stderr || err.message || '').slice(-300)));
+                    // redacted before the cut: a tail can start inside the Comet config, past what redact() recognises
+                    if (err && !stdout) return reject(new Error(redactLine(stderr || err.message || '').slice(-300)));
                     resolve(stdout);
                 },
             );

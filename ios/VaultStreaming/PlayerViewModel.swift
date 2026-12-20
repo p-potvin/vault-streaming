@@ -1,6 +1,7 @@
 import SwiftUI
 import AVFoundation
 import MediaPlayer
+import Combine
 
 /// Coordinates `AVPlayer` HLS playback, audio track selection, WebVTT subtitles & AI transcripts,
 /// dead-link auto-reload, Keep-Warm / Moments indexing, and series episode flow.
@@ -71,6 +72,9 @@ public final class PlayerViewModel: NSObject, ObservableObject {
     private var cachedArtwork: MPMediaItemArtwork? = nil
     private var remoteCommandCleanups: [() -> Void] = []
     private var hasCleanedUp: Bool = false
+    // Google Cast (CastManager): where the last load started, and the TV's position mirrored into currentPosition
+    private var lastResumeAt: Double = 0
+    private var castPositionSink: AnyCancellable? = nil
 
     public let onFinish: (_ position: Double, _ duration: Double, _ completed: Bool) -> Void
 
@@ -113,7 +117,56 @@ public final class PlayerViewModel: NSObject, ObservableObject {
         configureAudioSession()
         UIApplication.shared.isIdleTimerDisabled = true
         setupRemoteControls()
+        attachCast()
         loadCurrentItem(resumeAt: currentItem.startPosition, audioIndex: nil)
+    }
+
+    // MARK: - Google Cast
+
+    /// While casting, the TV plays and this player waits paused; the TV's position stands for currentPosition, so an
+    /// audio switch, a reload, the history and the hand-back all start from where the TV is.
+    private func attachCast() {
+        let cast = CastManager.shared
+        cast.mediaProvider = { [weak self] in self?.castMedia() }
+        cast.onCastStarted = { [weak self] in
+            guard let self else { return }
+            self.lastResumeAt = self.currentPosition > 1 ? self.currentPosition : self.lastGoodPosition
+            self.player?.pause()
+        }
+        cast.onCastEnded = { [weak self] position in
+            guard let self, let player = self.player else { return }
+            if position > 1 {
+                self.currentPosition = position
+                self.lastGoodPosition = position
+                player.seek(to: CMTime(seconds: position, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+            }
+            player.play()
+        }
+        castPositionSink = cast.$remotePosition.sink { [weak self] p in
+            Task { @MainActor [weak self] in
+                guard let self, CastManager.shared.isCasting, p > 1 else { return }
+                self.currentPosition = p
+                self.lastGoodPosition = p
+            }
+        }
+    }
+
+    private func castMedia() -> CastManager.Media {
+        // a poster on this server needs the token, which the TV does not have: only an outside picture is sent
+        let poster = currentItem.posterUrl.flatMap(URL.init(string:)).flatMap { url -> URL? in
+            guard let host = url.host, url.scheme?.hasPrefix("http") == true,
+                  host != Api.shared.activeServerURL.host else { return nil }
+            return url
+        }
+        return CastManager.Media(
+            sourceURL: currentItem.url.absoluteString,
+            audioIndex: selectedAudioIndex,
+            title: currentItem.title,
+            subtitle: isSeriesEpisode ? headerTitle : nil,
+            posterURL: poster,
+            position: lastResumeAt,
+            duration: currentDuration
+        )
     }
 
     public func cleanup() {
@@ -133,6 +186,10 @@ public final class PlayerViewModel: NSObject, ObservableObject {
             remove()
         }
         remoteCommandCleanups.removeAll()
+
+        castPositionSink?.cancel()
+        castPositionSink = nil
+        CastManager.shared.detachPlayer()
 
         detachPlayerObservers()
         player?.pause()
@@ -220,6 +277,12 @@ public final class PlayerViewModel: NSObject, ObservableObject {
         self.player = avPlayer
 
         attachObservers(for: avPlayer, item: playerItem, resumeAt: resumeAt)
+        lastResumeAt = resumeAt
+        if CastManager.shared.isCasting {
+            // the TV plays the new source / track; this player waits paused
+            avPlayer.pause()
+            Task { await CastManager.shared.sendCurrent() }
+        }
 
         // Reset per-episode tasks on fresh episode load (not on audio switch / reload)
         if audioIndex == nil && !cacheBust {
@@ -298,7 +361,7 @@ public final class PlayerViewModel: NSObject, ObservableObject {
                         let target = CMTime(seconds: seekTarget, preferredTimescale: 600)
                         _ = await avPlayer.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero)
                     }
-                    avPlayer.play()
+                    if !CastManager.shared.isCasting { avPlayer.play() }
 
                 case .failed:
                     self.isLoadingStream = false

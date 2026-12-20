@@ -7,6 +7,7 @@ import AVKit
 public struct NativePlayerView: View {
     @StateObject private var vm: PlayerViewModel
     @ObservedObject private var lang = LanguageManager.shared
+    @ObservedObject private var cast = CastManager.shared
     @State private var showControlsBar: Bool = true
     // the top bar fades out a few seconds after the last touch, as the player's own controls do; a tap brings it back
     // (operator, Wed 16 Dec 2026: "they should just fade out after a moment")
@@ -65,8 +66,15 @@ public struct NativePlayerView: View {
             .padding(.top, geo.size.height > geo.size.width ? 104 : 52)
             .padding(.horizontal, 16)
 
+            // Playing on a Cast device: this player waits paused
+            if cast.isCasting {
+                castingCard
+            }
+
             // Loading / Error States
-            if vm.isLoadingStream && vm.errorMessage == nil {
+            if cast.isCasting {
+                EmptyView()
+            } else if vm.isLoadingStream && vm.errorMessage == nil {
                 VStack(spacing: 10) {
                     ProgressView()
                         .progressViewStyle(CircularProgressViewStyle(tint: Theme.accent))
@@ -148,18 +156,9 @@ public struct NativePlayerView: View {
     // MARK: - Top Controls Strip
 
     private var topControlsRow: some View {
+        // no close button of its own (operator, Sun 20 Dec 2026): the video controls' X closes the player, and leaving
+        // the screen saves the position (onDisappear -> vm.cleanup)
         HStack(spacing: 8) {
-            Button(action: {
-                vm.cleanup()
-            }) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundColor(.white)
-                    .padding(10)
-                    .background(Color.black.opacity(0.65))
-                    .clipShape(Circle())
-            }
-
             if showControlsBar {
                 Text(vm.headerTitle)
                     .font(.caption.weight(.semibold))
@@ -222,6 +221,15 @@ public struct NativePlayerView: View {
 
                     if vm.currentItem.candidates.count > 1 {
                         streamsMenu
+                    }
+
+                    // Google Cast (Chromecast, Google TV); the AirPlay button stays in the player's own controls
+                    if cast.castState != .noDevicesAvailable {
+                        CastButtonView()
+                            .frame(width: 24, height: 24)
+                            .padding(8)
+                            .background(Color.black.opacity(0.65))
+                            .clipShape(Circle())
                     }
 
                     Button(action: {
@@ -316,6 +324,31 @@ public struct NativePlayerView: View {
                 .background(Color.black.opacity(0.65))
                 .clipShape(Circle())
         }
+    }
+
+    private var castingCard: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "tv")
+                .font(.system(size: 34))
+                .foregroundColor(Theme.accent)
+            Text(cast.deviceName.map { tr("Playing on \($0)", "Lecture sur \($0)") } ?? tr("Playing on the TV", "Lecture sur la télé"))
+                .font(.headline)
+                .foregroundColor(.white)
+            if let err = cast.lastError {
+                Text(err)
+                    .font(.caption)
+                    .foregroundColor(Theme.textSecondary)
+                    .multilineTextAlignment(.center)
+            }
+            Button(tr("Play here instead", "Lire ici plutôt")) {
+                cast.stopCasting()
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(Theme.accent)
+        }
+        .padding(22)
+        .background(Color.black.opacity(0.82))
+        .cornerRadius(Theme.radiusMedium)
     }
 
     private func statusPill(_ text: String) -> some View {
