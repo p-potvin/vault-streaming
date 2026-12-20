@@ -7,6 +7,9 @@
 // MKV is made with ffmpeg (H.264, a keyframe every 2 s, AC-3 audio), served over HTTP with byte ranges, and played
 // through web/hls-route.js: playlist, init segment, the first segment, a seek far ahead, the last segment.
 
+// never the live server's segment folder (web/hls-route.js empties its root on start)
+process.env.VW_HLS_ROOT = process.env.VW_HLS_ROOT || require('path').join(require('os').tmpdir(), `vw-hls-test-${process.pid}`);
+
 const assert = require('assert');
 const child_process = require('child_process');
 const fs = require('fs');
@@ -131,6 +134,56 @@ test('copy mode plays a whole MKV: playlist on its keyframes, init, segments in 
         servers.forEach(s => s.close());
         fs.rmSync(dir, { recursive: true, force: true });
     }
+});
+
+test('two playlist requests at once share one probe; the session they name stays (Sun, 20 Dec 2026)', async () => {
+    const express = require(path.join(ROOT, 'node_modules', 'express'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vw-hls-race-'));
+    const servers = [];
+    const log = console.log;
+    try {
+        const file = makeSample(dir);
+        const src = express();
+        src.get('/race.mkv', (q, r) => r.sendFile(file));
+        const app = express();
+        console.log = () => {};
+        hls.registerHlsRoute(app);
+        const listen = (a) => new Promise(r => { const s = a.listen(0, '127.0.0.1', () => r(s)); servers.push(s); });
+        const s1 = await listen(src);
+        const s2 = await listen(app);
+        const base = `http://127.0.0.1:${s2.address().port}/api/hls/`;
+        const u = `index.m3u8?copy=1&src=${encodeURIComponent(`http://127.0.0.1:${s1.address().port}/race.mkv`)}`;
+        const [a, b] = await Promise.all([fetch(base + u).then(r => r.text()), fetch(base + u).then(r => r.text())]);
+        const init = /URI="(.+)"/.exec(a);
+        assert.ok(init && /URI="/.test(b), 'both got the copy playlist');
+        const i = await fetch(base + init[1]);
+        assert.strictEqual(i.status, 200, 'the init segment of the session they name is served');
+    } finally {
+        console.log = log;
+        servers.forEach(s => s.close());
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test('a session whose folder was removed makes it again and forgets its segments (Sun, 20 Dec 2026)', () => {
+    // the live server lost its folder to a test run: ffmpeg could not start there (ENOENT) and the segments it had
+    // listed were waited for in vain, about 5 minutes until the app reloaded
+    const dir = path.join(os.tmpdir(), `vw-hls-gone-${process.pid}`, 'session');
+    fs.rmSync(path.dirname(dir), { recursive: true, force: true });
+    const s = { key: 'abcdef12', dir, done: new Set([0, 1, 2]), made: 2, files: new Map([[0, {}]]), seen: new Set(['x']),
+                initPath: 'init-0.mp4', track: { trackId: 1 } };
+    const warn = console.warn;
+    console.warn = () => {};
+    try { hls._ensureDir(s); } finally { console.warn = warn; }
+    assert.ok(fs.existsSync(dir), 'folder made again');
+    assert.strictEqual(s.done.size, 0);
+    assert.strictEqual(s.made, -1);
+    assert.strictEqual(s.files.size, 0);
+    assert.strictEqual(s.initPath, null);
+    s.done.add(5);
+    hls._ensureDir(s);
+    assert.ok(s.done.has(5), 'a folder that is there: nothing forgotten');
+    fs.rmSync(path.dirname(dir), { recursive: true, force: true });
 });
 
 test('fragment lengths come from their samples: HEVC with B-frames chains without gaps (Sun, 20 Dec 2026)', () => {

@@ -18,6 +18,9 @@ public struct ContentView: View {
     @State private var resolveError: String? = nil
     @State private var resolveTask: Task<Void, Never>? = nil
     @State private var retryAction: (() -> Void)? = nil
+
+    /// A stream that fails to open within this many seconds is tried once more by itself (see executeResolution).
+    private static let quickFailureSeconds: TimeInterval = 8
     @State private var fallbackMediaForResolve: MediaItem? = nil
 
     @State private var watchlistedItems: [MediaItem] = []
@@ -503,8 +506,8 @@ public struct ContentView: View {
         }
 
         let yearInt = year.flatMap { Int($0.prefix(4)) }
-        do {
-            let outcome = try await StreamResolver.shared.resolvePlayableStream(
+        let resolveOnce: () async throws -> ResolvedPlayOutcome = {
+            try await StreamResolver.shared.resolvePlayableStream(
                 mediaType: mediaType,
                 tmdbId: tmdbId,
                 rawId: rawId,
@@ -522,6 +525,21 @@ public struct ContentView: View {
                     }
                 }
             )
+        }
+        do {
+            let outcome: ResolvedPlayOutcome
+            let started = Date()
+            do {
+                outcome = try await resolveOnce()
+            } catch let error where !(error is CancellationError) && !Task.isCancelled
+                && Date().timeIntervalSince(started) < Self.quickFailureSeconds {
+                // A refusal within seconds is a passing failure (a request that did not get through, the catalog
+                // busy), not "nothing plays": going back to the details and pressing Play again worked, so try
+                // once more here, after a short pause.
+                await MainActor.run { resolveStatus = tr("Trying again…", "Nouvel essai…") }
+                try await Task.sleep(nanoseconds: 1_500_000_000)
+                outcome = try await resolveOnce()
+            }
             if Task.isCancelled { return }
 
             await MainActor.run {

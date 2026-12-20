@@ -6,6 +6,9 @@
 // seconds; the first source was then taken for a provider error clip. And the automatic reload mid-stream ("Reloading
 // the stream…") left the video stopped at the start.
 
+// never the live server's segment folder (web/hls-route.js empties its root on start)
+process.env.VW_HLS_ROOT = process.env.VW_HLS_ROOT || require('path').join(require('os').tmpdir(), `vw-hls-test-${process.pid}`);
+
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');

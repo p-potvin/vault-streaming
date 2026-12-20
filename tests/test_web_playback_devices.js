@@ -4,6 +4,9 @@
 //
 //   node tests/test_web_playback_devices.js
 
+// never the live server's segment folder (web/hls-route.js empties its root on start)
+process.env.VW_HLS_ROOT = process.env.VW_HLS_ROOT || require('path').join(require('os').tmpdir(), `vw-hls-test-${process.pid}`);
+
 const assert = require('assert');
 const { EventEmitter } = require('events');
 const child_process = require('child_process');

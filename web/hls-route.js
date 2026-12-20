@@ -59,7 +59,10 @@ const WAIT_MS = 45000;           // how long a segment request waits for ffmpeg 
 const IDLE_MS = 2 * 60 * 1000;
 const SESSION_TTL_MS = 30 * 60 * 1000;
 // one folder per server (port): a second instance (a dev copy) must not empty the live one's segments on start
-const ROOT = path.join(os.tmpdir(), `vault-streaming-hls-${process.env.VW_WEB_PORT || '8722'}`);
+// VW_HLS_ROOT: the tests' own folder. They used to share the live server's (port 8722 by default) and empty it on
+// start: a film playing on the iPad lost its segments and ffmpeg could not start in the missing folder (Sun, 20 Dec
+// 2026, a stall of about 5 minutes until the app reloaded)
+const ROOT = process.env.VW_HLS_ROOT || path.join(os.tmpdir(), `vault-streaming-hls-${process.env.VW_WEB_PORT || '8722'}`);
 
 const TS_OFFSET = 10;            // copy mode: seconds added to every timestamp (see the header)
 const TIME_TOL = 0.25;           // copy mode: how far a fragment's start may be from the keyframe it stands for
@@ -294,8 +297,23 @@ function refreshDone(s) {
     }
 }
 
+/** The session folder went away under a live session (another process emptied the root): make it again and forget
+ *  the segments that were in it, so they are made again instead of waited for. */
+function ensureDir(s) {
+    if (fs.existsSync(s.dir)) return;
+    console.warn(`[web:hls] ${s.key.slice(0, 8)} session folder was removed: segments will be made again`);
+    fs.mkdirSync(s.dir, { recursive: true });
+    s.done = new Set();
+    s.made = -1;
+    s.files = new Map();
+    s.seen = new Set();
+    s.initPath = null;
+    s.track = null;
+}
+
 function start(s, seg) {
     stop(s, 'restart');
+    ensureDir(s);
     s.runStart = seg;
     s.made = seg - 1;
     s.runPlaylist = path.join(s.dir, `run-${seg}.m3u8`);
@@ -310,6 +328,7 @@ function start(s, seg) {
         const all = [...tail.matchAll(/speed=\s*([\d.]+)x/g)];   // ffmpeg's progress line, the latest one
         if (all.length) s.speed = parseFloat(all[all.length - 1][1]);
     });
+    proc.on('error', (e) => { tail += `\n${e.message}`; });
     proc.on('close', (code) => {
         refreshDone(s);
         if (code && code !== 255 && s.proc === proc) console.warn(`[web:hls] ffmpeg exited ${code}: ${tail.trim().slice(-400)}`);
@@ -348,7 +367,7 @@ function sessionFor(src, audio, height) {
               done: new Set(), made: -1, runStart: 0, runPlaylist: null, lastAsked: 0, lastSeen: Date.now(),
               startedAt: 0, speed: null, speedLoggedAt: 0,
               // copy mode (height === 'copy'): the plan, the init segment, the fragments made (by film time)
-              plan: null, planTried: false, initPath: null, track: null, files: new Map(), seen: new Set() };
+              plan: null, planTried: false, planPromise: null, initPath: null, track: null, files: new Map(), seen: new Set() };
         fs.mkdirSync(s.dir, { recursive: true });
         sessions.set(key, s);
     }
@@ -419,22 +438,33 @@ function registerHlsRoute(app, { onPlayback = () => { } } = {}) {
         const aud = Number.isInteger(audio) ? audio : null;
         if (req.query.copy === '1') {
             const c = sessionFor(src, aud, 'copy');
-            if (!c.planTried) {
+            // one probe per session, shared by requests that arrive while it runs. A second request used to see
+            // planTried with no plan yet, take it for a refusal and delete the session, so the first request's
+            // playlist pointed at a session that no longer existed: init 404, the player failed at once (Sun, 20
+            // Dec 2026)
+            if (!c.planPromise) {
                 c.planTried = true;
-                const plan = await copyPlan(src, aud);
-                if (plan.refused) {
-                    console.log(`[web:hls] ${c.key.slice(0, 8)} copy refused: ${plan.refused}; encoding instead`);
-                    c.refused = plan.refused;
-                } else {
-                    c.plan = plan;
-                    c.duration = plan.duration;
-                    c.segments = plan.starts.length;
-                    console.log(`[web:hls] ${c.key.slice(0, 8)} copy: ${plan.codec} ${plan.height || '?'}p, ` +
-                        `${plan.keyframes.length} keyframes in ${plan.starts.length} segments, audio ${plan.channels} ch`);
-                }
+                c.planPromise = copyPlan(src, aud).then((plan) => {
+                    if (plan.refused) {
+                        console.log(`[web:hls] ${c.key.slice(0, 8)} copy refused: ${plan.refused}; encoding instead`);
+                        c.refused = plan.refused;
+                        if (sessions.get(c.key) === c) sessions.delete(c.key);   // refused: nothing kept
+                    } else {
+                        c.plan = plan;
+                        c.duration = plan.duration;
+                        c.segments = plan.starts.length;
+                        console.log(`[web:hls] ${c.key.slice(0, 8)} copy: ${plan.codec} ${plan.height || '?'}p, ` +
+                            `${plan.keyframes.length} keyframes in ${plan.starts.length} segments, audio ${plan.channels} ch`);
+                    }
+                    return plan;
+                }, (e) => ({ refused: `probe failed (${e && e.message})` }));
             }
-            if (c.plan) return sendCopyPlaylist(res, c);
-            sessions.delete(c.key);   // refused: nothing kept; the encoded session below takes over
+            await c.planPromise;
+            if (c.plan) {
+                if (sessions.get(c.key) !== c) sessions.set(c.key, c);   // expired while probing: keep the one we send
+                return sendCopyPlaylist(res, c);
+            }
+            if (sessions.get(c.key) === c) sessions.delete(c.key);   // refused: the encoded session below takes over
         }
         const s = sessionFor(src, aud, height);
         if (!s.duration) {
@@ -491,6 +521,7 @@ function registerHlsRoute(app, { onPlayback = () => { } } = {}) {
     async function waitForSegment(s, n, req) {
         s.lastSeen = Date.now();
         s.lastAsked = n;
+        if (!fs.existsSync(s.dir)) { stop(s, 'folder removed'); ensureDir(s); }
         // another device watching: Moments reads running here pause (web/moments-guard.js)
         try { onPlayback(req); } catch (_) { /* never blocks a play */ }
         refreshDone(s);
@@ -522,4 +553,4 @@ function registerHlsRoute(app, { onPlayback = () => { } } = {}) {
     console.log('[web:hls] route registered (GET /api/hls/index.m3u8, /api/hls/seg/..., copy: /api/hls/init/..., /api/hls/cseg/...)');
 }
 
-module.exports = { registerHlsRoute, SEG_S, _copyPlan: copyPlan, _groupKeyframes: groupKeyframes, _videoRefusal: videoRefusal, _copyChain: copyChain, _copySeekTime: copySeekTime, _baseSource: baseSource, _sessionFor: sessionFor, _nextMissing: nextMissing, _resumeIfNeeded: resumeIfNeeded, _sessions: sessions };
+module.exports = { registerHlsRoute, SEG_S, _copyPlan: copyPlan, _groupKeyframes: groupKeyframes, _videoRefusal: videoRefusal, _copyChain: copyChain, _copySeekTime: copySeekTime, _ensureDir: ensureDir, _baseSource: baseSource, _sessionFor: sessionFor, _nextMissing: nextMissing, _resumeIfNeeded: resumeIfNeeded, _sessions: sessions };

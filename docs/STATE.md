@@ -4,7 +4,7 @@ Read this first every session; update it before you stop. Keep it under about 20
 `docs/state/SESSIONS.md` (newest first) or a dated file under `docs/state/`. Hard rules are in `AGENTS.md`.
 
 Owner: agents
-Last updated: Sun, 20 Dec 2026 (Claude, Clopeux-Desktop session: 2.29.1, iOS HEVC copy playback stuck, wide-source encodes refused by NVENC)
+Last updated: Sun, 20 Dec 2026 (Claude, Clopeux-Desktop session: 2.30.0, iOS app 2.16.0: Google Cast, opaque icon, quick-failure retry, HLS folder loss)
 
 ## Mandate
 
@@ -33,6 +33,25 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 - Not verified from this session (cloud, no access to the PC).
 
 ## In flight
+
+- **2.30.0, iOS app 2.16.0** (branch `claude/ios-cast-icon-retry`, Sun, 20 Dec 2026; operator's list the same day):
+  (1) **Google Cast**: the AirPlay button listed only the iPad's speakers; Google TV speaks Google Cast. The app adds
+  the Cast SDK (SPM `googlecast/google-cast-ios-sdk` 4.8.6, `GoogleCastDynamic`; `NSBonjourServices`,
+  `NSLocalNetworkUsageDescription`), a cast button in the player bar and a "Playing on <TV>" card
+  (`ios/VaultStreaming/CastManager.swift`). The TV's Default Media Receiver gets the encoded H.264 HLS through
+  `/cast/<ticket>/api/hls/...` (`web/cast-tickets.js`: invoke `cast:ticket`, 12 h, HLS routes only, CORS); the
+  player waits paused and mirrors the TV's position (history, audio switch, hand-back). Needs the TV on the tailnet
+  (the living-room box is). (2) **App icon**: the drawn badge had transparent corners, which iOS fills with white:
+  now on an opaque dark square. (3) **Instant refusal on Play**: a resolution that fails within 8 s is tried once
+  more by itself; server side, two playlist requests at once shared nothing and the second deleted the session the
+  first named (init 404): the copy probe is now one promise per session. (4) **5-minute stall mid-play**: the tests
+  shared the live server's segment folder and emptied it on start (my test runs, 11:1x and 11:30); ffmpeg then failed
+  to start in the missing folder (`exited -4058`) until the app reloaded. Tests use `VW_HLS_ROOT`; the route
+  recreates a missing folder and remakes its segments. (5) The player bar's own X is gone (the video controls' X
+  closes; onDisappear saves the position). Also: an audio probe failure logged a cut Comet config (the tail had no
+  `/eyJ`): `redact` now catches a long base64 run before a Comet route, and the probe redacts before cutting.
+  Checks: `test_hls_copy.js` 9/9, `test_cast_tickets.js` 2/2, web full length, playback devices, MSE, audio language.
+  Not checked: no Swift compiler here (GitHub build), no cast to a real TV.
 
 - **2.29.1** (branch `claude/hls-copy-hevc-chain`, Sun, 20 Dec 2026; operator: the iOS app and vault-tv can't start
   playback, "Stream Error resource unavailable" on iOS, reload fails too; the desktop app plays). Two server bugs,

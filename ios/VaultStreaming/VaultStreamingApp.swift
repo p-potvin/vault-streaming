@@ -4,6 +4,10 @@ import SwiftUI
 struct VaultStreamingApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @State private var backgroundTimestamp: Date? = nil
+
+    init() {
+        CastManager.setUp()
+    }
     
     var body: some Scene {
         WindowGroup {
