@@ -61,6 +61,16 @@ function h264Level(height) {
     return Number(height) > 1080 ? '5.1' : '4.1';
 }
 
+/** The scale filter for an output of at most `height` lines: the picture fits in a 16:9 box of that height and is
+ *  never enlarged. `scale=-2:<height>` blew a wide or small source up to the full height: a 1280x534 720p film became
+ *  2590x1080, over H.264 level 4.1's frame size, and NVENC refused to start ("Invalid Level", EINVAL; Sun, 20 Dec
+ *  2026, the iPad's HLS and every MediaSource transcode of such a source). Inside the box the level always holds. */
+function fitScale(height) {
+    const h = Math.max(2, Math.round(Number(height) || 1080));
+    const w = Math.round(h * 16 / 9 / 2) * 2;
+    return `scale=w='min(iw,${w})':h='min(ih,${h})':force_original_aspect_ratio=decrease:force_divisible_by=2`;
+}
+
 /** The MediaSource codec string of the re-encode (High profile at h264Level). */
 function mseCodecFor(height) {
     return `video/mp4; codecs="avc1.6400${Number(height) > 1080 ? '33' : '29'}, mp4a.40.2"`;
@@ -106,8 +116,8 @@ function buildArgs({ url, startTime, targetHeight, encoder, audioIndex = null, c
         args.push('-c:v', 'copy');
     } else {
         args.push(
-            // Scale to the ceiling height, keep aspect (even width for H.264).
-            '-vf', hdr ? `scale=-2:${targetHeight},${TONEMAP}` : `scale=-2:${targetHeight}`,
+            // Fit under the ceiling height, keep aspect, never enlarge (even sizes for H.264; see fitScale).
+            '-vf', hdr ? `${fitScale(targetHeight)},${TONEMAP}` : fitScale(targetHeight),
             '-c:v', encoder,
             '-preset', 'fast',
             // Pin profile/level so the renderer's MediaSource codec string is stable. Level 4.1 tops out around
@@ -242,4 +252,4 @@ function registerTranscodeIpc(ipcMain) {
 // buildArgs/pickH264Encoder are also used by the web client (web/transcode-route.js),
 // which pipes the same fragmented MP4 straight down an HTTP response instead of
 // chunking it to a MediaSource. Same ffmpeg invocation, different transport.
-module.exports = { registerTranscodeIpc, buildArgs, pickH264Encoder, setOutputPaused };
+module.exports = { registerTranscodeIpc, buildArgs, pickH264Encoder, setOutputPaused, fitScale };

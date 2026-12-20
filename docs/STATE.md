@@ -4,7 +4,7 @@ Read this first every session; update it before you stop. Keep it under about 20
 `docs/state/SESSIONS.md` (newest first) or a dated file under `docs/state/`. Hard rules are in `AGENTS.md`.
 
 Owner: agents
-Last updated: Sat, 19 Dec 2026 (Claude, Clopeux-Desktop session: iOS 2.15.0 fixes: banner taps, AI subtitles from the catalog, subtitle delay on top, numbers in search, For You first)
+Last updated: Sun, 20 Dec 2026 (Claude, Clopeux-Desktop session: 2.29.1, iOS HEVC copy playback stuck, wide-source encodes refused by NVENC)
 
 ## Mandate
 
@@ -33,6 +33,23 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 - Not verified from this session (cloud, no access to the PC).
 
 ## In flight
+
+- **2.29.1** (branch `claude/hls-copy-hevc-chain`, Sun, 20 Dec 2026; operator: the iOS app and vault-tv can't start
+  playback, "Stream Error resource unavailable" on iOS, reload fails too; the desktop app plays). Two server bugs,
+  read from `logs/web-server.log` and the session folders in `%TEMP%\vault-streaming-hls-8722`:
+  (1) iOS copy mode on HEVC (x265 with B-frames): ffmpeg made hundreds of fragments at 20x real time but only
+  segments 0-1 ever became whole, so AVPlayer waited on segment 2 until the 45 s time-out (503). `copyChain` joined
+  fragments by ffmpeg's EXTINF, which said 10.427 s for GOPs of 10.26 s (off by up to 0.42 s; the H.264 title that
+  played was off by 0.04 s), past `TIME_TOL` 0.25. Each fragment's length now comes from its own trun sample
+  durations (`web/fmp4.js` `fragmentDuration`): on the stuck sessions' files every fragment then joins the next
+  with 0.0000 s gap. (2) the encoded route (`/api/hls` without copy, and the MediaSource transcode) scaled with
+  `scale=-2:<ceiling>`, enlarging a wide 720p (1280x534) to 2590x1080, over H.264 level 4.1: NVENC "Invalid
+  Level", ffmpeg exits at once, every retry too. `fitScale` (`src/ipc/transcode.ipc.js`): fit a 16:9 box of the
+  ceiling, never enlarge. Checks: `tests/test_hls_copy.js` 7/7 (B-frame HEVC chain, fit sizes), transcode MSE /
+  backpressure, web full length, playback fixes. Not checked: an iPhone after the server restart.
+  vault-tv not solved here: it plays Comet's link itself in ExoPlayer (not this route); the failing titles both
+  start with a TrueHD 7.1 track (the desktop app remuxes it to AAC). The box's logcat had no `VaultTV-Player` lines
+  left; a capture during a failed play is the next step (vault-tv).
 
 - **2.29.0, iOS app 2.15.0** (branch `claude/ios-subs-search-foryou`, Sat, 19 Dec 2026; operator's iOS list):
   (1) the Featured banner still took Continue Watching's taps: `.clipped()` clips the drawing, not the hit area, so

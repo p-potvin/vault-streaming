@@ -44,7 +44,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { pickH264Encoder } = require('../src/ipc/transcode.ipc');
+const { pickH264Encoder, fitScale } = require('../src/ipc/transcode.ipc');
 const utils = require('../src/utils');
 const { readCues, httpRangeReader } = require('./mkv-cues');
 const fmp4 = require('./fmp4');
@@ -217,18 +217,22 @@ function refreshCopy(s) {
         const file = path.join(s.dir, f.name);
         if (s.seen.has(file)) continue;
         let t = null;
+        let dur = null;
         try {
             const fd = fs.openSync(file, 'r');
             const head = Buffer.alloc(65536);
             const got = fs.readSync(fd, head, 0, head.length, 0);
             fs.closeSync(fd);
             t = fmp4.fragmentTime(head.subarray(0, got), s.track);
+            // the samples' own durations, not the EXTINF (see fmp4.fragmentDuration); a moof past the first 64 KB
+            // (several in one file) only when the first ones did not say
+            dur = fmp4.fragmentDuration(head.subarray(0, got), s.track);
         } catch (_) { t = null; }
         if (t === null) continue;
         s.seen.add(file);
         const film = t - TS_OFFSET;
         const key = Math.round(film * 1000);
-        if (!s.files.has(key)) s.files.set(key, { t: film, dur: f.dur || 0, path: file, final: ended && i === listed.length - 1 });
+        if (!s.files.has(key)) s.files.set(key, { t: film, dur: dur || f.dur || 0, path: file, final: ended && i === listed.length - 1 });
     }
     // which segments are whole now: around where this run works
     const lo = Math.max(0, s.runStart - 1);
@@ -253,7 +257,7 @@ function ffmpegArgs(s, startSeg) {
     if (s.audio !== null) args.push('-map', '0:v:0', '-map', `0:a:${s.audio}`);
     else args.push('-map', '0:v:0', '-map', '0:a:0?');
     args.push(
-        '-vf', `scale=-2:${s.height}`, '-c:v', encoder, '-preset', 'fast', '-profile:v', 'high', '-level', h264Level(s.height),
+        '-vf', fitScale(s.height), '-c:v', encoder, '-preset', 'fast', '-profile:v', 'high', '-level', h264Level(s.height),
         '-pix_fmt', 'yuv420p',
         // a keyframe at every segment boundary: segments cut exactly where the playlist says they start (NVENC
         // honours forced keyframes only as IDR frames: without -forced-idr the segments came out ~10.4 s long)

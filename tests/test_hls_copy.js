@@ -133,6 +133,49 @@ test('copy mode plays a whole MKV: playlist on its keyframes, init, segments in 
     }
 });
 
+test('fragment lengths come from their samples: HEVC with B-frames chains without gaps (Sun, 20 Dec 2026)', () => {
+    // ffmpeg's EXTINF said 10.427 s for HEVC GOPs of 10.26 s: segment 2 of every such film never became whole and
+    // the iOS app waited until "resource unavailable". The trun durations join each fragment to the next exactly.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vw-hls-dur-'));
+    try {
+        const ff = utils.getFFmpegPath();
+        const src = path.join(dir, 'hevc.mkv');
+        child_process.execFileSync(ff, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=24000/1001',
+            '-t', '20', '-c:v', 'libx265', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p10le',
+            '-x265-params', 'keyint=250:min-keyint=1:bframes=4:b-pyramid=1:log-level=error',
+            '-force_key_frames', '0,2.3,4.9,6.75,10.26,14.1', src], { windowsHide: true });
+        child_process.execFileSync(ff, ['-v', 'error', '-y', '-copyts', '-i', src, '-c:v', 'copy', '-tag:v', 'hvc1',
+            '-output_ts_offset', '10', '-f', 'hls', '-hls_time', '0.1', '-hls_list_size', '0', '-hls_segment_type', 'fmp4',
+            '-hls_segment_options', 'movflags=+frag_discont', '-hls_fmp4_init_filename', 'init.mp4',
+            '-hls_segment_filename', path.join(dir, 'f-%03d.m4s'), path.join(dir, 'run.m3u8')], { windowsHide: true, cwd: dir });
+        const track = fmp4.videoTrack(fs.readFileSync(path.join(dir, 'init.mp4')));
+        const frags = fs.readdirSync(dir).filter(f => /^f-\d+\.m4s$/.test(f)).sort()
+            .map(f => { const b = fs.readFileSync(path.join(dir, f)); return { t: fmp4.fragmentTime(b, track), d: fmp4.fragmentDuration(b, track) }; });
+        assert.ok(frags.length >= 6, `fragments made (${frags.length})`);
+        for (let i = 1; i < frags.length; i++) {
+            assert.ok(frags[i - 1].d > 0, 'a duration read');
+            assert.ok(Math.abs(frags[i - 1].t + frags[i - 1].d - frags[i].t) < 1e-6, `fragment ${i} starts where ${i - 1} ends`);
+        }
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test('an encode fits a 16:9 box of the ceiling and never enlarges (wide 720p broke NVENC at level 4.1)', () => {
+    const { fitScale } = require(path.join(ROOT, 'src', 'ipc', 'transcode.ipc.js'));
+    const ff = utils.getFFmpegPath();
+    const size = (w, h, ceil) => {
+        const out = child_process.spawnSync(ff, ['-hide_banner', '-f', 'lavfi', '-i', `color=size=${w}x${h}:rate=1`, '-frames:v', '1',
+            '-vf', `${fitScale(ceil)},showinfo`, '-f', 'null', '-'], { windowsHide: true, encoding: 'utf8' });
+        const m = /s:(\d+)x(\d+)/.exec(out.stderr || '');
+        return m ? `${m[1]}x${m[2]}` : out.stderr;
+    };
+    assert.strictEqual(size(1280, 534, 1080), '1280x534', 'a wide 720p stays as it is (was 2590x1080)');
+    assert.strictEqual(size(3840, 1600, 1080), '1920x800', 'a wide 4K fits 1920 wide');
+    assert.strictEqual(size(3840, 2160, 1080), '1920x1080');
+    assert.strictEqual(size(1440, 1080, 720), '960x720', '4:3 limited by height');
+});
+
 (async () => {
     let failed = 0;
     for (const [name, fn] of tests) {

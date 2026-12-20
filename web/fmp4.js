@@ -52,7 +52,17 @@ function videoTrack(init) {
         const trackId = init.readUInt32BE(tkhd.dataStart + (tv === 1 ? 20 : 12));
         const mv = init[mdhd.dataStart];
         const timescale = init.readUInt32BE(mdhd.dataStart + (mv === 1 ? 20 : 12));
-        return { trackId, timescale };
+        // the track's default sample duration (moov/mvex/trex), for fragments whose trun and tfhd carry none
+        let defaultDuration = 0;
+        const mvex = find(init, ['mvex'], moov.dataStart, moov.end);
+        if (mvex) {
+            for (const trex of boxes(init, mvex.dataStart, mvex.end)) {
+                if (trex.type === 'trex' && init.readUInt32BE(trex.dataStart + 4) === trackId) {
+                    defaultDuration = init.readUInt32BE(trex.dataStart + 12);
+                }
+            }
+        }
+        return { trackId, timescale, defaultDuration };
     }
     return null;
 }
@@ -76,4 +86,43 @@ function fragmentTime(frag, track) {
     return null;
 }
 
-module.exports = { boxes, find, videoTrack, fragmentTime };
+/** How long (seconds) the samples of `frag` last for `track`: the sum of its trun sample durations, so the decode
+ *  time the next fragment starts at. ffmpeg's EXTINF is not that: on HEVC with B-frames it was off by up to 0.4 s
+ *  (10.427 s written for GOPs of 10.26 s), which broke the copy mode's chain of fragments. null when unreadable. */
+function fragmentDuration(frag, track) {
+    let total = 0;
+    let found = false;
+    for (const moof of boxes(frag)) {
+        if (moof.type !== 'moof') continue;
+        for (const traf of boxes(frag, moof.dataStart, moof.end)) {
+            if (traf.type !== 'traf') continue;
+            const tfhd = find(frag, ['tfhd'], traf.dataStart, traf.end);
+            if (!tfhd || frag.readUInt32BE(tfhd.dataStart + 4) !== track.trackId) continue;
+            const hf = frag.readUInt32BE(tfhd.dataStart) & 0xffffff;
+            let p = tfhd.dataStart + 8;
+            if (hf & 0x01) p += 8;
+            if (hf & 0x02) p += 4;
+            const dflt = hf & 0x08 ? frag.readUInt32BE(p) : (track.defaultDuration || 0);
+            for (const trun of boxes(frag, traf.dataStart, traf.end)) {
+                if (trun.type !== 'trun') continue;
+                const f = frag.readUInt32BE(trun.dataStart) & 0xffffff;
+                const count = frag.readUInt32BE(trun.dataStart + 4);
+                let q = trun.dataStart + 8;
+                if (f & 0x001) q += 4;
+                if (f & 0x004) q += 4;
+                const per = ((f & 0x100) ? 4 : 0) + ((f & 0x200) ? 4 : 0) + ((f & 0x400) ? 4 : 0) + ((f & 0x800) ? 4 : 0);
+                if (!(f & 0x100)) {
+                    if (!dflt) return null;
+                    total += dflt * count;
+                } else {
+                    if (q + per * count > trun.end) return null;
+                    for (let i = 0; i < count; i++) total += frag.readUInt32BE(q + i * per);
+                }
+                found = true;
+            }
+        }
+    }
+    return found ? total / track.timescale : null;
+}
+
+module.exports = { boxes, find, videoTrack, fragmentTime, fragmentDuration };
