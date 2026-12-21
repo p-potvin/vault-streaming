@@ -50,6 +50,10 @@ final class CastManager: ObservableObject {
         let criteria = GCKDiscoveryCriteria(applicationID: kGCKDefaultMediaReceiverApplicationID)
         let options = GCKCastOptions(discoveryCriteria: criteria)
         options.physicalVolumeButtonsWillControlDeviceVolume = true
+        // The SDK's default waits for a first tap on a cast button before it looks for devices; the player only showed
+        // its button once a device was found, so the search never began (operator, Sun 20 Dec 2026: "got nothing").
+        // Search from launch instead (this is when iOS asks for local network access).
+        options.startDiscoveryAfterFirstTapOnCastButton = false
         GCKCastContext.setSharedInstanceWith(options)
         NotificationCenter.default.addObserver(forName: .gckCastStateDidChange, object: nil, queue: .main) { _ in
             Task { @MainActor in shared.castStateChanged() }

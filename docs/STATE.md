@@ -4,7 +4,7 @@ Read this first every session; update it before you stop. Keep it under about 20
 `docs/state/SESSIONS.md` (newest first) or a dated file under `docs/state/`. Hard rules are in `AGENTS.md`.
 
 Owner: agents
-Last updated: Sun, 20 Dec 2026 (Claude, Clopeux-Desktop session: 2.30.0, iOS app 2.16.0: Google Cast, opaque icon, quick-failure retry, HLS folder loss)
+Last updated: Sun, 20 Dec 2026 (Claude, Clopeux-Desktop session: 2.30.1, iOS app 2.16.1: Cast discovery, French AI subtitles from the catalog on PC and web)
 
 ## Mandate
 
@@ -34,6 +34,16 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## In flight
 
+- **2.30.1, iOS app 2.16.1** (branch `claude/cast-discovery-translate`, Sun, 20 Dec 2026): (1) **Cast found no TV**:
+  the Cast SDK waits for a first tap on a cast button before it searches (`startDiscoveryAfterFirstTapOnCastButton`,
+  on by default), and the player showed its button only once a device was found, so it never searched. Discovery now
+  starts at launch and the button is always shown. (2) **French AI subtitles on the PC and web client never came**:
+  they were made only from the vault-raggae AI transcript of the stream (`subtitles:ai-translated`). A stream now asks
+  `subtitles:ai-from-catalog` first, as the iOS app does (English subtitle file translated through Hugging Face,
+  progress "Translating subtitles… n/total" in the menu), and falls back to the transcript when the catalog has
+  nothing. Server side checked live (Dune: Part Two, 1081 lines, about 200 lines per 1.5 to 2 min). Not checked: the
+  menu in a running player, a real cast. Not this repo: `%TEMP%\package.json` (`"type": "module"`, another project,
+  Aug 2026) breaks tests that write a script to `%TEMP%` (`test_wyzie_subtitles.js` passes with TMP elsewhere).
 - **2.30.0, iOS app 2.16.0** (branch `claude/ios-cast-icon-retry`, Sun, 20 Dec 2026; operator's list the same day):
   (1) **Google Cast**: the AirPlay button listed only the iPad's speakers; Google TV speaks Google Cast. The app adds
   the Cast SDK (SPM `googlecast/google-cast-ios-sdk` 4.8.6, `GoogleCastDynamic`; `NSBonjourServices`,

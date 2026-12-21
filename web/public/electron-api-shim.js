@@ -348,6 +348,7 @@
     searchSubtitles: inv('subtitles:search'),
     getSubtitleTranscript: inv('subtitles:transcript'),
     getAiTranslatedSubtitles: inv('subtitles:ai-translated'),
+    getAiSubtitlesFromCatalog: inv('subtitles:ai-from-catalog'),
     onWebmProgress: (cb) => on('generate-webm-progress', cb),
     offWebmProgress: () => off('generate-webm-progress'),
     normalizeAudio: (videoPath, vaultRoot, transcribe, translateTo, options = {}) =>

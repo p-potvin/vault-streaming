@@ -223,14 +223,13 @@ public struct NativePlayerView: View {
                         streamsMenu
                     }
 
-                    // Google Cast (Chromecast, Google TV); the AirPlay button stays in the player's own controls
-                    if cast.castState != .noDevicesAvailable {
-                        CastButtonView()
-                            .frame(width: 24, height: 24)
-                            .padding(8)
-                            .background(Color.black.opacity(0.65))
-                            .clipShape(Circle())
-                    }
+                    // Google Cast (Chromecast, Google TV); the AirPlay button stays in the player's own controls. Always
+                    // shown: hiding it until a device was found kept the SDK from ever searching.
+                    CastButtonView()
+                        .frame(width: 24, height: 24)
+                        .padding(8)
+                        .background(Color.black.opacity(0.65))
+                        .clipShape(Circle())
 
                     Button(action: {
                         Task { await vm.reloadActiveStream(auto: false) }
