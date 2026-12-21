@@ -66,6 +66,8 @@ public final class PlayerViewModel: NSObject, ObservableObject {
     private var lastGoodPosition: Double = 0
     private var lastReloadAt: Date? = nil
     private var countdownTask: Task<Void, Never>? = nil
+    /// A fresh open waiting for the audio choice before it builds the player item.
+    private var openTask: Task<Void, Never>? = nil
     private var transcriptPollTask: Task<Void, Never>? = nil
     private var aiSubtitleTask: Task<Void, Never>? = nil
     private var artworkTask: Task<Void, Never>? = nil
@@ -175,6 +177,8 @@ public final class PlayerViewModel: NSObject, ObservableObject {
 
         countdownTask?.cancel()
         countdownTask = nil
+        openTask?.cancel()
+        openTask = nil
         transcriptPollTask?.cancel()
         transcriptPollTask = nil
         aiSubtitleTask?.cancel()
@@ -251,9 +255,61 @@ public final class PlayerViewModel: NSObject, ObservableObject {
 
     private func loadCurrentItem(resumeAt: Double, audioIndex: Int?, cacheBust: Bool = false) {
         detachPlayerObservers()
+        openTask?.cancel()
+        openTask = nil
         isLoadingStream = true
         errorMessage = nil
 
+        // A fresh title or source: the audio track is chosen first (the server's audio probe, at most
+        // audioChoiceWaitSeconds), then the stream opens once with it. It used to open with track 0 at once and open
+        // again with the chosen track when the probe answered, so the server prepared the stream twice (operator,
+        // Sun 20 Dec 2026: "Preparing stream" very slow; measured 17 s per open, twice when the wanted track is not
+        // the first).
+        if audioIndex == nil && !cacheBust {
+            resetForFreshItem()
+            let url = currentItem.url.absoluteString
+            openTask = Task { [weak self] in
+                let result = await Self.probeAudio(url: url, preferredLang: AppConfig.preferredStreamLang,
+                                                   seconds: Self.audioChoiceWaitSeconds)
+                guard let self, !Task.isCancelled, self.currentItem.url.absoluteString == url else { return }
+                let chosen = self.applyAudioProbe(result)
+                self.attachItem(resumeAt: resumeAt, audioIndex: chosen == 0 ? nil : chosen, cacheBust: false)
+                if let result, result.needsDetection == true {
+                    await self.detectAudioAndSwitch(result, chosen: chosen ?? 0)
+                }
+            }
+            return
+        }
+        attachItem(resumeAt: resumeAt, audioIndex: audioIndex, cacheBust: cacheBust)
+    }
+
+    private static let audioChoiceWaitSeconds: Double = 10
+
+    /// The server's audio probe, or nil when it fails or takes longer than `seconds` (the stream then opens on the
+    /// file's first track, as before).
+    private static func probeAudio(url: String, preferredLang: String, seconds: Double) async -> AudioProbeResult? {
+        await withTaskGroup(of: AudioProbeResult?.self) { group in
+            group.addTask { await Api.shared.probeAudioTracks(url: url, preferredLang: preferredLang) }
+            group.addTask {
+                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                return nil
+            }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            return first
+        }
+    }
+
+    /// The probe's tracks and choice as the player's; the chosen index, or nil without a probe.
+    private func applyAudioProbe(_ result: AudioProbeResult?) -> Int? {
+        guard let result, let tracks = result.tracks, !tracks.isEmpty else { return nil }
+        audioTracks = tracks
+        let chosen = result.chosenAudioIndex ?? tracks[0].audioIndex
+        selectedAudioIndex = chosen
+        return chosen
+    }
+
+    private func attachItem(resumeAt: Double, audioIndex: Int?, cacheBust: Bool) {
         let sourceURLString = currentItem.url.absoluteString
         let targetURL: URL
         if let hls = Api.shared.hlsURL(for: sourceURLString, audioIndex: audioIndex, maxHeight: AppConfig.maxStreamHeight) {
@@ -283,9 +339,12 @@ public final class PlayerViewModel: NSObject, ObservableObject {
             avPlayer.pause()
             Task { await CastManager.shared.sendCurrent() }
         }
+    }
 
-        // Reset per-episode tasks on fresh episode load (not on audio switch / reload)
-        if audioIndex == nil && !cacheBust {
+    /// Per-episode state, on a fresh episode / source load (not on an audio switch or a reload).
+    private func resetForFreshItem() {
+        do {
+            audioTracks = []   // the probe that opens this item fills them
             playedSeconds = 0
             momentsIndexed = false
             introSkipDone = false
@@ -302,7 +361,6 @@ public final class PlayerViewModel: NSObject, ObservableObject {
             currentEpisodeName = nil
             loadPosterArtworkOnce()
 
-            Task { await probeAudioAndAutoSelect() }
             Task { await loadSubtitlesAndTranscript() }
             if isSeriesEpisode {
                 Task { await loadSeriesContext() }
@@ -532,37 +590,23 @@ public final class PlayerViewModel: NSObject, ObservableObject {
 
     // MARK: - Audio Track Choice
 
-    private func probeAudioAndAutoSelect() async {
+    /// The probe found tracks with no language tag while a specific language is wanted: Nemotron listens to up to
+    /// two of them (after the stream has opened), and the player switches when one is the wanted language.
+    private func detectAudioAndSwitch(_ result: AudioProbeResult, chosen: Int) async {
         let preferred = AppConfig.preferredStreamLang
-        guard let result = await Api.shared.probeAudioTracks(
-            url: currentItem.url.absoluteString,
-            preferredLang: preferred
-        ), let tracks = result.tracks, !tracks.isEmpty else {
-            return
-        }
-
-        self.audioTracks = tracks
-        var chosenIndex = result.chosenAudioIndex ?? tracks[0].audioIndex
-
-        // If preferred language is specific and undetermined tracks exist, run Nemotron detection
-        if result.needsDetection == true, let undetermined = result.undetermined, !undetermined.isEmpty {
-            for idx in undetermined.prefix(2) {
-                if let detectedLang = await Api.shared.detectAudioLanguage(
-                    url: currentItem.url.absoluteString,
-                    audioIndex: idx,
-                    durationSeconds: result.durationSeconds
-                ), detectedLang == preferred {
-                    chosenIndex = idx
-                    break
-                }
-            }
-        }
-
-        if selectedAudioIndex == nil {
-            selectedAudioIndex = chosenIndex
-            // the first load asked HLS for no audio index, which plays a:0 whatever track the file marks default
-            if chosenIndex != 0 {
-                loadCurrentItem(resumeAt: lastGoodPosition, audioIndex: chosenIndex)
+        guard let undetermined = result.undetermined, !undetermined.isEmpty else { return }
+        let url = currentItem.url.absoluteString
+        for idx in undetermined.prefix(2) where idx != chosen {
+            if let detectedLang = await Api.shared.detectAudioLanguage(
+                url: url,
+                audioIndex: idx,
+                durationSeconds: result.durationSeconds
+            ), detectedLang == preferred {
+                guard currentItem.url.absoluteString == url, selectedAudioIndex == chosen else { return }
+                selectedAudioIndex = idx
+                let pos = currentPosition > 1 ? currentPosition : lastGoodPosition
+                loadCurrentItem(resumeAt: pos, audioIndex: idx)
+                return
             }
         }
     }
