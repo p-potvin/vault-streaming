@@ -44,6 +44,9 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
   (2) **Source list**: a Menu, rebuilt by every position update, closed at once and could not scroll: now a sheet like
   the subtitles. Picking a source only tried Real-Debrid and, when that failed, said nothing while the old source played
   on: a magnet-only release now goes through Deepbrid (as the first open does) and a source that does not open says why.
+  (3) **AllDebrid on the iPad** (operator: "is alldebrid also considered?"): the server keeps each release's
+  AllDebrid link as `alt` (643 of 643 Dune: Part Two sources have one) and the desktop app tries it when Real-Debrid
+  refuses; the iPad ignored it. It now tries `alt` after Real-Debrid, at first open and when a source is picked.
   Note: the greencloud nginx config is not the one in `web/service/` (the live one adds CORS headers).
 - **2.30.2, iOS app 2.16.2** (branch `claude/faster-stream-open`, Sun, 20 Dec 2026; operator: "Preparing stream" very
   slow). Measured on a debrid link (Dune: Part Two): HLS playlist 9.7 s (ffprobe 6.4 s, then the MKV index 4.8 s), init

@@ -600,6 +600,23 @@ public struct TorrentStream: Identifiable, Codable, Hashable {
     public let cached: Bool?
     public let url: String?
     public let fit: String?
+    /// The same release through another debrid service (src/realdebrid/candidates.js `alt`, e.g. AllDebrid): tried
+    /// when Real-Debrid refuses it, as the desktop app does.
+    public let alt: AltLink?
+
+    public struct AltLink: Codable, Hashable {
+        public let url: String?
+        public let name: String?
+        public let cached: Bool?
+        public let provider: String?
+    }
+
+    /// This release through its other service, or nil.
+    public var altStream: TorrentStream? {
+        guard let alt, let u = alt.url, !u.isEmpty else { return nil }
+        return TorrentStream(name: alt.name ?? name, type: type, desc: desc, quality: quality, size: size, seeds: seeds,
+                             peers: peers, hash: hash, magnet: magnet, cached: alt.cached, url: u, fit: fit)
+    }
 
     public init(
         name: String,
@@ -613,7 +630,8 @@ public struct TorrentStream: Identifiable, Codable, Hashable {
         magnet: String? = nil,
         cached: Bool? = nil,
         url: String? = nil,
-        fit: String? = nil
+        fit: String? = nil,
+        alt: AltLink? = nil
     ) {
         self.name = name
         self.type = type
@@ -627,6 +645,7 @@ public struct TorrentStream: Identifiable, Codable, Hashable {
         self.cached = cached
         self.url = url
         self.fit = fit
+        self.alt = alt
     }
 
     public var isCached: Bool {

@@ -831,6 +831,12 @@ public final class PlayerViewModel: NSObject, ObservableObject {
                     failure = resolved.error
                 }
             }
+            // the same release through AllDebrid (or another service)
+            if opened == nil, let alt = candidate.altStream,
+               let resolved = try? await Api.shared.resolveStream(alt),
+               resolved.success == true, let uStr = resolved.streamUrl, let url = URL(string: uStr) {
+                opened = url
+            }
             if opened == nil, !(candidate.magnet ?? "").isEmpty || !(candidate.hash ?? "").isEmpty,
                let db = try? await Api.shared.resolveDeepbridStream(candidate, season: currentItem.season, episode: currentItem.episode),
                db.success == true, let uStr = db.streamUrl, let url = URL(string: uStr) {
