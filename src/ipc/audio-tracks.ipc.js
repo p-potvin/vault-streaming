@@ -10,7 +10,6 @@
 
 const { execFile } = require('child_process');
 const utils = require('../utils');
-const { redact: redactLine } = require('../app-log');
 
 // Language of an audio track, most trusted first (operator, Wed 18 Nov 2026: what the stream reports wins; a model
 // guess mislabels close languages, e.g. Ukrainian as Russian):
@@ -143,56 +142,20 @@ function registerAudioTracksIpc(ipcMain) {
         }
 
         const isRemote = /^https?:\/\//i.test(url);
-        const args = ['-v', 'error'];
-
-        if (isRemote) {
-            // Only the header is needed, so cap how much gets pulled. Same
-            // hardening the ASR path uses, since this is a separate connection.
-            args.push(
-                '-user_agent', 'Mozilla/5.0',
-                '-reconnect', '1',
-                '-reconnect_streamed', '1',
-                '-reconnect_delay_max', '10',
-                '-probesize', '5M',
-                '-analyzeduration', '5M',
-            );
-        }
-
-        args.push(
-            // No -select_streams: one probe returns both the audio tracks AND the
-            // video codec/profile/level, which step 2 needs to build the
-            // MediaSource codec string for a `-c:v copy` remux.
-            // (side data: a Dolby Vision configuration record, whose profile decides whether the video can be copied)
-            '-show_entries', 'stream=index,codec_type,codec_name,profile,level,channels,pix_fmt,color_transfer,disposition'
-                + ':stream_tags=language,title:stream_side_data=side_data_type,dv_profile:format=duration',
-            '-of', 'json',
-            url,
-        );
-
         const started = Date.now();
         console.log('[audio-tracks] probing', redact(url));
+        // an MKV the iPad / web client is about to open as HLS copy needs its keyframe index too: read it now, beside
+        // the probe, instead of after it (src/source-probe.js)
+        if (isRemote) require('../source-probe').prefetchIndex(url);
 
-        const raw = await new Promise((resolve, reject) => {
-            const child = execFile(
-                ffprobePath(), args,
-                {
-                    windowsHide: true,
-                    timeout: PROBE_TIMEOUT_MS,
-                    killSignal: 'SIGKILL',
-                    maxBuffer: 4 * 1024 * 1024,
-                    env: { ...process.env, ...proxyEnv(proxy) },
-                },
-                (err, stdout, stderr) => {
-                    // redacted before the cut: a tail can start inside the Comet config, past what redact() recognises
-                    if (err && !stdout) return reject(new Error(redactLine(stderr || err.message || '').slice(-300)));
-                    resolve(stdout);
-                },
-            );
-            child.on('error', reject);
-        }).catch((e) => {
-            console.warn('[audio-tracks] probe failed:', e.message);
-            return null;
-        });
+        // One probe returns both the audio tracks AND the video codec/profile/level, which step 2 needs to build the
+        // MediaSource codec string for a `-c:v copy` remux; the HLS route reads the same answer (src/source-probe.js:
+        // one ffprobe per link)
+        const raw = await require('../source-probe').probeSource(url, { timeoutMs: PROBE_TIMEOUT_MS, proxyEnv: proxyEnv(proxy) })
+            .catch((e) => {
+                console.warn('[audio-tracks] probe failed:', e.message);
+                return null;
+            });
 
         if (!raw) return { success: false, error: 'ffprobe failed' };
 

@@ -46,7 +46,8 @@ const os = require('os');
 const path = require('path');
 const { pickH264Encoder, fitScale } = require('../src/ipc/transcode.ipc');
 const utils = require('../src/utils');
-const { readCues, httpRangeReader } = require('./mkv-cues');
+const { readCues } = require('./mkv-cues');
+const sourceProbe = require('../src/source-probe');
 const fmp4 = require('./fmp4');
 
 const SEG_S = 6;
@@ -73,14 +74,11 @@ function ffprobePath() {
     return utils.getFFmpegPath().replace('ffmpeg.exe', 'ffprobe.exe').replace(/ffmpeg$/, 'ffprobe');
 }
 
+/** The source's duration from the shared probe (src/source-probe.js), or null. */
 function probeDuration(src) {
-    return new Promise((resolve) => {
-        const args = ['-v', 'error', '-reconnect', '1', '-reconnect_streamed', '1', '-show_entries', 'format=duration',
-                      '-of', 'csv=p=0', src];
-        child_process.execFile(ffprobePath(), args, { windowsHide: true, timeout: 30000 }, (err, stdout) => {
-            const d = parseFloat(String(stdout || '').trim());
-            resolve(Number.isFinite(d) && d > 0 ? d : null);
-        });
+    return probeStreams(src).then((info) => {
+        const d = parseFloat(info && info.format && info.format.duration);
+        return Number.isFinite(d) && d > 0 ? d : null;
     });
 }
 
@@ -88,15 +86,12 @@ function h264Level(h) { return h > 1088 ? '5.1' : '4.1'; }
 
 // ── copy mode ──────────────────────────────────────────────────────────────────────────────────────────────────
 
+/** The source's streams and container (ffprobe JSON), or null. One ffprobe per link, shared with the audio probe
+ *  (src/source-probe.js). */
 function probeStreams(src) {
-    return new Promise((resolve) => {
-        const args = ['-v', 'error', '-reconnect', '1', '-reconnect_streamed', '1',
-                      '-show_entries', 'format=duration,format_name:stream=index,codec_type,codec_name,profile,pix_fmt,channels,height:stream_disposition=attached_pic:stream_side_data=dv_profile',
-                      '-of', 'json', src];
-        child_process.execFile(ffprobePath(), args, { windowsHide: true, timeout: 30000, maxBuffer: 4 << 20 }, (err, stdout) => {
-            try { resolve(JSON.parse(String(stdout || ''))); } catch (_) { resolve(null); }
-        });
-    });
+    return sourceProbe.probeSource(src, { timeoutMs: 30000 })
+        .then((text) => JSON.parse(text), () => null)
+        .catch(() => null);
 }
 
 /** Why the device cannot take this video as it is, or null when it can (H.264 8-bit, HEVC 8 / 10-bit, not DV 7). */
@@ -125,6 +120,10 @@ function groupKeyframes(keyframes, duration, seg = SEG_S) {
 
 /** What a copy session needs, or { refused } with the reason (the caller falls back to encoding). */
 async function copyPlan(src, audio, { probe = probeStreams, read = null } = {}) {
+    // the index is read beside the probe, not after it (4.8 s saved on a debrid link), and kept per link: opening the
+    // same file again with another audio track probes and reads nothing (src/source-probe.js)
+    const cuesP = read ? readCues(read) : sourceProbe.sourceIndex(src);
+    cuesP.catch(() => { /* said below, or not needed (refused) */ });
     const info = await probe(src);
     if (!info || !info.format) return { refused: 'the source could not be probed' };
     if (!/matroska/.test(info.format.format_name || '')) return { refused: `container ${info.format.format_name || 'unknown'} (copy needs MKV's index)` };
@@ -135,7 +134,7 @@ async function copyPlan(src, audio, { probe = probeStreams, read = null } = {}) 
     const audios = streams.filter(x => x.codec_type === 'audio');
     const a = audios[audio !== null && audio < audios.length ? audio : 0] || null;
     let cues = null;
-    try { cues = await readCues(read || httpRangeReader(src)); } catch (e) { return { refused: `index not read (${e.message})` }; }
+    try { cues = await cuesP; } catch (e) { return { refused: `index not read (${e.message})` }; }
     if (!cues) return { refused: 'no keyframe index (Cues) in the MKV' };
     const duration = parseFloat(info.format.duration) || cues.duration;
     if (!(duration > 0)) return { refused: 'no duration' };

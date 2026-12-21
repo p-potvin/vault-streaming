@@ -4,7 +4,7 @@ Read this first every session; update it before you stop. Keep it under about 20
 `docs/state/SESSIONS.md` (newest first) or a dated file under `docs/state/`. Hard rules are in `AGENTS.md`.
 
 Owner: agents
-Last updated: Sun, 20 Dec 2026 (Claude, Clopeux-Desktop session: 2.30.1, iOS app 2.16.1: Cast discovery, French AI subtitles from the catalog on PC and web)
+Last updated: Sun, 20 Dec 2026 (Claude, Clopeux-Desktop session: 2.30.2, iOS app 2.16.2: faster stream open)
 
 ## Mandate
 
@@ -34,6 +34,15 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## In flight
 
+- **2.30.2, iOS app 2.16.2** (branch `claude/faster-stream-open`, Sun, 20 Dec 2026; operator: "Preparing stream" very
+  slow). Measured on a debrid link (Dune: Part Two): HLS playlist 9.7 s (ffprobe 6.4 s, then the MKV index 4.8 s), init
+  5.1 s, first segment 2.1 s; the iPad's audio probe (another ffprobe, 5.6 s) ran beside it and, when the wanted track
+  was not track 0, the iPad opened the stream again with it: all of it twice (~35 s). Now: `src/source-probe.js` keeps
+  one ffprobe and one index read per link (15 min), shared by `probe-audio-tracks` and the HLS route; the index is read
+  beside the probe (the audio probe starts it); the iPad waits for the audio choice (at most 10 s) and opens once with
+  it (Nemotron detection of untagged tracks still runs after the open). ffmpeg's own start (~5 s) is round trips to
+  the debrid host: a lighter `-probesize` / `-analyzeduration` saved nothing (5.2 vs 4.9 s), left as it is.
+  Tests: `test_source_probe.js` 5/5, HLS copy, web full length, playback devices, MSE, audio language.
 - **2.30.1, iOS app 2.16.1** (branch `claude/cast-discovery-translate`, Sun, 20 Dec 2026): (1) **Cast found no TV**:
   the Cast SDK waits for a first tap on a cast button before it searches (`startDiscoveryAfterFirstTapOnCastButton`,
   on by default), and the player showed its button only once a device was found, so it never searched. Discovery now
