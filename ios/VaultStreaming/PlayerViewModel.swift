@@ -810,37 +810,65 @@ public final class PlayerViewModel: NSObject, ObservableObject {
 
     // MARK: - Stream Switching & Dead-Link Reload
 
+    /// The source picked in the player's source list. It used to resolve only through Real-Debrid and, when that
+    /// failed (a magnet-only release, or one not cached yet), to stop without a word while the old source played on:
+    /// it looked like the list sent you back to the picker's choice (operator, Sun 20 Dec 2026). Now a magnet-only
+    /// release goes through Deepbrid, as the first open does, and a source that does not open says why.
     public func switchStreamCandidate(_ candidate: TorrentStream) async {
+        guard candidate.id != currentItem.sourceStream?.id else { return }
         let resumeAt = currentPosition > 1 ? currentPosition : lastGoodPosition
-        isLoadingStream = true
-        showTransientBanner(tr("Switching source…", "Changement de source…"))
+        statusBanner = tr("Opening this source…", "Ouverture de cette source…")
+        var failure: String? = nil
+        var opened: URL? = nil
         do {
-            if let resolved = try await Api.shared.resolveStream(candidate),
-               resolved.success == true,
-               let uStr = resolved.streamUrl,
-               let url = URL(string: uStr) {
-                currentItem = StreamPlaybackItem(
-                    url: url,
-                    title: currentItem.title,
-                    posterUrl: currentItem.posterUrl,
-                    year: currentItem.year,
-                    startPosition: resumeAt,
-                    mediaType: currentItem.mediaType,
-                    tmdbId: currentItem.tmdbId,
-                    rawId: currentItem.rawId,
-                    season: currentItem.season,
-                    episode: currentItem.episode,
-                    sourceStream: candidate,
-                    candidates: currentItem.candidates
-                )
-                selectedAudioIndex = nil
-                loadCurrentItem(resumeAt: resumeAt, audioIndex: nil, cacheBust: false)
-                return
+            let hasURL = !(candidate.url ?? "").isEmpty
+            if hasURL, let resolved = try await Api.shared.resolveStream(candidate) {
+                if resolved.success == true, let uStr = resolved.streamUrl, let url = URL(string: uStr) {
+                    opened = url
+                } else if resolved.notCachedYet == true || resolved.notCached == true {
+                    failure = tr("This source is not ready on Real-Debrid yet.", "Cette source n'est pas encore prête sur Real-Debrid.")
+                } else {
+                    failure = resolved.error
+                }
+            }
+            // the same release through AllDebrid (or another service)
+            if opened == nil, let alt = candidate.altStream,
+               let resolved = try? await Api.shared.resolveStream(alt),
+               resolved.success == true, let uStr = resolved.streamUrl, let url = URL(string: uStr) {
+                opened = url
+            }
+            if opened == nil, !(candidate.magnet ?? "").isEmpty || !(candidate.hash ?? "").isEmpty,
+               let db = try? await Api.shared.resolveDeepbridStream(candidate, season: currentItem.season, episode: currentItem.episode),
+               db.success == true, let uStr = db.streamUrl, let url = URL(string: uStr) {
+                opened = url
             }
         } catch {
-            errorMessage = error.localizedDescription
+            failure = error.localizedDescription
         }
-        isLoadingStream = false
+        guard let url = opened else {
+            statusBanner = nil
+            showTransientBanner(tr("This source did not open", "Cette source n'a pas ouvert") + (failure.map { ": \($0)" } ?? "."),
+                                seconds: 6)
+            return
+        }
+        autoReloadCount = 0
+        currentItem = StreamPlaybackItem(
+            url: url,
+            title: currentItem.title,
+            posterUrl: currentItem.posterUrl,
+            year: currentItem.year,
+            startPosition: resumeAt,
+            mediaType: currentItem.mediaType,
+            tmdbId: currentItem.tmdbId,
+            rawId: currentItem.rawId,
+            season: currentItem.season,
+            episode: currentItem.episode,
+            sourceStream: candidate,
+            candidates: currentItem.candidates
+        )
+        statusBanner = nil
+        selectedAudioIndex = nil
+        loadCurrentItem(resumeAt: resumeAt, audioIndex: nil, cacheBust: false)
     }
 
     public func reloadActiveStream(auto: Bool = false) async {
@@ -1110,10 +1138,10 @@ public final class PlayerViewModel: NSObject, ObservableObject {
         }
     }
 
-    private func showTransientBanner(_ message: String) {
+    private func showTransientBanner(_ message: String, seconds: Double = 2.5) {
         statusBanner = message
         Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
             if self?.statusBanner == message {
                 self?.statusBanner = nil
             }

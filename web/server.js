@@ -401,7 +401,8 @@ app.get('/api/media', (req, res) => {
 
     res.setHeader('Accept-Ranges', 'bytes');
     res.setHeader('Content-Type', type);
-    res.setHeader('Access-Control-Allow-Origin', '*');
+    // added by greencloud's nginx already when the request came through it (twice, browsers refuse the file)
+    if (!require('./devices').viaProxy(req)) res.setHeader('Access-Control-Allow-Origin', '*');
 
     if (req.method === 'HEAD') {
         res.setHeader('Content-Length', stat.size);

@@ -404,6 +404,19 @@ public final class StreamResolver {
             } catch {
                 lastError = error.localizedDescription
             }
+            // the same release through AllDebrid (or another service) when Real-Debrid refused it, as the desktop
+            // app does (rd-flow.js)
+            if let alt = candidate.altStream,
+               let resolved = try? await Api.shared.resolveStream(alt),
+               resolved.success == true, let uStr = resolved.streamUrl, let url = URL(string: uStr) {
+                return ResolvedPlayOutcome(
+                    streamURL: url,
+                    stream: alt,
+                    candidates: ranked,
+                    startPosition: resumePos,
+                    isDeepbrid: false
+                )
+            }
         }
 
         // 3) Deepbrid fallback

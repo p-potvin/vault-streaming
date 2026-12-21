@@ -57,6 +57,12 @@ function addressOf(req, selfIps = localTailnetIps()) {
     return TAILNET.test(ip) && !selfIps.has(ip) ? ip : '';
 }
 
+/** A request greencloud's nginx passed on (streaming.vaultwares.ca), which adds its own CORS headers. */
+function viaProxy(req) {
+    const peer = String(req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+    return (TRUSTED_PROXIES.has(peer) || TRUSTED_PROXIES.has(req.socket.remoteAddress)) && !!req.get('x-real-ip');
+}
+
 function createDevices({ userData, loadSharedSettings, envExtras }) {
     const root = path.join(userData, 'devices');
     const bridges = new Map();   // ip -> IpcBridge
@@ -138,4 +144,4 @@ function createDevices({ userData, loadSharedSettings, envExtras }) {
     return { route, deviceOf, nameOf, flushAll };
 }
 
-module.exports = { createDevices, deviceOf, addressOf, isPerDevice };
+module.exports = { createDevices, deviceOf, addressOf, isPerDevice, viaProxy };
