@@ -33,6 +33,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   searchSubtitles: (data) => ipcRenderer.invoke('subtitles:search', data),
   getSubtitleTranscript: (data) => ipcRenderer.invoke('subtitles:transcript', data),
   getAiTranslatedSubtitles: (data) => ipcRenderer.invoke('subtitles:ai-translated', data),
+  getAiSubtitlesFromCatalog: (data) => ipcRenderer.invoke('subtitles:ai-from-catalog', data),
   onWebmProgress: (cb) => ipcRenderer.on('generate-webm-progress', (_, data) => cb(data)),
   offWebmProgress: () => ipcRenderer.removeAllListeners('generate-webm-progress'),
   normalizeAudio: (videoPath, vaultRoot, transcribe, translateTo, options = {}) => ipcRenderer.invoke('normalize-audio', { videoPath, vaultRoot, transcribe, translateTo, volumeBoost: options.volumeBoost }),

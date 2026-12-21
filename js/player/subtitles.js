@@ -433,6 +433,15 @@ function _aiSource() {
 }
 
 function _aiFrStatusText() {
+    if (_aiFr.state === 'catalog') {
+        if (_aiFr.step === 'translating') {
+            const n = _aiFr.total ? ` ${_aiFr.done || 0}/${_aiFr.total}` : '';
+            return `${t_('aiFrTranslating', 'Translating subtitles…', 'Traduction des sous-titres…')}${n}`;
+        }
+        return _aiFr.step === 'downloading'
+            ? t_('aiFrDownloading', 'Downloading subtitles to translate…', 'Téléchargement des sous-titres à traduire…')
+            : t_('aiFrSearching', 'Looking for subtitles to translate…', 'Recherche de sous-titres à traduire…');
+    }
     if (_aiFr.state === 'waiting') {
         const pct = _aiFr.progress != null ? ` ${_aiFr.progress}%` : '';
         return `${t_('aiFrWaiting', 'Waiting for the AI transcript…', 'En attente de la transcription IA…')}${pct}`;
@@ -493,12 +502,27 @@ function _aiFrRequest() {
 }
 
 async function startFrenchAiSubtitles() {
-    if (['running', 'waiting'].includes(_aiFr.state)) return;
+    if (['running', 'waiting', 'catalog'].includes(_aiFr.state)) return;
     const api = window.electronAPI || {};
-    if (!window._subContext) {
+    const ctx = window._subContext;
+    if (!ctx) {
         window.showToast(t_('aiFrNoSource', 'Nothing to make French AI subtitles from.', 'Rien à partir de quoi faire des sous-titres IA en français.'), 'error');
         return;
     }
+    // A stream: a subtitle file from the catalog (English first) translated through Hugging Face, as the iOS app does
+    // (subtitles:ai-from-catalog, a minute or two). Operator, Sun 20 Dec 2026: the PC's French AI subtitles came only
+    // from the AI transcript, which waits on vault-raggae reading the whole stream, and never came. The transcript stays
+    // the fallback when the catalog has nothing to translate.
+    if (ctx.kind === 'stream' && api.getAiSubtitlesFromCatalog && (ctx.tmdbId || ctx.title)) {
+        _aiFr = { state: 'catalog', gen: _subGen, token: _activateToken, step: 'searching' };
+        renderSubtitleMenu();
+        return _refreshAiFrCatalog();
+    }
+    return _startFromTranscript();
+}
+
+async function _startFromTranscript() {
+    const api = window.electronAPI || {};
     if (!api.getAiTranslatedSubtitles) return _startBetterSubtitles();
     _aiFr = { state: 'waiting', gen: _subGen, token: _activateToken };
     renderSubtitleMenu();
@@ -508,6 +532,47 @@ async function startFrenchAiSubtitles() {
         window.showToast(t_('aiFrFromTranscript', 'French AI subtitles will come from the AI transcript; they show once it is ready.',
                             'Les sous-titres IA en français viendront de la transcription IA; ils s’afficheront une fois prête.'), 'info');
     }
+}
+
+const CATALOG_POLL_MS = 3 * 1000;
+
+/** One look at the catalog translation job; polls itself while it works, falls back to the transcript when it fails. */
+async function _refreshAiFrCatalog() {
+    clearTimeout(_aiFrTimer);
+    const gen = _aiFr.gen;
+    const ctx = window._subContext || {};
+    const req = { tmdbId: ctx.tmdbId, mediaType: ctx.mediaType, season: ctx.season, episode: ctx.episode,
+                  title: ctx.title, year: ctx.year, targetLang: 'fr' };
+    let res;
+    try { res = await window.electronAPI.getAiSubtitlesFromCatalog(req); } catch (e) { res = { state: 'failed', error: e.message }; }
+    if (gen !== _subGen || _aiFr.state !== 'catalog') return null;
+    res = res || { state: 'failed' };
+    if (res.state === 'ready' && res.path) {
+        const pickedSince = _aiFr.token !== _activateToken;
+        _aiFr = { state: 'ready', gen, token: _aiFr.token, cues: res.cues || 0 };
+        const entry = _addToCatalog({ id: 'ai-fr', kind: 'aisub', path: res.path, lang: 'fr', label: _aiFrLabel() });
+        entry.path = res.path;
+        if (!pickedSince) {
+            await activateSubtitle(entry, { userPick: true });
+            window.showToast(t_('aiFrReady', 'French AI subtitles ready — showing them.', 'Sous-titres IA en français prêts — affichés.'), 'success');
+        } else {
+            window.showToast(t_('aiFrAvailable', 'French AI subtitles ready in the subtitles menu.', 'Sous-titres IA en français prêts dans le menu des sous-titres.'), 'info');
+        }
+        renderSubtitleMenu();
+        return 'ready';
+    }
+    if (res.state === 'working') {
+        _aiFr.step = res.step || _aiFr.step;
+        _aiFr.done = res.done || 0;
+        _aiFr.total = res.total || 0;
+        _aiFrTimer = setTimeout(() => _refreshAiFrCatalog(), CATALOG_POLL_MS);
+        renderSubtitleMenu();
+        return 'working';
+    }
+    // failed (no subtitles to translate, or the translation itself): the AI transcript instead
+    console.warn('[subtitles] AI subtitles from the catalog failed, trying the AI transcript:', res.error || res.state);
+    _aiFr = { state: 'idle' };
+    return _startFromTranscript();
 }
 
 /** One look at the French AI subtitles: 'ready' | 'waiting' | 'failed' | 'no-transcript' (a library file) | null (stale). */
@@ -703,7 +768,7 @@ function renderSubtitleMenu() {
     if (aiFrRow) {
         const ready = window._subCatalog.find(e => e.id === 'ai-fr');
         const status = _aiFrStatusText();
-        const running = _aiFr.state === 'running' || _aiFr.state === 'waiting';
+        const running = ['running', 'waiting', 'catalog'].includes(_aiFr.state);
         aiFrRow.replaceChildren(_row('subtitle-option subtitle-ai-option',
             `<span class="subtitle-option-title">✦ ${_esc(_aiFrLabel())}</span>` +
             (status ? `<span class="subtitle-option-meta">${_esc(status)}</span>` : ''),
