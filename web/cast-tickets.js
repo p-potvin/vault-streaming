@@ -35,11 +35,15 @@ function valid(ticket, now = Date.now()) {
 
 /** Express middleware, before the token gate: a /cast/<ticket>/api/hls/... request is let through as /api/hls/...
  *  (req.vwCast = true), with CORS; a /cast/ address without a valid ticket is refused. */
+const { viaProxy } = require('./devices');
+
 function middleware(req, res, next) {
     if (!req.url.startsWith('/cast/')) return next();
     const m = /^\/cast\/([0-9a-f]{32})(\/api\/hls\/.*)$/.exec(req.url);
     if (!m || !valid(m[1])) return res.status(403).type('text/plain').send('Cast ticket missing or expired');
-    res.setHeader('Access-Control-Allow-Origin', '*');
+    // through greencloud's nginx (streaming.vaultwares.ca) the header is added there already: sent twice ("*, *"),
+    // the TV's receiver refused every playlist and never asked for a segment (Sun, 20 Dec 2026)
+    if (!viaProxy(req)) res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Headers', 'Range, Content-Type');
     res.setHeader('Access-Control-Expose-Headers', 'Content-Length, Content-Range');
     if (req.method === 'OPTIONS') return res.status(204).end();

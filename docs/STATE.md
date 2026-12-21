@@ -4,7 +4,7 @@ Read this first every session; update it before you stop. Keep it under about 20
 `docs/state/SESSIONS.md` (newest first) or a dated file under `docs/state/`. Hard rules are in `AGENTS.md`.
 
 Owner: agents
-Last updated: Sun, 20 Dec 2026 (Claude, Clopeux-Desktop session: 2.30.2, iOS app 2.16.2: faster stream open)
+Last updated: Sun, 20 Dec 2026 (Claude, Clopeux-Desktop session: 2.30.3, iOS app 2.16.3: cast CORS, source list)
 
 ## Mandate
 
@@ -34,6 +34,17 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## In flight
 
+- **2.30.3, iOS app 2.16.3** (branch `claude/cast-cors-source-menu`, Sun, 20 Dec 2026). (1) **Cast: TV black, "no media
+  selected"**: greencloud's nginx log showed two receivers. The onn box (100.93.218.48, tailnet) got the playlist (200)
+  four times and never asked for a segment: through `streaming.vaultwares.ca` the response carried
+  `Access-Control-Allow-Origin: *` twice (nginx adds it, the app added it too), which a browser refuses. The app now
+  leaves that header out when greencloud's nginx passed the request on (`web/devices.js` `viaProxy`; the cast route and
+  `/api/media`). The other receiver, an older Chromecast reaching nginx from the home public address, got 403:
+  `streaming.vaultwares.ca` serves the tailnet only; opening `/cast/` to it is the operator's call (not done).
+  (2) **Source list**: a Menu, rebuilt by every position update, closed at once and could not scroll: now a sheet like
+  the subtitles. Picking a source only tried Real-Debrid and, when that failed, said nothing while the old source played
+  on: a magnet-only release now goes through Deepbrid (as the first open does) and a source that does not open says why.
+  Note: the greencloud nginx config is not the one in `web/service/` (the live one adds CORS headers).
 - **2.30.2, iOS app 2.16.2** (branch `claude/faster-stream-open`, Sun, 20 Dec 2026; operator: "Preparing stream" very
   slow). Measured on a debrid link (Dune: Part Two): HLS playlist 9.7 s (ffprobe 6.4 s, then the MKV index 4.8 s), init
   5.1 s, first segment 2.1 s; the iPad's audio probe (another ffprobe, 5.6 s) ran beside it and, when the wanted track

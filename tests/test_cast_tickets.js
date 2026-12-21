@@ -54,6 +54,13 @@ test('no ticket, a wrong one, an expired one, or another route: refused', () => 
     assert.strictEqual((await fetch(`${base}/cast/${ticket}/api/hls/index.m3u8`)).status, 403, 'expired');
 }));
 
+test('through greencloud\'s nginx (it adds CORS itself) the origin header is not sent a second time', () => withServer(async (base) => {
+    const { ticket } = cast.issue();
+    const pl = await fetch(`${base}/cast/${ticket}/api/hls/index.m3u8?src=x`, { headers: { 'x-real-ip': '100.93.218.48' } });
+    assert.strictEqual(pl.status, 200);
+    assert.strictEqual(pl.headers.get('access-control-allow-origin'), null, 'nginx adds it; twice is refused by browsers');
+}));
+
 (async () => {
     let failed = 0;
     for (const [name, fn] of tests) {

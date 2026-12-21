@@ -14,6 +14,7 @@ public struct NativePlayerView: View {
     @State private var barVisible: Bool = true
     @State private var hideBarTask: Task<Void, Never>? = nil
     @State private var showSubtitlePicker: Bool = false
+    @State private var showSourcePicker: Bool = false
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     public init(
@@ -139,6 +140,10 @@ public struct NativePlayerView: View {
                 syncOffset: vm.subtitleSyncOffset
             )
             .modifier(SubtitlePickerDetents())
+        }
+        .sheet(isPresented: $showSourcePicker) {
+            SourcePickerSheet(vm: vm, candidates: vm.currentItem.candidates, currentId: vm.currentItem.sourceStream?.id)
+                .modifier(SubtitlePickerDetents())
         }
     }
 
@@ -299,23 +304,10 @@ public struct NativePlayerView: View {
         }
     }
 
+    // A sheet, not a Menu, for the same reason as the subtitles: the player's position updates rebuilt the Menu, which
+    // closed at once and could not be scrolled (operator, Sun 20 Dec 2026)
     private var streamsMenu: some View {
-        Menu {
-            ForEach(vm.currentItem.candidates.prefix(10)) { cand in
-                Button(action: {
-                    Task { await vm.switchStreamCandidate(cand) }
-                }) {
-                    let prefix = cand.isCached ? "⚡ " : ""
-                    let frTag = cand.isFrench ? " [FR]" : ""
-                    let label = "\(prefix)\(cand.displayQuality)\(frTag) · \(cand.cleanReleaseTitle)"
-                    if vm.currentItem.sourceStream?.id == cand.id {
-                        Label(label, systemImage: "checkmark")
-                    } else {
-                        Text(label)
-                    }
-                }
-            }
-        } label: {
+        Button(action: { showSourcePicker = true }) {
             Image(systemName: "slider.horizontal.3")
                 .font(.system(size: 15))
                 .foregroundColor(.white)
@@ -634,6 +626,60 @@ private struct PlayerControllerRepresentable: UIViewControllerRepresentable {
 // MARK: - Subtitle Picker
 
 /// Every subtitle track, grouped by language (the one set in Settings first), in a list that keeps its scroll position.
+/// The sources found for this title, best first; the one playing is checked. Picking one closes the sheet and opens it.
+private struct SourcePickerSheet: View {
+    let vm: PlayerViewModel
+    let candidates: [TorrentStream]
+    let currentId: String?
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(candidates.prefix(40)) { cand in
+                    Button(action: {
+                        dismiss()
+                        Task { await vm.switchStreamCandidate(cand) }
+                    }) {
+                        HStack(alignment: .top, spacing: 10) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack(spacing: 6) {
+                                    if cand.isCached { Image(systemName: "bolt.fill").foregroundColor(.yellow) }
+                                    Text(cand.displayQuality).font(.subheadline.weight(.semibold))
+                                    if cand.isFrench {
+                                        Text("FR").font(.caption2.weight(.bold))
+                                            .padding(.horizontal, 5).padding(.vertical, 1)
+                                            .background(Theme.accent.opacity(0.25)).clipShape(Capsule())
+                                    }
+                                    if let size = cand.size, !size.isEmpty {
+                                        Text(size).font(.caption).foregroundColor(.secondary)
+                                    }
+                                }
+                                Text(cand.cleanReleaseTitle)
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                                    .lineLimit(2)
+                            }
+                            Spacer()
+                            if cand.id == currentId {
+                                Image(systemName: "checkmark").foregroundColor(Theme.accent)
+                            }
+                        }
+                    }
+                    .foregroundColor(.primary)
+                }
+            }
+            .navigationTitle(tr("Sources", "Sources"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(tr("Done", "OK")) { dismiss() }
+                }
+            }
+        }
+    }
+}
+
 private struct SubtitlePickerSheet: View {
     let vm: PlayerViewModel
     let tracks: [SubtitleTrack]
