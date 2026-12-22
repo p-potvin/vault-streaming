@@ -167,7 +167,26 @@ public final class PlayerViewModel: NSObject, ObservableObject {
             subtitle: isSeriesEpisode ? headerTitle : nil,
             posterURL: poster,
             position: lastResumeAt,
-            duration: currentDuration
+            duration: currentDuration,
+            subtitles: castSubtitles()
+        )
+    }
+
+    private func castSubtitles() -> CastManager.Subtitles? {
+        guard let id = selectedSubtitleId, !activeCues.isEmpty else { return nil }
+        let language: String?
+        switch id {
+        case "ai_transcript": language = transcriptStatus?.lang
+        case "ai_catalog": language = aiSubtitleStatus?.lang
+        default: language = subtitleTracks.first(where: { $0.id == id })?.language
+        }
+        return CastManager.Subtitles(
+            trackId: id,
+            cues: activeCues,
+            offset: subtitleSyncOffset,
+            language: language,
+            name: language.flatMap { Locale.current.localizedString(forLanguageCode: $0) } ?? tr("Subtitles", "Sous-titres"),
+            isComplete: id != "ai_transcript" || transcriptStatus?.partial != true
         )
     }
 
@@ -755,6 +774,7 @@ public final class PlayerViewModel: NSObject, ObservableObject {
         selectedSubtitleId = nil
         activeCues = []
         activeSubtitleText = nil
+        CastManager.shared.subtitlesChanged()
     }
 
     public func selectAiTranscript() async {
@@ -798,6 +818,7 @@ public final class PlayerViewModel: NSObject, ObservableObject {
                 at: self.currentPosition,
                 offset: self.subtitleSyncOffset
             )
+            CastManager.shared.subtitlesChanged()
         } catch {
             showTransientBanner(tr("Could not read subtitle file.", "Impossible de lire ce fichier de sous-titres."))
         }
@@ -806,6 +827,7 @@ public final class PlayerViewModel: NSObject, ObservableObject {
     public func shiftSubtitleSync(_ delta: Double) {
         subtitleSyncOffset = (subtitleSyncOffset + delta).rounded(toPlaces: 2)
         activeSubtitleText = WebVTTParser.activeCue(in: activeCues, at: currentPosition, offset: subtitleSyncOffset)
+        CastManager.shared.subtitlesChanged()
     }
 
     // MARK: - Stream Switching & Dead-Link Reload

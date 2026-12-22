@@ -4,7 +4,7 @@ Read this first every session; update it before you stop. Keep it under about 20
 `docs/state/SESSIONS.md` (newest first) or a dated file under `docs/state/`. Hard rules are in `AGENTS.md`.
 
 Owner: agents
-Last updated: Sun, 20 Dec 2026 (Claude, Clopeux-Desktop session: 2.30.3, iOS app 2.16.3: cast CORS, source list)
+Last updated: Tue, 22 Dec 2026 (Claude, cloud session: 2.30.4, iOS app 2.16.4: subtitles on the TV while casting)
 
 ## Mandate
 
@@ -34,6 +34,18 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## In flight
 
+- **2.30.4, iOS app 2.16.4** (branch `vw-claude/youthful-darwin-rhdwla`, Tue, 22 Dec 2026). (1) **Subtitles on the TV
+  while casting**: the app draws its captions over its own player, so the TV never had them. It now uploads the cues it
+  shows as WebVTT, delay applied (invoke `cast:subtitles`, kept in memory with the ticket), and gives the TV
+  `/cast/<ticket>/subs/<id>.vtt` as a `GCKMediaTrack`, active from the load. Tracks only go to the TV with the media: a
+  new track or delay reloads the same stream where the TV is (1.2 s after the last tap); off / on only switches the
+  track; a growing AI transcript reloads only when the TV nears the last line it has. (2) The "Playing on <TV>" card was
+  over the player's play button: now one line under the top bar.
+  **Needs both** the web server on Clopeux-Desktop pulled and restarted, and a new iOS build (the operator starts it).
+  Checked: `test_cast_tickets.js` 5/5; `CastManager.swift` and `WebVTTParser.swift` compiled with Swift 5.8 on Linux
+  against hand-written stand-ins for the Cast SDK, 15 scenarios. Not checked: an Xcode build against the real SDK, a
+  real TV, the card on a screen. Known: the player's own play button, now reachable while casting, plays on the
+  iPad / iPhone, not on the TV.
 - **2.30.3, iOS app 2.16.3** (branch `claude/cast-cors-source-menu`, Sun, 20 Dec 2026). (1) **Cast: TV black, "no media
   selected"**: greencloud's nginx log showed two receivers. The onn box (100.93.218.48, tailnet) got the playlist (200)
   four times and never asked for a segment: through `streaming.vaultwares.ca` the response carried

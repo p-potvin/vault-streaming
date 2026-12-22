@@ -35,8 +35,8 @@ public struct NativePlayerView: View {
                 .ignoresSafeArea()
                 .simultaneousGesture(TapGesture().onEnded { showBarForAWhile() })
 
-            // Subtitles Overlay
-            if let subText = vm.activeSubtitleText, !subText.isEmpty {
+            // Subtitles Overlay (on the TV while casting)
+            if !cast.isCasting, let subText = vm.activeSubtitleText, !subText.isEmpty {
                 VStack {
                     Spacer()
                     Text(subText)
@@ -62,15 +62,14 @@ public struct NativePlayerView: View {
                 if let banner = vm.statusBanner {
                     statusPill(banner)
                 }
+                // Playing on a Cast device: this player waits paused
+                if cast.isCasting {
+                    castingCard
+                }
                 Spacer()
             }
             .padding(.top, geo.size.height > geo.size.width ? 104 : 52)
             .padding(.horizontal, 16)
-
-            // Playing on a Cast device: this player waits paused
-            if cast.isCasting {
-                castingCard
-            }
 
             // Loading / Error States
             if cast.isCasting {
@@ -317,27 +316,34 @@ public struct NativePlayerView: View {
         }
     }
 
+    /// One line under the top bar: in the middle it covered the player's own play button (operator, Tue 22 Dec 2026).
     private var castingCard: some View {
-        VStack(spacing: 12) {
+        HStack(spacing: 10) {
             Image(systemName: "tv")
-                .font(.system(size: 34))
+                .font(.system(size: 15))
                 .foregroundColor(Theme.accent)
-            Text(cast.deviceName.map { tr("Playing on \($0)", "Lecture sur \($0)") } ?? tr("Playing on the TV", "Lecture sur la télé"))
-                .font(.headline)
-                .foregroundColor(.white)
-            if let err = cast.lastError {
-                Text(err)
-                    .font(.caption)
-                    .foregroundColor(Theme.textSecondary)
-                    .multilineTextAlignment(.center)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(cast.deviceName.map { tr("Playing on \($0)", "Lecture sur \($0)") } ?? tr("Playing on the TV", "Lecture sur la télé"))
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(.white)
+                if let err = cast.lastError {
+                    Text(err)
+                        .font(.caption2)
+                        .foregroundColor(Theme.textSecondary)
+                }
             }
+            .lineLimit(1)
             Button(tr("Play here instead", "Lire ici plutôt")) {
                 cast.stopCasting()
             }
+            .font(.caption.weight(.semibold))
             .buttonStyle(.borderedProminent)
+            .controlSize(.small)
             .tint(Theme.accent)
         }
-        .padding(22)
+        .padding(.leading, 12)
+        .padding(.trailing, 6)
+        .padding(.vertical, 6)
         .background(Color.black.opacity(0.82))
         .cornerRadius(Theme.radiusMedium)
     }

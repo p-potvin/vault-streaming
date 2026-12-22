@@ -65,6 +65,34 @@ public enum WebVTTParser {
         return matching.map(\.text).joined(separator: "\n")
     }
 
+    /// The cues as a WebVTT file for a Cast device, each shifted by `offset` (the same sense as `activeCue`: shown at
+    /// `start + offset`). nil when nothing is left to show.
+    public static func write(_ cues: [SubtitleCue], offset: Double = 0) -> String? {
+        var blocks: [String] = []
+        for cue in cues {
+            let start = max(0, cue.startTime + offset)
+            let end = cue.endTime + offset
+            guard end > start else { continue }
+            // a blank line would end the cue early
+            let text = cue.text
+                .components(separatedBy: "\n")
+                .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+                .joined(separator: "\n")
+                .replacingOccurrences(of: "&", with: "&amp;")
+                .replacingOccurrences(of: "<", with: "&lt;")
+                .replacingOccurrences(of: ">", with: "&gt;")
+            guard !text.isEmpty else { continue }
+            blocks.append("\(timestamp(start)) --> \(timestamp(end))\n\(text)")
+        }
+        guard !blocks.isEmpty else { return nil }
+        return "WEBVTT\n\n" + blocks.joined(separator: "\n\n") + "\n"
+    }
+
+    private static func timestamp(_ seconds: Double) -> String {
+        let ms = Int((seconds * 1000).rounded())
+        return String(format: "%02d:%02d:%02d.%03d", ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000)
+    }
+
     private static func parseTimingLine(_ line: String) -> (Double, Double)? {
         let parts = line.components(separatedBy: "-->")
         guard parts.count >= 2 else { return nil }

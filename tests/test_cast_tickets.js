@@ -61,6 +61,36 @@ test('through greencloud\'s nginx (it adds CORS itself) the origin header is not
     assert.strictEqual(pl.headers.get('access-control-allow-origin'), null, 'nginx adds it; twice is refused by browsers');
 }));
 
+const VTT = 'WEBVTT\n\n00:00:01.000 --> 00:00:02.500\nDéjà vu\n';
+
+test('subtitles sent for a ticket: WebVTT with CORS, no token, only on that ticket', () => withServer(async (base) => {
+    const { ticket } = cast.issue();
+    const { path: p } = cast.addSubtitles(ticket, VTT);
+    const r = await fetch(base + p);
+    assert.strictEqual(r.status, 200);
+    assert.match(r.headers.get('content-type'), /^text\/vtt; charset=utf-8$/i);
+    assert.strictEqual(r.headers.get('access-control-allow-origin'), '*');
+    assert.strictEqual(await r.text(), VTT);
+    assert.strictEqual((await fetch(base + p, { method: 'OPTIONS' })).status, 204);
+    const proxied = await fetch(base + p, { headers: { 'x-real-ip': '100.93.218.48' } });
+    assert.strictEqual(proxied.headers.get('access-control-allow-origin'), null, 'nginx adds it');
+    const other = cast.issue().ticket;
+    assert.strictEqual((await fetch(base + p.replace(ticket, other))).status, 404);
+    cast._tickets.set(ticket, Date.now() - 1);
+    assert.strictEqual((await fetch(base + p)).status, 403, 'expired with the ticket');
+}));
+
+test('subtitles: a dead ticket or something else than WebVTT is refused; only the last few are kept', () => withServer(async (base) => {
+    const { ticket } = cast.issue();
+    assert.throws(() => cast.addSubtitles('0'.repeat(32), VTT), /ticket/);
+    assert.throws(() => cast.addSubtitles(ticket, '1\n00:00:01,000 --> 00:00:02,000\nsrt'), /WebVTT/);
+    assert.throws(() => cast.addSubtitles(ticket, undefined), /WebVTT/);
+    assert.throws(() => cast.addSubtitles(ticket, 'WEBVTT\n' + 'x'.repeat(4 * 1024 * 1024)), /large/);
+    const paths = Array.from({ length: 5 }, () => cast.addSubtitles(ticket, VTT).path);
+    assert.strictEqual((await fetch(base + paths[0])).status, 404);
+    assert.strictEqual((await fetch(base + paths[4])).status, 200);
+}));
+
 (async () => {
     let failed = 0;
     for (const [name, fn] of tests) {

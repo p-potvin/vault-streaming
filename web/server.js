@@ -146,7 +146,7 @@ if (!TOKEN && HOST !== '127.0.0.1' && HOST !== 'localhost') {
     process.exit(1);
 }
 
-// a Google Cast device playing what the iOS app sent it: a ticket in the path, HLS routes only (web/cast-tickets.js)
+// a Google Cast device playing what the iOS app sent it: a ticket in the path, HLS and its subtitles only (web/cast-tickets.js)
 const castTickets = require('./cast-tickets');
 app.use(castTickets.middleware);
 
@@ -265,6 +265,11 @@ app.post('/api/invoke', async (req, res) => {
         return res.status(400).json({ ok: false, error: 'Missing channel' });
     }
     if (channel === 'cast:ticket') return res.json({ ok: true, result: castTickets.issue() });
+    if (channel === 'cast:subtitles') {
+        const [{ ticket, vtt } = {}] = Array.isArray(args) ? args : [];
+        try { return res.json({ ok: true, result: castTickets.addSubtitles(ticket, vtt) }); }
+        catch (e) { return res.json({ ok: false, error: e.message }); }
+    }
     const clientId = req.get('x-vw-client') || 'anonymous';
     const skipped = momentsGuard.skipIndexing(req, channel);
     if (skipped) return res.type('application/json').send(encode({ ok: true, result: skipped }));
