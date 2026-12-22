@@ -43,9 +43,10 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
   over the player's play button: now one line under the top bar.
   **Needs both** the web server on Clopeux-Desktop pulled and restarted, and a new iOS build (the operator starts it).
   Checked: `test_cast_tickets.js` 5/5; `CastManager.swift` and `WebVTTParser.swift` compiled with Swift 5.8 on Linux
-  against hand-written stand-ins for the Cast SDK, 15 scenarios. Not checked: an Xcode build against the real SDK, a
-  real TV, the card on a screen. Known: the player's own play button, now reachable while casting, plays on the
-  iPad / iPhone, not on the TV.
+  against hand-written stand-ins for the Cast SDK, 21 scenarios. Not checked: an Xcode build against the real SDK, a
+  real TV, the layout on a screen. (3) **The phone is the TV's remote while casting**: the player's own controls only
+  drive this device, so they are hidden and `castControls` (same layout: close, play / pause, 10 s skips, seek bar)
+  drives the TV; lock screen and headset commands too. Closing the player leaves the TV playing, as before.
 - **2.30.3, iOS app 2.16.3** (branch `claude/cast-cors-source-menu`, Sun, 20 Dec 2026). (1) **Cast: TV black, "no media
   selected"**: greencloud's nginx log showed two receivers. The onn box (100.93.218.48, tailnet) got the playlist (200)
   four times and never asked for a segment: through `streaming.vaultwares.ca` the response carried

@@ -59,6 +59,10 @@ final class CastManager: ObservableObject {
     @Published private(set) var deviceName: String? = nil
     /// Where the TV is in the title (seconds), read every second while casting.
     @Published private(set) var remotePosition: Double = 0
+    /// The TV is paused (or has stopped): the player's button shows "play".
+    @Published private(set) var isRemotePaused: Bool = false
+    /// The title's length as the TV reports it, 0 until it does.
+    @Published private(set) var remoteDuration: Double = 0
     @Published var lastError: String? = nil
 
     var isCasting: Bool { castState == .connected }
@@ -71,6 +75,8 @@ final class CastManager: ObservableObject {
     private var positionTimer: Timer? = nil
     private var loaded: Loaded? = nil
     private var loadGeneration = 0
+    /// After a command, the TV reports its old state for a moment: what was asked for stands until then.
+    private var holdStatusUntil: Date = .distantPast
     private var lastLinesCheck: Date = .distantPast
     private var subtitleTask: Task<Void, Never>? = nil
 
@@ -106,6 +112,8 @@ final class CastManager: ObservableObject {
             stopPositionTimer()
             let pos = remotePosition
             loaded = nil
+            isRemotePaused = false
+            remoteDuration = 0
             subtitleTask?.cancel()
             onCastEnded?(pos)
         }
@@ -120,6 +128,34 @@ final class CastManager: ObservableObject {
         if let now = mediaProvider?(), now.key == media.key, now.subtitles?.key != media.subtitles?.key {
             await syncSubtitles()
         }
+    }
+
+    // MARK: - Playback on the TV
+
+    func setPaused(_ paused: Bool) {
+        guard isCasting, let client = sessionManager.currentCastSession?.remoteMediaClient else { return }
+        if paused {
+            client.pause()
+        } else if let status = client.mediaStatus, status.playerState != .idle {
+            client.play()
+        } else {
+            // finished or stopped there: nothing left to resume, so the title is sent again
+            guard let media = mediaProvider?() else { return }
+            let length = max(media.duration, remoteDuration)
+            let finished = length > 0 && remotePosition > length - 30
+            Task { await load(media, position: finished ? 0 : remotePosition, autoplay: true, reusing: loaded) }
+        }
+        isRemotePaused = paused
+        holdStatusUntil = Date().addingTimeInterval(2)
+    }
+
+    func seek(to seconds: Double) {
+        guard isCasting, let client = sessionManager.currentCastSession?.remoteMediaClient else { return }
+        let options = GCKMediaSeekOptions()
+        options.interval = max(0, seconds)
+        client.seek(with: options)
+        remotePosition = max(0, seconds)
+        holdStatusUntil = Date().addingTimeInterval(2)
     }
 
     // MARK: - Subtitles
@@ -151,8 +187,7 @@ final class CastManager: ObservableObject {
             client.setActiveTrackIDs([NSNumber(value: Self.subtitleTrackID)])
             guard needsMoreLines(subs, current) else { return }
         }
-        let paused = client.mediaStatus?.playerState == .paused
-        await load(media, position: remotePosition, autoplay: !paused, reusing: current)
+        await load(media, position: remotePosition, autoplay: !isRemotePaused, reusing: current)
     }
 
     /// A transcript grows while the film plays. Each reload interrupts the TV, so only when it nears the last line it
@@ -244,6 +279,8 @@ final class CastManager: ObservableObject {
         )
         client.loadMedia(with: request.build())
         remotePosition = position
+        isRemotePaused = !autoplay
+        holdStatusUntil = Date().addingTimeInterval(4)
     }
 
     /// Stops the TV and ends the session (the player then takes over where the TV was).
@@ -291,6 +328,12 @@ final class CastManager: ObservableObject {
                 // the TV still reports the stream before this one: its position is not ours
                 if let ticket = manager.loaded?.ticket, let url = status.mediaInformation?.contentURL?.absoluteString,
                    url.contains("/cast/"), !url.contains(ticket) { return }
+                if let d = status.mediaInformation?.streamDuration, d.isFinite, d > 0, d != manager.remoteDuration {
+                    manager.remoteDuration = d
+                }
+                guard Date() >= manager.holdStatusUntil else { return }
+                let paused = status.playerState == .paused || status.playerState == .idle
+                if paused != manager.isRemotePaused { manager.isRemotePaused = paused }
                 let p = client.approximateStreamPosition()
                 if p.isFinite && p > 0 { manager.remotePosition = p }
                 manager.checkForMoreLines()

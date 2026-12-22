@@ -1192,19 +1192,25 @@ public final class PlayerViewModel: NSObject, ObservableObject {
 
         commandCenter.playCommand.isEnabled = true
         let playToken = commandCenter.playCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.player?.play() }
+            Task { @MainActor in
+                if CastManager.shared.isCasting { CastManager.shared.setPaused(false) } else { self?.player?.play() }
+            }
             return .success
         }
 
         commandCenter.pauseCommand.isEnabled = true
         let pauseToken = commandCenter.pauseCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.player?.pause() }
+            Task { @MainActor in
+                if CastManager.shared.isCasting { CastManager.shared.setPaused(true) } else { self?.player?.pause() }
+            }
             return .success
         }
 
         commandCenter.togglePlayPauseCommand.isEnabled = true
         let toggleToken = commandCenter.togglePlayPauseCommand.addTarget { [weak self] _ in
             Task { @MainActor [weak self] in
+                let cast = CastManager.shared
+                if cast.isCasting { return cast.setPaused(!cast.isRemotePaused) }
                 guard let player = self?.player else { return }
                 if player.timeControlStatus == .playing {
                     player.pause()
@@ -1219,6 +1225,8 @@ public final class PlayerViewModel: NSObject, ObservableObject {
         commandCenter.skipForwardCommand.preferredIntervals = [10]
         let fwdToken = commandCenter.skipForwardCommand.addTarget { [weak self] _ in
             Task { @MainActor [weak self] in
+                let cast = CastManager.shared
+                if cast.isCasting { return cast.seek(to: cast.remotePosition + 10) }
                 guard let player = self?.player else { return }
                 let target = CMTimeAdd(player.currentTime(), CMTime(seconds: 10, preferredTimescale: 600))
                 _ = await player.seek(to: target)
@@ -1230,6 +1238,8 @@ public final class PlayerViewModel: NSObject, ObservableObject {
         commandCenter.skipBackwardCommand.preferredIntervals = [10]
         let bwdToken = commandCenter.skipBackwardCommand.addTarget { [weak self] _ in
             Task { @MainActor [weak self] in
+                let cast = CastManager.shared
+                if cast.isCasting { return cast.seek(to: cast.remotePosition - 10) }
                 guard let player = self?.player else { return }
                 let target = CMTimeSubtract(player.currentTime(), CMTime(seconds: 10, preferredTimescale: 600))
                 _ = await player.seek(to: target)
@@ -1243,6 +1253,7 @@ public final class PlayerViewModel: NSObject, ObservableObject {
                 return .commandFailed
             }
             Task { @MainActor [weak self] in
+                if CastManager.shared.isCasting { return CastManager.shared.seek(to: posEvent.positionTime) }
                 guard let player = self?.player else { return }
                 _ = await player.seek(to: CMTime(seconds: posEvent.positionTime, preferredTimescale: 600))
             }
