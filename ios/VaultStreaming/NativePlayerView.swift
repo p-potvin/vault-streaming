@@ -15,6 +15,8 @@ public struct NativePlayerView: View {
     @State private var hideBarTask: Task<Void, Never>? = nil
     @State private var showSubtitlePicker: Bool = false
     @State private var showSourcePicker: Bool = false
+    /// Where the finger is on the TV's seek bar, nil when it is not being dragged
+    @State private var castScrub: Double? = nil
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     public init(
@@ -31,12 +33,12 @@ public struct NativePlayerView: View {
             Color.black
                 .ignoresSafeArea()
 
-            PlayerControllerRepresentable(player: vm.player)
+            PlayerControllerRepresentable(player: vm.player, showsControls: !cast.isCasting)
                 .ignoresSafeArea()
                 .simultaneousGesture(TapGesture().onEnded { showBarForAWhile() })
 
-            // Subtitles Overlay
-            if let subText = vm.activeSubtitleText, !subText.isEmpty {
+            // Subtitles Overlay (on the TV while casting)
+            if !cast.isCasting, let subText = vm.activeSubtitleText, !subText.isEmpty {
                 VStack {
                     Spacer()
                     Text(subText)
@@ -53,24 +55,28 @@ public struct NativePlayerView: View {
                 .allowsHitTesting(false)
             }
 
+            // The TV's controls, in place of the player's own
+            if cast.isCasting {
+                castControls(upright: geo.size.height > geo.size.width)
+            }
+
             // Top Toolbar & Status Banners. Upright, the bar sits below the player's own top controls, not on them.
             VStack(spacing: 10) {
                 topControlsRow
-                    .opacity(barVisible ? 1 : 0)
-                    .allowsHitTesting(barVisible)
+                    .opacity(barVisible || cast.isCasting ? 1 : 0)
+                    .allowsHitTesting(barVisible || cast.isCasting)
                     .simultaneousGesture(TapGesture().onEnded { showBarForAWhile() })
                 if let banner = vm.statusBanner {
                     statusPill(banner)
+                }
+                // Playing on a Cast device: this player waits paused
+                if cast.isCasting {
+                    castingCard
                 }
                 Spacer()
             }
             .padding(.top, geo.size.height > geo.size.width ? 104 : 52)
             .padding(.horizontal, 16)
-
-            // Playing on a Cast device: this player waits paused
-            if cast.isCasting {
-                castingCard
-            }
 
             // Loading / Error States
             if cast.isCasting {
@@ -317,27 +323,108 @@ public struct NativePlayerView: View {
         }
     }
 
-    private var castingCard: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "tv")
-                .font(.system(size: 34))
-                .foregroundColor(Theme.accent)
-            Text(cast.deviceName.map { tr("Playing on \($0)", "Lecture sur \($0)") } ?? tr("Playing on the TV", "Lecture sur la télé"))
-                .font(.headline)
-                .foregroundColor(.white)
-            if let err = cast.lastError {
-                Text(err)
-                    .font(.caption)
-                    .foregroundColor(Theme.textSecondary)
-                    .multilineTextAlignment(.center)
+    // MARK: - Casting
+
+    /// The player's own controls, driving the TV: the phone is the remote while casting (operator, Tue 22 Dec 2026).
+    /// Laid out like them: close at the top left, play / pause and 10 s skips in the middle, the seek bar at the bottom.
+    private func castControls(upright: Bool) -> some View {
+        let length = max(vm.currentDuration, cast.remoteDuration)
+        let position = castScrub ?? cast.remotePosition
+        return ZStack {
+            Color.black.opacity(0.55)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+
+            HStack(spacing: 44) {
+                castButton("gobackward.10", size: 28, label: tr("Back 10 seconds", "Reculer de 10 secondes")) {
+                    cast.seek(to: cast.remotePosition - 10)
+                }
+                castButton(cast.isRemotePaused ? "play.fill" : "pause.fill", size: 44,
+                           label: cast.isRemotePaused ? tr("Play", "Lecture") : tr("Pause", "Pause")) {
+                    cast.setPaused(!cast.isRemotePaused)
+                }
+                castButton("goforward.10", size: 28, label: tr("Forward 10 seconds", "Avancer de 10 secondes")) {
+                    cast.seek(to: cast.remotePosition + 10)
+                }
             }
+
+            VStack {
+                HStack {
+                    // the TV keeps playing, as when any player is closed while casting
+                    castButton("xmark", size: 17, label: L10n.close) { vm.cleanup() }
+                    Spacer()
+                }
+                Spacer()
+                HStack(spacing: 10) {
+                    Text(clock(position))
+                    Slider(
+                        value: Binding(get: { min(position, max(length, 1)) }, set: { castScrub = $0 }),
+                        in: 0...max(length, 1),
+                        onEditingChanged: { editing in
+                            guard !editing, let target = castScrub else { return }
+                            cast.seek(to: target)
+                            castScrub = nil
+                        }
+                    )
+                    .tint(Theme.accent)
+                    .disabled(length <= 0)
+                    Text(length > 0 ? clock(length) : "--:--")
+                }
+                .font(.caption.monospacedDigit())
+                .foregroundColor(.white)
+            }
+            .padding(.top, upright ? 56 : 8)
+            .padding(.bottom, upright ? 44 : 24)
+            .padding(.horizontal, 16)
+        }
+    }
+
+    private func castButton(_ icon: String, size: CGFloat, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: size, weight: .semibold))
+                .foregroundColor(.white)
+                .frame(width: max(44, size + 20), height: max(44, size + 20))
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(label)
+    }
+
+    private func clock(_ seconds: Double) -> String {
+        let s = Int(max(0, seconds))
+        return s >= 3600
+            ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
+            : String(format: "%d:%02d", s / 60, s % 60)
+    }
+
+    /// One line under the top bar: in the middle it covered the player's own play button (operator, Tue 22 Dec 2026).
+    private var castingCard: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "tv")
+                .font(.system(size: 15))
+                .foregroundColor(Theme.accent)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(cast.deviceName.map { tr("Playing on \($0)", "Lecture sur \($0)") } ?? tr("Playing on the TV", "Lecture sur la télé"))
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(.white)
+                if let err = cast.lastError {
+                    Text(err)
+                        .font(.caption2)
+                        .foregroundColor(Theme.textSecondary)
+                }
+            }
+            .lineLimit(1)
             Button(tr("Play here instead", "Lire ici plutôt")) {
                 cast.stopCasting()
             }
+            .font(.caption.weight(.semibold))
             .buttonStyle(.borderedProminent)
+            .controlSize(.small)
             .tint(Theme.accent)
         }
-        .padding(22)
+        .padding(.leading, 12)
+        .padding(.trailing, 6)
+        .padding(.vertical, 6)
         .background(Color.black.opacity(0.82))
         .cornerRadius(Theme.radiusMedium)
     }
@@ -606,10 +693,12 @@ public struct NativePlayerView: View {
 
 private struct PlayerControllerRepresentable: UIViewControllerRepresentable {
     let player: AVPlayer?
+    /// Off while casting: these controls only drive this device's player (castControls stands in for them)
+    let showsControls: Bool
 
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let controller = AVPlayerViewController()
-        controller.showsPlaybackControls = true
+        controller.showsPlaybackControls = showsControls
         controller.allowsPictureInPicturePlayback = true
         controller.canStartPictureInPictureAutomaticallyFromInline = true
         controller.player = player
@@ -619,6 +708,9 @@ private struct PlayerControllerRepresentable: UIViewControllerRepresentable {
     func updateUIViewController(_ uiViewController: AVPlayerViewController, context: Context) {
         if uiViewController.player !== player {
             uiViewController.player = player
+        }
+        if uiViewController.showsPlaybackControls != showsControls {
+            uiViewController.showsPlaybackControls = showsControls
         }
     }
 }

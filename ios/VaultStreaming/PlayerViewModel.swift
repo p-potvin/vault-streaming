@@ -167,7 +167,26 @@ public final class PlayerViewModel: NSObject, ObservableObject {
             subtitle: isSeriesEpisode ? headerTitle : nil,
             posterURL: poster,
             position: lastResumeAt,
-            duration: currentDuration
+            duration: currentDuration,
+            subtitles: castSubtitles()
+        )
+    }
+
+    private func castSubtitles() -> CastManager.Subtitles? {
+        guard let id = selectedSubtitleId, !activeCues.isEmpty else { return nil }
+        let language: String?
+        switch id {
+        case "ai_transcript": language = transcriptStatus?.lang
+        case "ai_catalog": language = aiSubtitleStatus?.lang
+        default: language = subtitleTracks.first(where: { $0.id == id })?.language
+        }
+        return CastManager.Subtitles(
+            trackId: id,
+            cues: activeCues,
+            offset: subtitleSyncOffset,
+            language: language,
+            name: language.flatMap { Locale.current.localizedString(forLanguageCode: $0) } ?? tr("Subtitles", "Sous-titres"),
+            isComplete: id != "ai_transcript" || transcriptStatus?.partial != true
         )
     }
 
@@ -755,6 +774,7 @@ public final class PlayerViewModel: NSObject, ObservableObject {
         selectedSubtitleId = nil
         activeCues = []
         activeSubtitleText = nil
+        CastManager.shared.subtitlesChanged()
     }
 
     public func selectAiTranscript() async {
@@ -798,6 +818,7 @@ public final class PlayerViewModel: NSObject, ObservableObject {
                 at: self.currentPosition,
                 offset: self.subtitleSyncOffset
             )
+            CastManager.shared.subtitlesChanged()
         } catch {
             showTransientBanner(tr("Could not read subtitle file.", "Impossible de lire ce fichier de sous-titres."))
         }
@@ -806,6 +827,7 @@ public final class PlayerViewModel: NSObject, ObservableObject {
     public func shiftSubtitleSync(_ delta: Double) {
         subtitleSyncOffset = (subtitleSyncOffset + delta).rounded(toPlaces: 2)
         activeSubtitleText = WebVTTParser.activeCue(in: activeCues, at: currentPosition, offset: subtitleSyncOffset)
+        CastManager.shared.subtitlesChanged()
     }
 
     // MARK: - Stream Switching & Dead-Link Reload
@@ -1170,19 +1192,25 @@ public final class PlayerViewModel: NSObject, ObservableObject {
 
         commandCenter.playCommand.isEnabled = true
         let playToken = commandCenter.playCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.player?.play() }
+            Task { @MainActor in
+                if CastManager.shared.isCasting { CastManager.shared.setPaused(false) } else { self?.player?.play() }
+            }
             return .success
         }
 
         commandCenter.pauseCommand.isEnabled = true
         let pauseToken = commandCenter.pauseCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.player?.pause() }
+            Task { @MainActor in
+                if CastManager.shared.isCasting { CastManager.shared.setPaused(true) } else { self?.player?.pause() }
+            }
             return .success
         }
 
         commandCenter.togglePlayPauseCommand.isEnabled = true
         let toggleToken = commandCenter.togglePlayPauseCommand.addTarget { [weak self] _ in
             Task { @MainActor [weak self] in
+                let cast = CastManager.shared
+                if cast.isCasting { return cast.setPaused(!cast.isRemotePaused) }
                 guard let player = self?.player else { return }
                 if player.timeControlStatus == .playing {
                     player.pause()
@@ -1197,6 +1225,8 @@ public final class PlayerViewModel: NSObject, ObservableObject {
         commandCenter.skipForwardCommand.preferredIntervals = [10]
         let fwdToken = commandCenter.skipForwardCommand.addTarget { [weak self] _ in
             Task { @MainActor [weak self] in
+                let cast = CastManager.shared
+                if cast.isCasting { return cast.seek(to: cast.remotePosition + 10) }
                 guard let player = self?.player else { return }
                 let target = CMTimeAdd(player.currentTime(), CMTime(seconds: 10, preferredTimescale: 600))
                 _ = await player.seek(to: target)
@@ -1208,6 +1238,8 @@ public final class PlayerViewModel: NSObject, ObservableObject {
         commandCenter.skipBackwardCommand.preferredIntervals = [10]
         let bwdToken = commandCenter.skipBackwardCommand.addTarget { [weak self] _ in
             Task { @MainActor [weak self] in
+                let cast = CastManager.shared
+                if cast.isCasting { return cast.seek(to: cast.remotePosition - 10) }
                 guard let player = self?.player else { return }
                 let target = CMTimeSubtract(player.currentTime(), CMTime(seconds: 10, preferredTimescale: 600))
                 _ = await player.seek(to: target)
@@ -1221,6 +1253,7 @@ public final class PlayerViewModel: NSObject, ObservableObject {
                 return .commandFailed
             }
             Task { @MainActor [weak self] in
+                if CastManager.shared.isCasting { return CastManager.shared.seek(to: posEvent.positionTime) }
                 guard let player = self?.player else { return }
                 _ = await player.seek(to: CMTime(seconds: posEvent.positionTime, preferredTimescale: 600))
             }
