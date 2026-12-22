@@ -483,9 +483,17 @@ async function castSearch(q, { limit = 5, timeoutMs = 15000 } = {}) {
 
 /** One person and their credits (GET /v1/cast/person/{id}: "tmdb:6384" or a person id), each credit named (title,
  *  year, category, poster_url). null when the cast catalog does not know them or did not answer. */
-async function castPerson(personId, { credits = 300, timeoutMs = 30000 } = {}) {
+async function castPerson(personId, { credits = 300, offset = 0, timeoutMs = 30000 } = {}) {
     if (!personId) return null;
-    return call('GET', `/v1/cast/person/${encodeURIComponent(String(personId)).replace(/%3A/gi, ':')}?credits=${credits}`,
+    return call('GET', `/v1/cast/person/${encodeURIComponent(String(personId)).replace(/%3A/gi, ':')}?credits=${credits}${offset ? `&credits_offset=${offset}` : ''}`,
+        { timeoutMs, tripOnTimeout: false, quiet404: true });
+}
+
+/** The people credited on a title (GET /v1/cast/title/{catalog_id}): { people: [{ person_id, name, profile_url, kind,
+ *  character, job, department, billing_order, episode_count }], total }. null when it has no credits or no answer. */
+async function castTitle(catalogId, { kind = 'cast,crew', limit = 200, timeoutMs = 15000 } = {}) {
+    if (!catalogId) return null;
+    return call('GET', `/v1/cast/title/${encodeURIComponent(String(catalogId)).replace(/%3A/gi, ':')}?kind=${kind}&limit=${limit}`,
         { timeoutMs, tripOnTimeout: false, quiet404: true });
 }
 
@@ -508,6 +516,7 @@ module.exports = {
     RAGGAE_URL,
     castSearch,
     castPerson,
+    castTitle,
     getItems,
     health,
     resolve,

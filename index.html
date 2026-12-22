@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- v2.30.4 -->
+<!-- v2.31.0 -->
 <html lang="en">
 
 <head>
@@ -18,6 +18,7 @@
   <link href="css/clip.css" rel="stylesheet">
   <link href="css/tooltips.css" rel="stylesheet">
   <link href="css/modals.css" rel="stylesheet">
+  <link href="css/pages.css" rel="stylesheet">
   <link href="css/mobile.css" rel="stylesheet">
   <link href="node_modules/flag-icons/css/flag-icons.min.css" rel="stylesheet">
   <!-- Load client-side JS modular services -->
@@ -48,6 +49,9 @@
   <script src="js/streaming/badges.js" defer></script>
   <script src="js/streaming/trailer.js" defer></script>
   <script src="js/streaming/ask.js" defer></script>
+  <script src="js/streaming/pages.js" defer></script>
+  <script src="js/people.js" defer></script>
+  <script src="js/streaming/title-page.js" defer></script>
   <script src="js/streaming/details-modal.js" defer></script>
   <script src="js/streaming/rd-flow.js" defer></script>
   <script src="js/streaming/loading-card.js" defer></script>
@@ -108,10 +112,14 @@
       <button id="subtab-streaming-discover" data-i18n="tabDiscover" class="sub-nav-pill active sub-nav-pill-active">Discover</button>
       <button id="subtab-streaming-library" data-i18n="tabLibrary" class="sub-nav-pill sub-nav-pill-inactive">Library</button>
       <button id="subtab-streaming-history" data-i18n="tabWatchHistory" class="sub-nav-pill sub-nav-pill-inactive">Watch History</button>
+      <button id="subtab-streaming-people" data-i18n="tabPeople" class="sub-nav-pill sub-nav-pill-inactive">People</button>
     </div>
   </div>
 
   <div class="main-area" id="main-area">
+
+    <!-- People tab: search, following, liked (js/people.js) -->
+    <div id="people-grid" style="display:none;"></div>
 
     <!-- Persistent Library Tab Grid (streaming + watchlist) -->
     <div id="library-grid" class="file-grid" style="display:none;">
@@ -588,19 +596,15 @@
     </div>
   </div>
 
-  <!-- Streaming Details Modal for Movies & Series -->
-  <div id="streaming-details-modal" class="vw-console-shell modal-base" role="dialog" aria-modal="true"
-    aria-label="Streaming Details">
-    <div class="modal-header-bar">
-      <div class="modal-header-left">
-        <svg class="tab-icon modal-header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-          stroke-linecap="round" stroke-linejoin="round">
-          <polygon points="5 3 19 12 5 21 5 3" />
-        </svg><span id="streaming-details-header-title" data-i18n="titleDetails">Title Details</span>
-      </div>
-      <button class="modal-close-btn"
-        onclick="document.getElementById('streaming-details-modal').style.display = 'none'; document.getElementById('movie-trailer-iframe').src='';"><span
-          data-icon="close"></span></button>
+  <!-- A title's page (movies and series): the whole window under the tabs (css/pages.css, js/streaming/pages.js) -->
+  <div id="streaming-details-modal" class="vw-page" role="dialog" aria-label="Title" tabindex="-1" style="display:none;">
+    <div id="title-page-backdrop" class="title-page-backdrop" aria-hidden="true"></div>
+    <div class="modal-header-bar vw-page-bar">
+      <button type="button" class="vw-page-back" data-page-action="back"><span data-icon="chevronLeft"
+          data-icon-style="width:14px;height:14px;"></span><span data-i18n="pageBack">Back</span></button>
+      <span id="streaming-details-header-title" class="vw-page-bar-title" data-i18n="titleDetails">Title Details</span>
+      <button type="button" class="modal-close-btn" data-page-action="close" data-i18n-title="tipClose" title="Close"
+        aria-label="Close"><span data-icon="close"></span></button>
     </div>
 
     <!-- Modal Layout -->
@@ -637,6 +641,7 @@
       <div class="streaming-details-right-col">
         <div>
           <h2 id="streaming-details-title">Title</h2>
+          <p id="streaming-details-tagline" hidden></p>
           <div class="streaming-details-meta">
             <button type="button" id="streaming-details-year" class="details-pill">2026</button>
             <span id="streaming-details-genres" class="details-pill-group"></span>
@@ -646,10 +651,12 @@
           </div>
           <div id="streaming-details-myrating-host"></div>
           <p id="streaming-details-overview"></p>
-          <!-- Director / creators and the first three actors; a click searches them (js/streaming/details-modal.js) -->
+          <!-- Director / creators, writers and the first actors; a click opens their page (js/people.js) -->
           <div id="streaming-details-people" class="streaming-details-people"></div>
+          <dl id="streaming-details-facts" class="streaming-details-facts" hidden></dl>
         </div>
 
+        <button type="button" id="btn-trailer-play" class="vw-more" hidden data-i18n="playTrailer">Play trailer</button>
         <!-- Embed YouTube Trailer at bottom of Right Column, size-restricted -->
         <div id="movie-trailer-wrapper">
           <button id="btn-trailer-mute"
@@ -701,9 +708,9 @@
         <table class="tv-episodes-table">
           <thead>
             <tr class="tv-episodes-thead">
-              <th class="tv-episodes-th" style="width: 50px;">Ep</th>
-              <th class="tv-episodes-th">Title</th>
-              <th class="tv-episodes-th tv-episodes-th-action" style="width: 100px;">Action</th>
+              <th class="tv-episodes-th tv-episodes-th-still">Ep</th>
+              <th class="tv-episodes-th" data-i18n="episodesHeading">Episodes</th>
+              <th class="tv-episodes-th tv-episodes-th-action"></th>
             </tr>
           </thead>
           <tbody id="tv-episodes-list">
@@ -712,6 +719,10 @@
         </table>
       </div>
     </div>
+
+    <!-- Everyone in it and who made it (js/streaming/title-page.js) -->
+    <section id="title-page-cast" class="vw-section" hidden></section>
+    <section id="title-page-crew" class="vw-section" hidden></section>
 
     <!-- More like this: nearest titles by meaning, from vault-raggae's catalog (hidden when it has none) -->
     <div id="streaming-similar" hidden>

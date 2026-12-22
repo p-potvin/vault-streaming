@@ -4,7 +4,8 @@
 //     carries autoplay: at the end it counts down 5 s (autoplay on) or waits for "Play now";
 //   • the per-series "skip intro / skip credits" seconds (set in the series' details window): the intro is jumped over
 //     when an episode starts from the beginning, the credits point counts as the end;
-//   • the episodes panel (a drawer over the video): seasons, episodes with still, title and watched marks, click to play.
+//   • the episodes panel (a drawer over the video, from the top of the player to its control bar): seasons, episodes
+//     with still, title, description and watched marks, click to play. A click outside closes it; the video plays on.
 // Library files keep the playlist behaviour in player.js; everything here applies only while a series episode plays.
 
 (function () {
@@ -263,8 +264,32 @@
     function closePanel() {
         if (!panel) return;
         panel.classList.remove('open');
+        document.body.classList.remove('episodes-panel-open');   // (keeps the controls shown: player.js)
         if (vp && vp.parentElement) vp.parentElement.scrollLeft = 0;   // never leave the player scrolled sideways
     }
+
+    const panelOpen = () => !!panel && panel.classList.contains('open');
+
+    /** Escape closes the panel before anything else (player.js); true when it was open. */
+    window.closeEpisodesPanel = () => { const was = panelOpen(); if (was) closePanel(); return was; };
+
+    // A click outside the panel closes it. On the picture that click does nothing else (it would pause the video), nor
+    // does the rest of a double-click; on a button it still does what the button does. Capture: before the player's own.
+    let swallowUntil = 0;
+    function onOutsideClick(e) {
+        const at = e.target;
+        if (!at || !at.closest || at.closest('#episodes-panel, #btn-episodes')) return;
+        const onPicture = !!at.closest('.video-wrapper') && !at.closest('#custom-controls, button, a, input, select, [role="button"]');
+        if (panelOpen()) {
+            closePanel();
+            if (onPicture) swallowUntil = Date.now() + 500;
+        } else if (Date.now() >= swallowUntil) {
+            return;
+        }
+        if (onPicture) { e.stopPropagation(); e.preventDefault(); }
+    }
+    document.addEventListener('click', onOutsideClick, true);
+    document.addEventListener('dblclick', onOutsideClick, true);
 
     async function renderPanelSeason(season) {
         const m = window.activeStreamingMedia;
@@ -292,7 +317,8 @@
                   <span class="ep-panel-num">${window.escapeHtml(`E${ep.episode_number}`)}${it && it.completed ? ' <span class="ep-panel-check">✓</span>' : ''}${current ? ` <span class="ep-panel-now">${window.escapeHtml(tx('Playing', 'En cours'))}</span>` : ''}</span>
                   <span class="ep-panel-name">${window.escapeHtml(ep.name || `Episode ${ep.episode_number}`)}</span>
                   <span class="ep-panel-meta">${window.escapeHtml([ep.air_date ? ep.air_date.slice(0, 4) : '', ep.runtime ? `${ep.runtime} min` : ''].filter(Boolean).join(' · '))}</span>
-                </span>`;
+                </span>
+                ${ep.overview ? `<span class="ep-panel-overview">${window.escapeHtml(ep.overview)}</span>` : ''}`;
             row.addEventListener('click', (e) => { e.stopPropagation(); if (!current) playEpisode(Number(season), ep.episode_number); });
             list.appendChild(row);
             // the list's own scroll only: scrollIntoView would also scroll the video wrapper (the panel sits off its
@@ -320,12 +346,18 @@
             panel.querySelector('.ep-panel-close').onclick = closePanel;
             panel.querySelector('.ep-panel-season').onchange = (e) => renderPanelSeason(Number(e.target.value));
             (vp.parentElement || document.body).appendChild(panel);
+            const controls = el('custom-controls');
+            if (controls && window.ResizeObserver) new ResizeObserver(() => { panel.style.bottom = `${controls.offsetHeight}px`; }).observe(controls);
         }
         const seasons = await window.tvSeasonsOf(m.tmdbId);
         const sel = panel.querySelector('.ep-panel-season');
         sel.innerHTML = seasons.map(s => `<option value="${s.season_number}">${window.escapeHtml(s.name || `${tx('Season', 'Saison')} ${s.season_number}`)}</option>`).join('');
         sel.value = String(m.season);
+        // down to the control bar, whatever its height (it wraps on a narrow window)
+        const controls = el('custom-controls');
+        if (controls) panel.style.bottom = `${controls.offsetHeight}px`;
         panel.classList.add('open');
+        document.body.classList.add('episodes-panel-open');
         if (vp.parentElement) vp.parentElement.scrollLeft = 0;
         await renderPanelSeason(Number(m.season));
     }
@@ -420,7 +452,7 @@
         const epBtn = el('btn-episodes');
         if (epBtn) epBtn.addEventListener('click', (e) => {
             e.stopPropagation();
-            if (panel && panel.classList.contains('open')) closePanel(); else openPanel();
+            if (panelOpen()) closePanel(); else openPanel();
         });
     });
 })();
