@@ -734,13 +734,13 @@ video::cue {
 #up-next-card .unc-cancel:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
 #up-next-card .unc-cancel svg { flex-shrink: 0; }
 
-/* Episodes panel: a drawer on the right of the video */
+/* Episodes panel: a drawer on the right of the video, over the player's top bar (202) and down to its control bar */
 #episodes-panel {
   position: absolute;
-  top: 44px;   /* below the player's top bar (title, PiP, close); 0 in fullscreen, where that bar is not shown */
+  top: 0;
   right: 0;
-  bottom: 0;
-  z-index: 26;
+  bottom: 0;   /* the control bar's height, set by js/player/series-controls.js */
+  z-index: 203;
   width: min(380px, 85%);
   display: flex;
   flex-direction: column;
@@ -752,8 +752,8 @@ video::cue {
   transition: transform 0.25s ease, visibility 0.25s;
 }
 
-.video-wrapper:fullscreen #episodes-panel {
-  top: 0;
+#video-modal.minimized #episodes-panel {
+  display: none;
 }
 
 #episodes-panel.open {
@@ -810,7 +810,8 @@ video::cue {
 
 #episodes-panel .ep-panel-row {
   display: flex;
-  gap: 10px;
+  flex-wrap: wrap;   /* the description takes a line of its own under the still and the title */
+  gap: 6px 10px;
   width: 100%;
   padding: 6px;
   border: 1px solid transparent;
@@ -864,6 +865,7 @@ video::cue {
 #episodes-panel .ep-panel-row.watched .ep-panel-bar > span { background: var(--vault-signal-online); }
 
 #episodes-panel .ep-panel-text {
+  flex: 1;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -897,4 +899,16 @@ video::cue {
 #episodes-panel .ep-panel-meta {
   font-size: 10px;
   color: rgba(255, 255, 255, 0.55);
+}
+
+#episodes-panel .ep-panel-overview {
+  flex: 0 0 100%;
+  font-family: var(--font-body);
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 1.45;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: normal;
+  color: rgba(255, 255, 255, 0.75);
 }

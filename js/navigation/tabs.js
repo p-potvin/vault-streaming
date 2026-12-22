@@ -13,6 +13,7 @@ window.startTabOf = function (settings) {
 
 window.switchStreamingSubtab = function (subtab) {
     window.currentStreamingSubtab = subtab;
+    if (window.vwPages.isOpen()) window.vwPages.close();   // a title's or person's page gives way to the tab
 
     // Toggle active classes on subnav pills
     const pills = document.querySelectorAll('#sub-nav-streaming .sub-nav-pill');
@@ -42,6 +43,8 @@ window.switchStreamingSubtab = function (subtab) {
     const tmdbContainer = document.getElementById('tmdb-container');
     const libGrid = document.getElementById('library-grid');
     const histGrid = document.getElementById('history-grid');
+    const peopleGrid = document.getElementById('people-grid');
+    if (peopleGrid) peopleGrid.style.display = subtab === 'people' ? 'block' : 'none';
 
     if (subtab === 'discover') {
         // Edge-to-edge: #tmdb-container owns its own scroll
@@ -62,6 +65,12 @@ window.switchStreamingSubtab = function (subtab) {
         if (libGrid) libGrid.style.display = 'none';
         if (histGrid) histGrid.style.display = 'grid';
         if (typeof window.renderWatchHistoryTab === 'function') window.renderWatchHistoryTab();
+    } else if (subtab === 'people') {
+        document.body.classList.remove('tab-streaming-active');
+        if (tmdbContainer) tmdbContainer.style.display = 'none';
+        if (libGrid) libGrid.style.display = 'none';
+        if (histGrid) histGrid.style.display = 'none';
+        if (typeof window.renderPeopleTab === 'function') window.renderPeopleTab();
     }
 };
 
@@ -78,6 +87,8 @@ window.initTabListeners = function () {
     if (subtabDisc) subtabDisc.addEventListener('click', () => window.switchStreamingSubtab('discover'));
     if (subtabLib) subtabLib.addEventListener('click', () => window.switchStreamingSubtab('library'));
     if (subtabHist) subtabHist.addEventListener('click', () => window.switchStreamingSubtab('history'));
+    const subtabPeople = document.getElementById('subtab-streaming-people');
+    if (subtabPeople) subtabPeople.addEventListener('click', () => window.switchStreamingSubtab('people'));
 
     // NOTE: the initial Discover load is triggered at the END of initApp (app.js)
     // — firing it here ran renderTMDB before initTMDBListeners had initialized

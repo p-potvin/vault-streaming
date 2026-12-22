@@ -118,11 +118,8 @@ window.updateFiltersUI = updateFiltersUI;
 
 window.renderTMDB = async function (query = '', append = false) {
     if (!append) {
-        const detailsModal = document.getElementById('streaming-details-modal');
-        if (detailsModal) detailsModal.style.display = 'none';
-        if (typeof window.destroyTrailer === 'function') {
-            window.destroyTrailer();
-        }
+        if (window.vwPages.isOpen()) window.vwPages.close();
+        if (typeof window.destroyTrailer === 'function') window.destroyTrailer();
     }
 
     // Ask results and a person's titles come in one ranked list: nothing to page through

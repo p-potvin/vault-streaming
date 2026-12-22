@@ -1186,7 +1186,7 @@ function initPlayer() {
                 return m && m.style.display && m.style.display !== 'none';
             });
             // Only hide if the cursor isn't over an interactive control (hover-keep).
-            if (!menuOpen && !document.querySelector('#custom-controls:hover, #player-topbar:hover')) {
+            if (!menuOpen && !document.body.classList.contains('episodes-panel-open') && !document.querySelector('#custom-controls:hover, #player-topbar:hover')) {
                 document.body.classList.add('player-idle');
             }
         }, 2000);
@@ -1565,6 +1565,7 @@ function initPlayer() {
         if (e.key === 'Escape' && !e.shiftKey && !e.ctrlKey) {
             e.preventDefault();
             e.stopPropagation();
+            if (typeof window.closeEpisodesPanel === 'function' && window.closeEpisodesPanel()) return;
             modal.classList.toggle('minimized');
         } else if (e.shiftKey && (e.key === 'Q' || e.key === 'q')) {
             e.preventDefault();

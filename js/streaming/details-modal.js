@@ -1,4 +1,6 @@
-// js/streaming/details-modal.js — media details modal, season/episode picker, modal lifecycle
+// js/streaming/details-modal.js — a title's page: play, watchlist, trailer, season/episode picker, similar titles. It
+// fills the whole window (css/pages.css); its backdrop, facts, cast and crew are js/streaming/title-page.js, and Back
+// is js/streaming/pages.js.
 // Part of the streaming feature, split out of the former monolithic js/streaming.js.
 
 // ─── Details Modal ───────────────────────────────────────────────────────────
@@ -19,12 +21,17 @@ let _resumeTarget = null;       // { kind: 'resume' | 'next', season, episode, p
  * Open the streaming-details-modal for a media item from the TMDB card grid.
  * @param {object} movie - The media object from the card grid (has id, title, media_type, etc.)
  */
-window.showMediaDetails = async function(movie, startAtTime = 0, { trailerMuted = null } = {}) {
+window.showMediaDetails = async function(movie, startAtTime = 0, { trailerMuted = null, restored = false } = {}) {
     const modal = el('streaming-details-modal');
     if (!modal) return;
 
-    window._detailsModalJustOpened = true;
-    setTimeout(() => { window._detailsModalJustOpened = false; }, 100);
+    // `restored`: Back returned to this title (js/streaming/pages.js has it on screen already)
+    if (typeof window.destroyTrailer === 'function') window.destroyTrailer();
+    if (!restored) window.vwPages.push({ kind: 'title', key: _pageKey(movie), data: movie });
+    window.titlePage.reset();
+    _openMovie = movie;
+    _openDetails = null;
+    _openPeople = null;
 
     _currentModalTvId = movie.id;
     window._currentModalImdbId = movie.imdb_id || null;
@@ -36,9 +43,6 @@ window.showMediaDetails = async function(movie, startAtTime = 0, { trailerMuted 
     // The hover preview's sound state carries into the modal's trailer (null = the "Mute trailers" setting).
     window._persistedTrailerMuted = typeof trailerMuted === 'boolean' ? trailerMuted : null;
 
-    // Show modal immediately with available data
-    modal.style.display = 'flex';
-    
     // Draw initial badges
     _populateExternalBadges(resolvedTitle, movie.id, movie.media_type);
 
@@ -46,7 +50,8 @@ window.showMediaDetails = async function(movie, startAtTime = 0, { trailerMuted 
     el('streaming-details-header-title').textContent = resolvedTitle;
     el('streaming-details-title').textContent = resolvedTitle;
     _renderPills(movie);
-    _renderPeople(null, movie);
+    _renderPeople(movie);
+    _trailerButton(false);
     el('streaming-details-rating').innerHTML = `${window.icons.star('', 'width:13px;height:13px;vertical-align:middle;')} ${window.escapeHtml(String(movie.rating || '—'))}`;
     el('streaming-details-overview').textContent = movie.overview || '';
     const btnMyRating = el('streaming-details-myrating');
@@ -76,6 +81,7 @@ window.showMediaDetails = async function(movie, startAtTime = 0, { trailerMuted 
     const isTV = movie.media_type === 'tv';
 
     const openToken = ++_openToken;
+    _loadPeople(movie, openToken);
     _loadSimilar(movie);   // not awaited: the row fills in when the gateway answers
 
     // started now, awaited after the library button is bound to this title: a series loads its episodes first, and
@@ -160,13 +166,65 @@ window.showMediaDetails = async function(movie, startAtTime = 0, { trailerMuted 
     await setupDone;
     if (openToken !== _openToken) return;   // another title was opened while this one loaded
 
-    // Fetch trailer asynchronously
-    _fetchAndInjectTrailer(movie.id, movie.media_type);
+    // The trailer plays by itself on a title just opened; coming back to one, it waits for its button.
+    if (restored || !window.vwPages.isShowing(_pageKey(movie))) _trailerButton(true);
+    else _fetchAndInjectTrailer(movie.id, movie.media_type);
 };
 
+let _openMovie = null;     // the title on the page, its details answer and its people, as they arrive
+let _openDetails = null;
+let _openPeople = null;
+
+const _pageKey = (movie) => `title:${movie.media_type === 'tv' ? 'tv' : 'movie'}:${movie.id}`;
+
+/** The "Play trailer" button, shown where the trailer would be once it was stopped. */
+function _trailerButton(show) {
+    const btn = el('btn-trailer-play');
+    if (!btn) return;
+    btn.hidden = !show;
+    btn.onclick = () => {
+        btn.hidden = true;
+        if (_openMovie) _fetchAndInjectTrailer(_openMovie.id, _openMovie.media_type);
+    };
+}
+
+async function _loadPeople(movie, openToken) {
+    const people = await window.titlePage.people(movie);
+    if (!people || openToken !== _openToken) return;
+    _openPeople = people;
+    _renderPeople(movie);
+}
+
+/** After playing: the watched marks and the episode to resume, without redrawing the page. */
+async function _refreshProgress(movie) {
+    if (movie.media_type !== 'tv' || !window.electronAPI.getShowProgress) return;
+    const token = _tvModalToken;
+    const res = await window.electronAPI.getShowProgress({ tmdbId: movie.id, title: movie.title || movie.name }).catch(() => null);
+    if (token !== _tvModalToken || !res || !res.success || !Array.isArray(res.items)) return;
+    _showProgress = new Map(res.items.map(it => [_epKey(it.season, it.episode), it]));
+    const seasons = ((_openDetails && _openDetails.seasons) || []).filter(s => s.season_number > 0 && s.episode_count > 0);
+    _resumeTarget = _pickResumeTarget(res.items, seasons);
+    _renderResumeRow(movie.id);
+    const select = el('tv-season-select');
+    if (!select || !select.value) return;
+    if (_resumeTarget && seasons.some(s => s.season_number === _resumeTarget.season)) select.value = String(_resumeTarget.season);
+    await _loadSeasonEpisodes(movie.id, Number(select.value));
+}
+
+window.vwPages.register('title', {
+    element: () => el('streaming-details-modal'),
+    render: (entry) => window.showMediaDetails(entry.data, 0, { restored: true }),
+    left: () => {
+        if (typeof window.destroyTrailer === 'function') window.destroyTrailer();
+        _trailerButton(true);
+    },
+    // the player saves its last position as it closes: read it a moment later
+    resumed: (entry) => setTimeout(() => _refreshProgress(entry.data), 400),
+});
+
 // ─── Pills and people: each one searches ─────────────────────────────────────
-// The year and every genre are buttons that ask the catalog (the Ask bar: "films 1999", "series Drama"); the director
-// (a series' creators) and the first three actors list that person's titles. Each closes the modal.
+// The year and every genre are buttons that ask the catalog (the Ask bar: "films 1999", "series Drama") and close the
+// page; the director (a series' creators), the writers and the first actors open that person's page.
 function _kindWord(movie) { return movie && movie.media_type === 'tv' ? 'series' : 'films'; }
 
 function _renderPills(movie) {
@@ -217,14 +275,20 @@ function _peopleOf(data, isTV) {
     return { directors: uniq(directors).slice(0, 2), cast: uniq(cast).slice(0, 3) };
 }
 
-function _renderPeople(data, movie) {
+/** The lines under the overview, from the cast catalog when it answered, else from the details answer. */
+function _renderPeople(movie) {
     const box = el('streaming-details-people');
     if (!box) return;
     box.innerHTML = '';
-    if (!data) return;
+    if (!_openDetails && !_openPeople) return;
     const isTV = movie.media_type === 'tv';
-    const { directors, cast } = _peopleOf(data, isTV);
-    const line = (label, people, cls, role) => {
+    const { directors, cast } = _peopleOf(_openDetails, isTV);
+    const crew = (_openPeople && _openPeople.crew) || [];
+    const names = (role, max) => crew.filter(p => p.role === role).sort((a, b) => (b.episodes || 0) - (a.episodes || 0)).slice(0, max);
+    const made = isTV ? names('creating', 3) : names('directing', 3);
+    const makers = made.length ? made : directors;
+    const actors = _openPeople && _openPeople.cast.length ? _openPeople.cast.slice(0, 4) : cast;
+    const line = (label, people, cls) => {
         if (!people.length) return;
         const row = document.createElement('div');
         row.className = 'details-people-line';
@@ -239,14 +303,15 @@ function _renderPeople(data, movie) {
             b.className = `details-person ${cls}`;
             b.textContent = p.name;
             b.title = tr('searchThisPerson', 'Show their titles');
-            b.onclick = (e) => { e.stopPropagation(); if (window.vsSearchFrom) window.vsSearchFrom.person(p.name, { id: p.id, role }); };
+            b.onclick = () => window.vwPeople.open(p);
             row.appendChild(b);
         });
         box.appendChild(row);
     };
-    line(isTV ? tr('createdBy', 'Created by') : (directors.length > 1 ? tr('directors', 'Directors') : tr('director', 'Director')),
-        directors, 'is-director', 'director');
-    line(tr('starring', 'Starring'), cast, 'is-cast', 'cast');
+    line(isTV ? tr('createdBy', 'Created by') : (makers.length > 1 ? tr('directors', 'Directors') : tr('director', 'Director')),
+        makers, 'is-director');
+    line(tr('writtenBy', 'Written by'), names('writing', 3), 'is-director');
+    line(tr('starring', 'Starring'), actors, 'is-cast');
 }
 
 // "More like this" searches the catalog by meaning (its EmbeddingGemma 2 text vectors, through the Ask bar) with the
@@ -322,12 +387,7 @@ async function _loadSimilar(movie) {
             caption.append(year);
         }
         btn.append(img, caption);
-        btn.onclick = () => {
-            if (typeof window.destroyTrailer === 'function') window.destroyTrailer();
-            const modal = el('streaming-details-modal');
-            if (modal) modal.scrollTop = 0;
-            window.showMediaDetails(card);
-        };
+        btn.onclick = () => window.showMediaDetails(card);
         row.append(btn);
     }
     if (pager) pager.hidden = false;
@@ -392,8 +452,7 @@ async function _setupMovieModal(movie) {
     const btnStream = el('btn-stream-movie');
     if (btnStream) {
         btnStream.onclick = () => {
-            el('streaming-details-modal').style.display = 'none';
-            if (typeof window.destroyTrailer === 'function') window.destroyTrailer();
+            window.vwPages.suspend();
             window.triggerRDStream(
                 movie.title || movie.name,
                 movie.id,
@@ -408,8 +467,11 @@ async function _setupMovieModal(movie) {
     try {
         const movieRes = await window.electronAPI.getTMDBMovie({ id: movie.id, language: window.tmdbLanguage() });
         if (movieRes && movieRes.success && movieRes.data) {
-            window._currentModalImdbId = movieRes.data.imdb_id;
-            if (_currentModalTvId === movie.id) _renderPeople(movieRes.data, movie);
+            if (_openMovie !== movie) return;   // another title was opened meanwhile
+            _openDetails = movieRes.data;
+            window.titlePage.details(movieRes.data, false);
+            _renderPeople(movie);
+            window._currentModalImdbId = movieRes.data.imdb_id || window._currentModalImdbId;
             _populateExternalBadges(movie.title, movie.id, 'movie', window._currentTrailerKey);
         }
     } catch (e) {
@@ -501,17 +563,14 @@ async function _setupTVModal(movie) {
         }
 
         const tvData = tvRes.data;
-        _renderPeople(tvData, movie);
+        _openDetails = tvData;
+        window.titlePage.details(tvData, true);
+        _renderPeople(movie);
 
         // Cache IMDB ID if available
         if (tvData.external_ids && tvData.external_ids.imdb_id) {
             window._currentModalImdbId = tvData.external_ids.imdb_id;
             _populateExternalBadges(movie.title, movie.id, 'tv', window._currentTrailerKey);
-        }
-
-        // Update overview with full version if richer
-        if (tvData.overview) {
-            el('streaming-details-overview').textContent = tvData.overview;
         }
 
         // Populate season dropdown — exclude specials (season_number 0) unless it's the only one
@@ -686,9 +745,8 @@ function _wireEpisodeFind(movie, tvData, seasons, modalToken) {
 function _markEpisode(episode) {
     const list = el('tv-episodes-list');
     const row = list && list.querySelector(`tr[data-episode="${episode}"]`);
-    const container = list && list.closest('.tv-episodes-container');
-    if (!row || !container) return;
-    container.scrollTop = Math.max(0, row.offsetTop - container.clientHeight / 2 + row.offsetHeight / 2);
+    if (!row) return;
+    row.scrollIntoView({ block: 'center', behavior: 'smooth' });
     row.classList.remove('tv-ep-found');
     void row.offsetWidth;                 // restart the mark's animation on a second pick
     row.classList.add('tv-ep-found');
@@ -789,8 +847,7 @@ async function _loadSeasonEpisodes(tvId, seasonNumber) {
         const target = _resumeTarget && _resumeTarget.season === Number(seasonNumber) ? _resumeTarget.episode : null;
         episodesList.innerHTML = episodes.map(ep => {
             const num = ep.episode_number;
-            const title = window.escapeHtml(ep.name || `Episode ${num}`);
-            const airDate = ep.air_date ? ep.air_date.substring(0, 7) : '';
+            const title = window.escapeHtml(ep.name || `${tr('factEpisode', 'Episode')} ${num}`);
             const rating = ep.vote_average ? `${window.icons.star('', 'width:10px;height:10px;vertical-align:middle;')} ${ep.vote_average.toFixed(1)}` : '';
             const prog = _showProgress.get(_epKey(seasonNumber, num));
             const pct = prog && prog.durationSec > 0 ? Math.min(100, Math.round((prog.positionSec / prog.durationSec) * 100)) : 0;
@@ -804,37 +861,24 @@ async function _loadSeasonEpisodes(tvId, seasonNumber) {
                 ? `<span class="tv-ep-progress" aria-hidden="true"><span style="width:${prog.completed ? 100 : pct}%"></span></span>` : '';
             const cls = ['tv-ep-row', prog && prog.completed ? 'tv-ep-watched' : '', num === target ? 'tv-ep-target' : '']
                 .filter(Boolean).join(' ');
+            const still = ep.still_path ? window.vwImage(`https://image.tmdb.org/t/p/w300${ep.still_path}`) : '';
+            const meta = [ep.air_date || '', ep.runtime ? `${ep.runtime} min` : ''].filter(Boolean).map(v => `<span>${window.escapeHtml(v)}</span>`).join('');
             return `
                 <tr class="${cls}" data-episode="${num}">
-                    <td style="padding:10px 12px; color:var(--vault-accent); font-family:var(--font-mono); font-weight:700; font-size:12px;">
-                        E${num}
+                    <td class="tv-ep-still-cell"><button type="button" class="tv-ep-still" data-play="${num}" aria-label="${window.escapeHtml(`${tr('epPlay', 'Play')} E${num}`)}">
+                        ${still ? `<img alt="" loading="lazy" src="${window.escapeHtml(still)}" onerror="this.remove()">` : ''}
+                        <span class="tv-ep-num">E${num}</span>${bar}</button></td>
+                    <td class="tv-ep-text">
+                        <div class="tv-ep-title">${title}</div>
+                        <div class="tv-ep-meta">${meta}${rating ? `<span class="tv-ep-rating">${rating}</span>` : ''}${state}</div>
+                        <p class="tv-ep-overview${ep.overview ? '' : ' none'}">${window.escapeHtml(ep.overview || tr('epNoOverview', 'No description for this episode yet.'))}</p>
                     </td>
-                    <td style="padding:10px 12px;">
-                        <div class="tv-ep-title" style="font-weight:600; font-size:12px; margin-bottom:2px;">${title}</div>
-                        <div style="font-size:10px; color:var(--vault-slate); display:flex; gap:10px;">
-                            ${airDate ? `<span>${airDate}</span>` : ''}
-                            ${rating ? `<span style="color:var(--vault-gold);">${rating}</span>` : ''}
-                            ${state}
-                        </div>
-                        ${bar}
-                    </td>
-                    <td style="padding:10px 12px; text-align:right;">
-                        <button 
-                            style="background:var(--vault-accent); color:var(--vt-primary); border:none; padding:5px 14px; border-radius:4px; font-weight:700; cursor:pointer; font-size:10px; text-transform:uppercase; letter-spacing:0.05em; font-family:var(--font-mono); transition:opacity 0.2s; white-space:nowrap;"
-                            onclick="window._streamEpisode(${tvId}, ${seasonNumber}, ${num})"
-                            onmouseenter="this.style.opacity='0.8'"
-                            onmouseleave="this.style.opacity='1'"
-                        >${window.icons.lightning('', 'width:11px;height:11px;vertical-align:middle;')} Play</button>
-                    </td>
+                    <td class="tv-ep-action"><button type="button" class="tv-ep-play" data-play="${num}">${window.icons.lightning('', 'width:11px;height:11px;vertical-align:middle;')} ${window.escapeHtml(tr('epPlay', 'Play'))}</button></td>
                 </tr>`;
         }).join('');
-
-        // Bring the episode to resume (or the next one) into view inside the list, not the whole modal.
-        const targetRow = target != null ? episodesList.querySelector(`tr[data-episode="${target}"]`) : null;
-        const box = episodesList.closest('.tv-episodes-container');
-        if (targetRow && box) {
-            box.scrollTop = Math.max(0, targetRow.offsetTop - box.clientHeight / 2 + targetRow.offsetHeight / 2);
-        }
+        episodesList.querySelectorAll('[data-play]').forEach(b => {
+            b.onclick = () => window._streamEpisode(tvId, seasonNumber, Number(b.dataset.play));
+        });
 
     } catch (e) {
         console.error('[streaming] Failed to load season episodes:', e);
@@ -846,9 +890,7 @@ async function _loadSeasonEpisodes(tvId, seasonNumber) {
  * Called when the user clicks ⚡ Play on an episode row.
  */
 window._streamEpisode = function(tvId, seasonNumber, episodeNumber) {
-    // Close the details modal
-    el('streaming-details-modal').style.display = 'none';
-    if (typeof window.destroyTrailer === 'function') window.destroyTrailer();
+    window.vwPages.suspend();   // the page returns when the player closes
 
     window.triggerRDStream(
         _currentModalTitle,
@@ -864,16 +906,8 @@ window._streamEpisode = function(tvId, seasonNumber, episodeNumber) {
 };
 
 // ─── Modal close handlers (click-outside / Esc) ──────────────────────────────
-// Close modals when clicking outside their active boundaries
+// Close the source dialog when clicking outside it (the pages have their own Back and close: js/streaming/pages.js)
 document.addEventListener('click', (e) => {
-    const detailsModal = document.getElementById('streaming-details-modal');
-    if (detailsModal && detailsModal.style.display === 'flex' && !window._detailsModalJustOpened) {
-        if (!detailsModal.contains(e.target)) {
-            detailsModal.style.display = 'none';
-            if (typeof window.destroyTrailer === 'function') window.destroyTrailer();
-        }
-    }
-
     const rdDialog = document.getElementById('rd-stream-dialog');
     // (with the player open the loading shows on the player's card, which has its own cancel: playing with the video
     // must not stop the next episode's loading)
@@ -889,14 +923,6 @@ document.addEventListener('click', (e) => {
 // Keyboard controls (Esc key to close modals)
 document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-        const detailsModal = document.getElementById('streaming-details-modal');
-        if (detailsModal && detailsModal.style.display === 'flex') {
-            detailsModal.style.display = 'none';
-            if (typeof window.destroyTrailer === 'function') {
-                window.destroyTrailer();
-            }
-        }
-
         const rdDialog = document.getElementById('rd-stream-dialog');
         if (rdDialog && rdDialog.style.display === 'flex' && !rdDialog.classList.contains('in-player')) {
             rdDialog.style.display = 'none';

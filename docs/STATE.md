@@ -4,7 +4,7 @@ Read this first every session; update it before you stop. Keep it under about 20
 `docs/state/SESSIONS.md` (newest first) or a dated file under `docs/state/`. Hard rules are in `AGENTS.md`.
 
 Owner: agents
-Last updated: Tue, 22 Dec 2026 (Claude, cloud session: 2.30.4, iOS app 2.16.4: subtitles on the TV while casting)
+Last updated: Tue, 22 Dec 2026 (Claude, Clopeux-Desktop session: 2.31.0, title pages, person pages, People tab)
 
 ## Mandate
 
@@ -34,6 +34,16 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## In flight
 
+- **2.31.0** (branch `vw-claude/title-and-people-pages`, Tue, 22 Dec 2026; desktop and web client, the iOS app is unchanged).
+  (1) **A title is a full page** (same element as the old details window, `css/pages.css`): backdrop, facts, whole
+  overview, every episode with still and description, cast with characters, crew by job. (2) **Person pages** and a
+  **People tab** (`js/people.js`, `src/people.js`; IPC `people-person`, `people-title`, `people-search`,
+  `people-followed-news`): whole body of work by role, like / follow (`appSettings.people`, kept per device: the shared
+  user state only carries the library and ratings), new titles from followed people. Data is the gateway's cast catalog;
+  TMDB is asked once per person for a missing biography. (3) `js/streaming/pages.js` keeps the pages opened: Back,
+  Escape, Alt+Left, the mouse's back button; a page steps aside while something plays and returns when the player closes.
+  (4) **Episodes panel**: from the top of the player to its control bar, with descriptions; a click outside closes it
+  without pausing. Tests: `test_people.js`. `test_hls_copy.js` fails 1 of 9 (4 !== 5) on `main` too, before this branch.
 - **2.30.4, iOS app 2.16.4** (branch `vw-claude/youthful-darwin-rhdwla`, Tue, 22 Dec 2026). (1) **Subtitles on the TV
   while casting**: the app draws its captions over its own player, so the TV never had them. It now uploads the cues it
   shows as WebVTT, delay applied (invoke `cast:subtitles`, kept in memory with the ticket), and gives the TV

@@ -688,6 +688,7 @@ function slimDetails(d, category) {
             last_air_date: d.last_air_date || null, number_of_seasons: d.number_of_seasons || null,
             number_of_episodes: d.number_of_episodes || null, episode_run_time: d.episode_run_time || [],
             networks: Array.isArray(d.networks) ? d.networks.map(n => n.name) : [],
+            created_by: Array.isArray(d.created_by) ? d.created_by.map(p => ({ id: p.id, name: p.name })) : [],
             seasons: Array.isArray(d.seasons) ? d.seasons.map(s => ({
                 season_number: s.season_number, name: s.name, episode_count: s.episode_count,
                 air_date: s.air_date || null, poster_path: s.poster_path || null
@@ -1542,5 +1543,6 @@ module.exports = {
     // for tests/test_raggae_integration.js
     _internals: { catalogToCard, localIsEnough, mergeAfterLocal, redact, toTmdbId, toTmdbRef, localSearchCache, tmdbIdCache,
                   slimDetails, slimSeason, slimCredits, slimPerson, catalogDetails, listItemMatches, GENRE_CODES, genreSpec, isReleased, decadeRange, discoverFromCatalog, cachedList, listCache, personCredits,
-                  trendingFromCatalog, detailsToIngest, tmdbImage }
+                  trendingFromCatalog, detailsToIngest, tmdbImage,
+                  localizeCards, fetchWithTimeout, tmdbHeaders }
 };

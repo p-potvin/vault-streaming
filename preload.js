@@ -88,6 +88,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   raggaeEpisodes: (data) => ipcRenderer.invoke('raggae-episodes', data),
   raggaeAsk: (data) => ipcRenderer.invoke('raggae-ask', data),
   personCredits: (data) => ipcRenderer.invoke('tmdb-person-credits', data),
+  // people pages (src/people.js): one person with their work, a title's people, people search, followed people's news
+  peoplePerson: (data) => ipcRenderer.invoke('people-person', data),
+  peopleTitle: (data) => ipcRenderer.invoke('people-title', data),
+  peopleSearch: (data) => ipcRenderer.invoke('people-search', data),
+  peopleFollowedNews: (data) => ipcRenderer.invoke('people-followed-news', data),
   searchTorrents: (movieTitle) => ipcRenderer.invoke('search-torrents', movieTitle),
   streamRDTorrent: (data) => ipcRenderer.invoke('rd-stream-torrent', data),
   // Deepbrid: the fallback when no Real-Debrid / Comet source plays (src/deepbrid/client.js)

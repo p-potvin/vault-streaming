@@ -282,14 +282,7 @@
   gap: 10px;
 }
 
-/* ===== Streaming Details Modal ===== */
-#streaming-details-modal {
-  z-index: 3340;
-  width: 720px;
-  max-height: 85vh;
-  overflow-y: auto;
-}
-
+/* ===== A title's page (its frame and wide layout: css/pages.css) ===== */
 .streaming-details-layout {
   display: flex;
   gap: 20px;
@@ -433,11 +426,6 @@
   line-height: 1.45;
   color: #ccc;
   font-family: var(--font-body);
-  display: -webkit-box;
-  -webkit-line-clamp: 4;
-  line-clamp: 4;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
 }
 
 .streaming-external-links-header {
@@ -803,8 +791,6 @@
 }
 
 .tv-episodes-container {
-  max-height: 250px;
-  overflow-y: auto;
   border: 1px solid var(--vault-border);
   border-radius: 6px;
   background: rgba(0, 0, 0, 0.25);
