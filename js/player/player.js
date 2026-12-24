@@ -340,6 +340,7 @@ async function playItem(idx) {
     vp.dataset.trickplay = itm.trickplayFolder || '';
     const activePath = itm.enhancedPath || itm.path;
     const newSrc = window.sanitizePath(activePath);
+    vp.autoplay = true;   // a library file starts at once (playStream holds a stream until it knows how to play it)
     vp.src = newSrc;
     vp.muted = false;
     if (lastScrubSrc !== newSrc) {
@@ -1933,6 +1934,12 @@ async function playStream(url, title) {
     }
     window._streamLastGood = 0;
     window._streamAutoReloads = { count: 0, at: 0 };
+    // The link loads now (its metadata arrives during the audio probe below), but it must not start playing yet: the
+    // probe can take 12 s or more, and a source above the quality ceiling or with the wrong audio is then replaced
+    // by the transcoder at the resume point. With autoplay on, the raw link played from 0:00 meanwhile and the switch
+    // looked like the stream reloading itself a few seconds in (and the 5-second progress save overwrote the resume
+    // point with those seconds). Playback starts at the end of this function, or in startTranscodePlayback.
+    vp.autoplay = false;
     if (viaMse) {
         // nothing plays until the transcode starts: no piped ffmpeg started for nothing, and not the previous title
         try { vp.pause(); vp.removeAttribute('src'); vp.load(); } catch (_) { /* element going away */ }
@@ -1945,19 +1952,18 @@ async function playStream(url, title) {
     // playStream still has async work to do (subtitle lookup, audio probe), so
     // loadeddata — or an early error — had usually already fired by then and
     // only the 15s timeout cleared the spinner, leaving it over playing video.
+    // Not on `loadeddata`: the stream is held at its first frame until the probe is done, and the spinner says so.
     const clearOverlay = () => {
         endPlayerHandoff();
-        vp.removeEventListener('loadeddata', clearOverlay);
         vp.removeEventListener('playing', clearOverlay);
         vp.removeEventListener('error', clearOverlay);
         clearTimeout(window._handoffTimeout);
     };
     clearTimeout(window._handoffTimeout);
     window._handoffTimeout = setTimeout(clearOverlay, 15000);
-    if (vp.readyState >= 2 || vp.error) {
+    if (vp.error) {
         clearOverlay();
     } else {
-        vp.addEventListener('loadeddata', clearOverlay);
         vp.addEventListener('playing', clearOverlay);
         vp.addEventListener('error', clearOverlay);
     }
@@ -2134,7 +2140,8 @@ async function playStream(url, title) {
             vp.play().catch(e => console.log('[Player] resume after quality switch:', e));
             vp.removeEventListener('loadedmetadata', seekOnce);
         };
-        vp.addEventListener('loadedmetadata', seekOnce);
+        // the metadata has usually arrived during the audio probe already: its event will not come again
+        if (vp.readyState >= 1) seekOnce(); else vp.addEventListener('loadedmetadata', seekOnce);
     } else if (!window._transcodePlay && prog && prog.positionSec > 0 && prog.durationSec > 0 && !prog.completed) {
         // Restore stream playback progress from saved server-side watch progress.
         const restoreOnce = () => {
@@ -2144,7 +2151,8 @@ async function playStream(url, title) {
             }
             vp.removeEventListener('loadedmetadata', restoreOnce);
         };
-        vp.addEventListener('loadedmetadata', restoreOnce);
+        // the metadata has usually arrived during the audio probe already: its event will not come again
+        if (vp.readyState >= 1) restoreOnce(); else vp.addEventListener('loadedmetadata', restoreOnce);
     }
 
     // Refresh the quality picker — visible whenever currentTorrentList exists.
@@ -2159,7 +2167,8 @@ async function playStream(url, title) {
     el('video-modal').style.display = 'flex';
     el('video-modal').focus();
 
-    vp.play().catch(e => console.log("Stream playback start prevented or failed:", e));
+    // a browser that refuses to start by itself: the first frame and the play button, not a spinner
+    vp.play().catch(e => { console.log("Stream playback start prevented or failed:", e); clearOverlay(); });
 }
 
 // Bind globals

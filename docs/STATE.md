@@ -37,6 +37,11 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## Lately (older ones: `docs/state/SESSIONS.md`)
 
+- **2.37.1** (branch `vw-claude/no-raw-link-first`, Thu, 24 Dec 2026): from the unmerged `vw-codex-midplay-reload`
+  (15 Dec): **a stream no longer plays its raw link from 0:00 while the audio probe runs** (up to 12 s), then jumps to the
+  transcode at the resume point, which looked like a reload and could overwrite the resume point. Desktop app and HLS
+  clients; the MediaSource web clients had it since 2.21.8. The spinner now stays until it plays. Not checked: a real play.
+  `feat/trailers-played-from-pc` (4 Dec) holds nothing more than `main` (#46). Both branches are kept.
 - **2.37.0** (branch `vw-claude/not-for-me`, Thu, 24 Dec 2026): **"not for me" counts in the For You rows of the device
   that said it**, and of no other. The server adds the device's own live marks to `for-you:rows` (`notForMe`, read from its
   taste history; the desktop app does the same with the PC's): a title is in no row and counts as disliked, even on the

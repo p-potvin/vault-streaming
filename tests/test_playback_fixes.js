@@ -52,6 +52,24 @@ test('start tab: discover by default; the removed "files" tab means discover', (
     assert.strictEqual(window.startTabOf({ defaultHomeTab: 'library' }), 'library');
 });
 
+test('a stream does not play its raw link before the transcode decision (it looked like a reload a few seconds in)', () => {
+    const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'js', 'player', 'player.js'), 'utf8');
+    const body = src.slice(src.indexOf('async function playStream('), src.indexOf('// Bind globals'));
+    const hold = body.indexOf('vp.autoplay = false;');
+    const assign = body.indexOf('vp.src = url;');
+    const probe = body.indexOf('probeAudioTracks({');
+    assert.ok(hold > 0 && hold < assign, 'autoplay is off before the raw link is set');
+    assert.ok(assign < probe, 'the link still loads during the probe (its metadata arrives early)');
+    assert.ok(!/vp\.autoplay\s*=\s*true/.test(body), 'nothing in playStream turns autoplay back on');
+    assert.ok(/vp\.play\(\)[^\n]*\n\}\s*$/.test(body.trimEnd() + '\n'), 'playStream ends by starting playback itself');
+    // the resume seek runs at once when the metadata came during the probe (its event will not fire again)
+    assert.ok(/if \(vp\.readyState >= 1\) restoreOnce\(\); else vp\.addEventListener\('loadedmetadata', restoreOnce\)/.test(body));
+    assert.ok(/if \(vp\.readyState >= 1\) seekOnce\(\); else vp\.addEventListener\('loadedmetadata', seekOnce\)/.test(body));
+    // a library file still starts on its own
+    const item = src.slice(src.indexOf('async function playItem('), src.indexOf('async function playStream('));
+    assert.ok(item.indexOf('vp.autoplay = true;') > 0 && item.indexOf('vp.autoplay = true;') < item.indexOf('vp.src = newSrc;'));
+});
+
 (async () => {
     let failed = 0;
     for (const [name, fn] of tests) {
