@@ -140,6 +140,7 @@ function createDevices({ userData, loadSharedSettings, envExtras }) {
             const taste = ownCopy('../src/taste-history');
             taste.registerTasteHandlers(bridge.ipcMain, { getPath: () => dir, getVersion: appVersion, on: () => { } }, 'vault-streaming');
             if (taste.database()) {
+                bridge.notForMe = taste.notForMe;
                 taste.importWatchHistory(history.loadHistory);
                 const s = loadSettings();
                 taste.syncMarks({ ratings: s.myRatings, library: s.library });
@@ -159,6 +160,12 @@ function createDevices({ userData, loadSharedSettings, envExtras }) {
         return key ? bridgeFor(key, key.startsWith('app-') ? addressOf(req) : '') : null;
     }
 
+    /** What the asking device marked "not for me", from its own taste history (null = this machine: the shared one). */
+    function notForMe(req) {
+        const own = route(req, 'taste:events');
+        return own ? (own.notForMe ? own.notForMe() : []) : null;
+    }
+
     function flushAll() {
         for (const b of bridges.values()) {
             try { b.flushHistory && b.flushHistory(); } catch (_) { }
@@ -166,7 +173,7 @@ function createDevices({ userData, loadSharedSettings, envExtras }) {
         }
     }
 
-    return { route, deviceOf, nameOf, flushAll };
+    return { route, notForMe, deviceOf, nameOf, flushAll };
 }
 
 module.exports = { createDevices, deviceOf, addressOf, isPerDevice, viaProxy };

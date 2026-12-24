@@ -286,6 +286,18 @@ function importWatchHistory(loadHistory) {
     }
 }
 
+/** What this history marked "not for me" and did not take back, newest first: [{ target, value }]. */
+function notForMe() {
+    if (!db) return [];
+    try {
+        return db.prepare("SELECT target, value FROM marks WHERE mark = 'not_for_me' AND cleared_at IS NULL ORDER BY at DESC").all()
+            .map((m) => ({ target: m.target, value: m.value }));
+    } catch (err) {
+        console.error('[taste-history] marks not read:', err.message);
+        return [];
+    }
+}
+
 function summary(days = 30) {
     if (!db) return { success: false };
     const since = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
@@ -293,6 +305,7 @@ function summary(days = 30) {
         sum(early_closes) AS early_closes, round(sum(played_s) / 3600.0, 1) AS hours FROM daily WHERE day >= ?`).get(since);
     const marks = db.prepare('SELECT mark, count(*) AS n FROM marks WHERE cleared_at IS NULL GROUP BY mark').all();
     return { success: true, days, ...tot, marks: Object.fromEntries(marks.map((m) => [m.mark, m.n])),
+        notForMe: notForMe().filter((m) => m.target === 'item').map((m) => m.value),
         events: db.prepare('SELECT count(*) AS n FROM events').get().n };
 }
 
@@ -309,5 +322,5 @@ function registerTasteHandlers(ipcMain, app, appName) {
     app.on('will-quit', close);
 }
 
-module.exports = { registerTasteHandlers, record, syncMarks, database: () => db, importLegacy, importWatchHistory, legacyRows, itemIdOf, summary, open, close,
+module.exports = { registerTasteHandlers, record, syncMarks, database: () => db, importLegacy, importWatchHistory, legacyRows, itemIdOf, notForMe, summary, open, close,
     TEMPLATE_VERSION };

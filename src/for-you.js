@@ -5,11 +5,15 @@
 //
 // The device sends its own taste (its ratings, watched titles and watchlist are per device): `for-you:rows`
 //   { language, liked: [{ mediaType, tmdbId, title, weight }], disliked: [{ mediaType, tmdbId, title }],
-//     seen: ['movie:<tmdb>', 'tv:<tmdb>'] }
+//     seen: ['movie:<tmdb>', 'tv:<tmdb>'], notForMe: [{ target, value }] }
 // -> { success, rows: [{ id, kind, title, items: [card] }] }. A title is shown in one row at most, never one seen or
 // disliked. Every row is ranked by taste (genres liked, people liked, genres disliked) with a lot of weight on
 // popularity (votes) and recency. Reads go through the catalog (src/tmdb.js); the details of a title are kept 6 h,
 // a whole answer 10 min, and at most 12 liked / 6 disliked titles are read per answer.
+//
+// `notForMe` is what the asking device marked "not for me" (its own taste history, added by the server or the desktop
+// app, not by the client): a title is never shown and counts as disliked even when it is also on the watchlist, a
+// genre is left out of every row, a person gets no row. Marks of one device never touch another's rows.
 //
 // The taste shared between the apps (vault-raggae's `general` group: films, series, music, books, photos) then moves
 // titles up or down inside the rows, removes what was marked "not for me" anywhere, and says why (`reasons` on a card).
@@ -38,6 +42,8 @@ const T = {
 const keyOf = (mediaType, id) => `${mediaType === 'tv' ? 'tv' : 'movie'}:${id}`;
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const genreList = (card) => String(card && card.genres || '').split(',').map(g => g.trim().toLowerCase()).filter(Boolean);
+// a card in another language keeps the catalog's English names beside its own
+const genreNames = (card) => [...genreList(card), ...genreList({ genres: card && card.catalog_genres })];
 
 function cleanRefs(list, max) {
     const out = [];
@@ -51,6 +57,20 @@ function cleanRefs(list, max) {
             title: String(r.title || '').slice(0, 200), weight: Math.max(0.1, Math.min(3, num(r.weight) || 1)) });
     }
     return out.sort((a, b) => b.weight - a.weight).slice(0, max);
+}
+
+/** The device's "not for me" marks: titles (as disliked refs, newest first), genres and people, lower case. */
+function cleanMarks(list) {
+    const out = { titles: [], genres: new Set(), people: new Set() };
+    for (const m of Array.isArray(list) ? list.slice(0, 2000) : []) {
+        const value = String(m && m.value || '').trim();
+        const title = /^(movie|tv):(\d+)$/.exec(value);
+        if (!m || !value) continue;
+        if (m.target === 'item') { if (title) out.titles.push({ mediaType: title[1], tmdbId: Number(title[2]), weight: 3 }); }
+        else if (m.target === 'genre' || m.target === 'category') out.genres.add(value.toLowerCase());
+        else if (m.target === 'person' || m.target === 'performer') out.people.add(value.toLowerCase());
+    }
+    return out;
 }
 
 /** The people of a title: actors with their billing order, directors (films) and creators / directors (series). */
@@ -151,10 +171,11 @@ async function sharedTaste(cards, score) {
     return out;
 }
 
-function pickRow(cards, { profile, used, blocked, nowYear, shared = new Map(), keepOutsideTaste = true, minScore = -Infinity }) {
+function pickRow(cards, { profile, used, blocked, nowYear, shared = new Map(), refusedGenres = new Set(), keepOutsideTaste = true, minScore = -Infinity }) {
     const out = [];
     const ranked = (cards || [])
         .filter(c => c && c.id != null && c.poster && !/placeholder/i.test(String(c.poster)))
+        .filter(c => !refusedGenres.size || !genreNames(c).some(g => refusedGenres.has(g)))
         .map(c => ({ c, s: scoreCard(c, profile, nowYear) }))
         .filter(x => x.s > minScore && (keepOutsideTaste || x.s > 0))
         .map(x => ({ ...x, taste: shared.get(keyOf(x.c.media_type, x.c.id)) }))
@@ -181,12 +202,17 @@ function pickRow(cards, { profile, used, blocked, nowYear, shared = new Map(), k
 async function forYouRows(input = {}, deps = defaultDeps(), { sourceTimeoutMs = SOURCE_TIMEOUT_MS } = {}) {
     const language = typeof input.language === 'string' ? input.language : 'en-US';
     const fr = /^fr/i.test(language);
-    const liked = cleanRefs(input.liked, MAX_LIKED);
-    const disliked = cleanRefs(input.disliked, MAX_DISLIKED);
+    const refused = cleanMarks(input.notForMe);
+    const refusedKeys = new Set(refused.titles.map(r => keyOf(r.mediaType, r.tmdbId)));
+    const liked = cleanRefs((Array.isArray(input.liked) ? input.liked : [])
+        .filter(r => r && !refusedKeys.has(keyOf(r.mediaType, r.tmdbId))), MAX_LIKED);
+    // the refused titles first: they say more than a low rating
+    const disliked = cleanRefs([...refused.titles, ...(Array.isArray(input.disliked) ? input.disliked : [])], MAX_DISLIKED);
     const seen = new Set((Array.isArray(input.seen) ? input.seen : []).map(String).slice(0, 2000));
 
     const cacheKey = JSON.stringify([language, liked.map(r => [keyOf(r.mediaType, r.tmdbId), r.weight]),
-        disliked.map(r => keyOf(r.mediaType, r.tmdbId)), [...seen].sort()]);
+        disliked.map(r => keyOf(r.mediaType, r.tmdbId)), [...seen].sort(),
+        [...refusedKeys].sort(), [...refused.genres].sort(), [...refused.people].sort()]);
     const cached = answerCache.get(cacheKey);
     if (cached && Date.now() - cached.at < cached.ttl) return { success: true, rows: cached.rows, cached: true };
 
@@ -204,11 +230,11 @@ async function forYouRows(input = {}, deps = defaultDeps(), { sourceTimeoutMs = 
     for (const { ref, details } of likedDetails) if (!ref.title) ref.title = String(details.title || details.name || '');
     const profile = buildProfile(likedDetails, dislikedDetails);
 
-    const blocked = new Set([...seen, ...disliked.map(r => keyOf(r.mediaType, r.tmdbId)),
+    const blocked = new Set([...seen, ...refusedKeys, ...disliked.map(r => keyOf(r.mediaType, r.tmdbId)),
         ...liked.map(r => keyOf(r.mediaType, r.tmdbId))]);
     const used = new Set();
     const nowYear = new Date().getFullYear();
-    const top = (m, n) => [...m.entries()].filter(([, v]) => v.score > 0.6).sort((a, b) => b[1].score - a[1].score).slice(0, n);
+    const top = (m, n) => [...m.entries()].filter(([, v]) => v.score > 0.6 && !refused.people.has(String(v.name).toLowerCase())).sort((a, b) => b[1].score - a[1].score).slice(0, n);
 
     // every row's titles first, so the shared taste is asked about all of them at once
     // "Because you liked X": the two titles liked most; a director (a stronger signal than an actor), then actors
@@ -237,7 +263,7 @@ async function forYouRows(input = {}, deps = defaultDeps(), { sourceTimeoutMs = 
     const popular = [...popularFilms.cards, ...popularSeries.cards];
 
     const shared = await sharedTaste([...sources.flatMap(s => s.cards || []), ...popular], deps.score);
-    const ctx = { profile, used, blocked, nowYear, shared };
+    const ctx = { profile, used, blocked, nowYear, shared, refusedGenres: refused.genres };
     const rows = [];
     const push = (id, kind, title, items) => { if (items.length >= 4) rows.push({ id, kind, title, items }); };
     for (const s of sources) push(s.id, s.kind, s.title, pickRow(s.cards, ctx));
@@ -282,10 +308,12 @@ function defaultDeps() {
     };
 }
 
-function registerForYouHandlers(ipcMain) {
+/** `notForMe()`: the marks of whoever asks, when the caller has not put them in `input` (web/server.js does, per device). */
+function registerForYouHandlers(ipcMain, { notForMe = () => [] } = {}) {
     ipcMain.handle('for-you:rows', async (_e, input) => {
         try {
-            return await forYouRows(input || {});
+            const asked = input || {};
+            return await forYouRows({ ...asked, notForMe: asked.notForMe || notForMe() });
         } catch (err) {
             console.error('[for-you] rows failed:', err.message);
             return { success: false, error: err.message, rows: [] };

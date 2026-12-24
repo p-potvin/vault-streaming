@@ -4,7 +4,7 @@ Read this first every session; update it before you stop. Keep it under about 20
 `docs/state/SESSIONS.md` (newest first) or a dated file under `docs/state/`. Hard rules are in `AGENTS.md`.
 
 Owner: agents
-Last updated: Thu, 24 Dec 2026 (Claude, laptop session with the PC over SSH: taste profile)
+Last updated: Thu, 24 Dec 2026 (Claude, laptop session with the PC over SSH: "not for me" per device)
 
 ## Mandate
 
@@ -37,6 +37,11 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## Lately (older ones: `docs/state/SESSIONS.md`)
 
+- **2.37.0** (branch `vw-claude/not-for-me`, Thu, 24 Dec 2026): **"not for me" counts in the For You rows of the device
+  that said it**, and of no other. The server adds the device's own live marks to `for-you:rows` (`notForMe`, read from its
+  taste history; the desktop app does the same with the PC's): a title is in no row and counts as disliked, even on the
+  watchlist; a genre is left out of every row; a person gets no row. `not_for_me_clear` undoes it at the next answer.
+  `taste:summary` also lists the titles marked (`notForMe`).
 - **2.36.0** (branch `vw-claude/search-by-meaning`, Thu, 24 Dec 2026): **a title search that is a description is
   answered by meaning too** ("movie where a man relives the same day" found nothing). Three words or more, page 1, and
   no known title holding them all: what the Ask bar's search finds goes after the word matches (`withMeaning` in
@@ -83,15 +88,16 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 - Taste: nothing to send for plays, ratings and watchlist (read from `watch-history:set-progress`, `:mark-watched` and
   `save-settings`). Only marks those cannot say go through `taste:events` `{ events: [{ kind: "not_for_me" |
   "not_for_me_clear" | "dislike", target: "item" | "genre" | "person"…, value }] }`. Do not send play events too: they
-  would count twice. `taste:summary` reads the device's totals.
+  would count twice. `taste:summary` reads the device's totals and
+  the titles it marked (`notForMe: ["movie:603"]`). A `not_for_me` counts in that device's `for-you:rows` at once.
 
 ## Next actions
 
 The rest checked against the code on Sat, 12 Dec 2026; the July docs that listed these are in `docs/state/archive/`.
 
 1. **Desktop app**: Clopeux-Desktop runs an installed build; a new one is needed for title pages, People and For You there.
-   **iOS app**: 2.16.4's casting work waits for a build the operator starts. Then, on an iPad: play a movie and read
-   `logs/web-server.log` (`ffmpeg at N x real time` under 1, or `segment N kept the viewer waiting`: a slow source).
+   **iOS app**: built within the last two days (michael, Thu, 24 Dec 2026), casting work included. Left: on an iPad, play
+   a movie and read `logs/web-server.log` (`ffmpeg at N x real time` under 1, or `segment N kept the viewer waiting`: a slow source).
 2. **Live subtitles in the player.** The main process side exists (`src/live-subtitles.js`, Nemotron streaming
    model, `warm/start/stop-live-subtitles`, preload `startLiveSubtitles`), but no renderer button or overlay calls
    it. Add the control and the overlay; feed it the audio track the picker chose.
@@ -119,14 +125,14 @@ The rest checked against the code on Sat, 12 Dec 2026; the July docs that listed
 
 ## Operator asks
 
-- **Rotate the AllDebrid and Real-Debrid keys** (Sat, 12 Dec 2026): the public StremThru instance received both
-  until today; then put the new keys in Comet's config. AllDebrid was renewed the same day.
+- None.
 
 ## Decisions on record
 
-- Thu, 24 Dec 2026, Claude: taste stays per device (michael, Tue, 22 Dec 2026, vault-tv's STATE.md: "the taste profiles
-  are per-device for now"): what the TV, phones and browsers play goes to their own taste history, and the shared
-  `vault-streaming/default` is the PC's. [flag] Blending them in is a small change in `src/taste-profile.js`.
+- Thu, 24 Dec 2026, michael: each device keeps its own taste, because some devices are not his. What the TV, phones and
+  browsers play or mark goes to their own taste history only; never blend them into `vault-streaming/default`, which is
+  the PC's.
+- Thu, 24 Dec 2026, michael: the AllDebrid and Real-Debrid keys were not compromised and need no change.
 - Mon, 14 Dec 2026, michael: Moments ("embedding") stops whenever the playing device is not the PC itself. Claude:
   also pause Moments reads already running while another device plays (they share the GPU and Comet's VPN path);
   the web client prefers 1080p sources since it transcodes to 1080p anyway; Jump to and Who is this leave the
