@@ -10,12 +10,17 @@
 // disliked. Every row is ranked by taste (genres liked, people liked, genres disliked) with a lot of weight on
 // popularity (votes) and recency. Reads go through the catalog (src/tmdb.js); the details of a title are kept 6 h,
 // a whole answer 10 min, and at most 12 liked / 6 disliked titles are read per answer.
+//
+// The taste shared between the apps (vault-raggae's `general` group: films, series, music, books, photos) then moves
+// titles up or down inside the rows, removes what was marked "not for me" anywhere, and says why (`reasons` on a card).
+// The device's own taste still decides which rows there are. No answer in 2.5 s: the rows as they were before.
 
 const DETAILS_TTL_MS = 6 * 3600 * 1000;
 const ANSWER_TTL_MS = 10 * 60 * 1000;
 const MAX_LIKED = 12;
 const MAX_DISLIKED = 6;
 const ROW_SIZE = 16;
+const SHARED_WEIGHT = 0.35;       // as much as popularity, the heaviest of scoreCard's parts
 
 const detailsCache = new Map();   // "movie:123|fr-CA" -> { at, data }
 const answerCache = new Map();    // input key -> { at, rows }
@@ -105,20 +110,48 @@ function scoreCard(card, profile, nowYear) {
     return 0.35 * popularity + 0.25 * recency + 0.25 * Math.min(1, affinity) + 0.15 * rating - 0.6 * antiHits;
 }
 
-function pickRow(cards, { profile, used, blocked, nowYear, keepOutsideTaste = true, minScore = -Infinity }) {
+/** The shared taste's opinion of every card: Map key -> { rank 0..1, filtered, reasons }. Empty without an answer. */
+async function sharedTaste(cards, score) {
+    const byKey = new Map();
+    for (const c of cards) if (c && c.id != null) byKey.set(keyOf(c.media_type, c.id), c);
+    const out = new Map();
+    if (!byKey.size || !score) return out;
+    const candidates = [...byKey].slice(0, 500).map(([id, c]) => {
+        const year = parseInt(c.year, 10);
+        return { id, kind: c.media_type === 'tv' ? 'tv' : 'movie', ...(Number.isFinite(year) ? { year } : {}),
+            genres: String(c.catalog_genres || c.genres || '').split(',').map(g => g.trim()).filter(Boolean) };
+    });
+    const results = await Promise.resolve(score(candidates)).catch(() => null);
+    const known = (Array.isArray(results) ? results : []).filter(r => r && byKey.has(r.id));
+    const open = known.filter(r => !r.filtered).map(r => num(r.score));
+    const low = Math.min(...open), span = Math.max(...open) - low;
+    for (const r of known) {
+        out.set(r.id, {
+            filtered: !!r.filtered, rank: span > 0 ? (num(r.score) - low) / span : 0.5,   // scores only compare within an answer
+            reasons: (Array.isArray(r.reasons) ? r.reasons : []).filter(x => x && num(x.weight) > 0).slice(0, 3)
+                .map(x => ({ field: x.field, value: x.value, app: x.app })),
+        });
+    }
+    return out;
+}
+
+function pickRow(cards, { profile, used, blocked, nowYear, shared = new Map(), keepOutsideTaste = true, minScore = -Infinity }) {
     const out = [];
     const ranked = (cards || [])
         .filter(c => c && c.id != null && c.poster && !/placeholder/i.test(String(c.poster)))
         .map(c => ({ c, s: scoreCard(c, profile, nowYear) }))
         .filter(x => x.s > minScore && (keepOutsideTaste || x.s > 0))
+        .map(x => ({ ...x, taste: shared.get(keyOf(x.c.media_type, x.c.id)) }))
+        .filter(x => !(x.taste && x.taste.filtered))
+        .map(x => (x.taste ? { ...x, s: x.s + SHARED_WEIGHT * x.taste.rank } : x))
         .sort((a, b) => b.s - a.s);
-    for (const { c } of ranked) {
+    for (const { c, taste } of ranked) {
         const k = keyOf(c.media_type, c.id);
         const imdbKey = c.imdb_id ? `imdb:${c.imdb_id}` : null;
         if (used.has(k) || blocked.has(k) || (imdbKey && used.has(imdbKey))) continue;
         used.add(k);
         if (imdbKey) used.add(imdbKey);
-        out.push(c);
+        out.push(taste && taste.reasons.length ? { ...c, reasons: taste.reasons } : c);
         if (out.length >= ROW_SIZE) break;
     }
     return out;
@@ -127,7 +160,7 @@ function pickRow(cards, { profile, used, blocked, nowYear, keepOutsideTaste = tr
 /**
  * The rows. `deps` (tests give their own): details(mediaType, tmdbId, language) -> details | null,
  * similar({ mediaType, tmdbId, language }) -> [card], person({ id, role, language }) -> [card],
- * popular(mediaType, language) -> [card].
+ * popular(mediaType, language) -> [card], score(candidates) -> the shared taste's results | null.
  */
 async function forYouRows(input = {}, deps = defaultDeps()) {
     const language = typeof input.language === 'string' ? input.language : 'en-US';
@@ -157,31 +190,33 @@ async function forYouRows(input = {}, deps = defaultDeps()) {
         ...liked.map(r => keyOf(r.mediaType, r.tmdbId))]);
     const used = new Set();
     const nowYear = new Date().getFullYear();
-    const ctx = { profile, used, blocked, nowYear };
-    const rows = [];
-    const push = (id, kind, title, items) => { if (items.length >= 4) rows.push({ id, kind, title, items }); };
-
-    // "Because you liked X": the two titles liked most
-    for (const ref of liked.slice(0, 2)) {
-        const cards = await deps.similar({ mediaType: ref.mediaType, tmdbId: ref.tmdbId, language }).catch(() => []);
-        push(`because:${keyOf(ref.mediaType, ref.tmdbId)}`, 'because', T.because(fr, ref.title), pickRow(cards, ctx));
-    }
-
     const top = (m, n) => [...m.entries()].filter(([, v]) => v.score > 0.6).sort((a, b) => b[1].score - a[1].score).slice(0, n);
-    // a director first (a stronger signal than an actor), then actors
+
+    // every row's titles first, so the shared taste is asked about all of them at once
+    // "Because you liked X": the two titles liked most; a director (a stronger signal than an actor), then actors
+    const sources = [];
+    const read = async (id, kind, title, cards) => sources.push({ id, kind, title, cards: await cards.catch(() => []) });
+    for (const ref of liked.slice(0, 2)) {
+        await read(`because:${keyOf(ref.mediaType, ref.tmdbId)}`, 'because', T.because(fr, ref.title),
+            deps.similar({ mediaType: ref.mediaType, tmdbId: ref.tmdbId, language }));
+    }
     for (const [id, p] of top(profile.directors, 1)) {
-        const cards = await deps.person({ id, role: 'director', language }).catch(() => []);
-        push(`director:${id}`, 'director', T.director(fr, p.name), pickRow(cards, ctx));
+        await read(`director:${id}`, 'director', T.director(fr, p.name), deps.person({ id, role: 'director', language }));
     }
     for (const [id, p] of top(profile.actors, 2)) {
-        const cards = await deps.person({ id, role: 'cast', language }).catch(() => []);
-        push(`actor:${id}`, 'actor', T.actor(fr, p.name), pickRow(cards, ctx));
+        await read(`actor:${id}`, 'actor', T.actor(fr, p.name), deps.person({ id, role: 'cast', language }));
     }
-
     const popular = [
         ...(await deps.popular('movie', language).catch(() => [])),
         ...(await deps.popular('tv', language).catch(() => [])),
     ];
+
+    const shared = await sharedTaste([...sources.flatMap(s => s.cards || []), ...popular], deps.score);
+    const ctx = { profile, used, blocked, nowYear, shared };
+    const rows = [];
+    const push = (id, kind, title, items) => { if (items.length >= 4) rows.push({ id, kind, title, items }); };
+    for (const s of sources) push(s.id, s.kind, s.title, pickRow(s.cards, ctx));
+
     // picked for you: in a liked genre (anything popular when nothing is liked yet)
     const liking = (c) => genreList(c).some(g => (profile.genres.get(g) || { score: 0 }).score > 0);
     push('popular', 'popular', T.popular(fr), pickRow(profile.genres.size ? popular.filter(liking) : popular, { ...ctx, minScore: 0.25 }));
@@ -199,6 +234,7 @@ async function forYouRows(input = {}, deps = defaultDeps()) {
 function defaultDeps() {
     const tmdb = require('./tmdb');
     return {
+        score: (candidates) => require('./raggae').tasteScore(candidates),
         details: async (mediaType, tmdbId, language) => {
             const k = `${keyOf(mediaType, tmdbId)}|${language}`;
             const hit = detailsCache.get(k);

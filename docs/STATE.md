@@ -34,6 +34,11 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## In flight
 
+- **2.34.0** (branch `vw-claude/for-you-shared-taste`, Thu, 24 Dec 2026): **For You asks the taste shared between the
+  apps** (`POST /v1/taste-groups/general/score`, vault-raggae #259). `src/for-you.js` still builds the rows from the
+  device's own taste; the shared score then orders titles inside a row, drops a "not for me" from any app, and leaves
+  up to three `reasons` on a card. One request per answer (kept 10 min), 2.5 s at most; no route, no gateway or no
+  answer: the rows as before.
 - **2.33.0** (branch `vw-claude/device-taste`, Thu, 24 Dec 2026): **the TV, the phones and browsers have a taste
   history**. They only report where they are (`watch-history:set-progress`, 10 to 30 s apart) and save their settings;
   `web/device-taste.js` turns that into the template's plays, seeks and marks, so no client changes (no iOS build owed

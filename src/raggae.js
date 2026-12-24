@@ -520,9 +520,20 @@ async function putTasteProfile(profile, { timeoutMs = 15000 } = {}) {
         { body: profile, timeoutMs, tripOnTimeout: false, quiet404: true });
 }
 
+/** Candidates scored against the taste of every app in a group (POST /v1/taste-groups/{group}/score): [{ id, score,
+ *  affinity, anti, filtered, reasons }] in the order sent, or null (no such route yet, gateway down, too slow). */
+async function tasteScore(candidates, { group = 'general', timeoutMs = 2500 } = {}) {
+    const list = (candidates || []).slice(0, 500);          // more is refused
+    if (!list.length) return null;
+    const data = await call('POST', `/v1/taste-groups/${group}/score`,
+        { body: { candidates: list }, timeoutMs, tripOnTimeout: false, quiet404: true });
+    return data && Array.isArray(data.results) ? data.results : null;
+}
+
 module.exports = {
     RAGGAE_URL,
     putTasteProfile,
+    tasteScore,
     castSearch,
     castPerson,
     castTitle,
