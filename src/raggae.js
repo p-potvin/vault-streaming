@@ -543,15 +543,20 @@ async function find(q, { kinds = TITLE_CATEGORIES, limit = 20, timeoutMs = 4000 
 
 /**
  * Films and series that fit a description ("a man relives the same day"), the two kinds in turn: /v1/find and the
- * catalog items of what it found, else the hybrid search it is made of. [] when neither answers.
+ * catalog items of what it found, else the Ask bar's search. [] when neither answers.
  */
 async function titlesByMeaning(q, { limit = 20 } = {}) {
     const found = await find(q, { limit });
-    const lists = found ? TITLE_CATEGORIES.map(k => found.get(k) || []) : [];
-    const ids = [];
-    for (let i = 0; i < limit; i++) for (const l of lists) if (l[i]) ids.push(l[i].id);
-    const items = ids.length ? await getItems(ids.slice(0, limit)) : null;
-    return items && items.length ? items : searchTitles(q, { limit, mode: 'hybrid' });
+    const inTurn = (lists) => {
+        const out = [];
+        for (let i = 0; i < limit; i++) for (const l of lists) if (l && l[i]) out.push(l[i]);
+        return out.slice(0, limit);
+    };
+    const ids = found ? inTurn(TITLE_CATEGORIES.map(k => found.get(k))).map(x => x.id) : [];
+    const items = ids.length ? await getItems(ids) : null;
+    if (items && items.length) return items;
+    // as the Ask bar asks: known titles only (without its votes floor, a description finds mostly obscure ones)
+    return inTurn(await Promise.all(TITLE_CATEGORIES.map(mediaType => ask({ look: q, mediaType, limit, timeoutMs: 8000 }))));
 }
 
 module.exports = {

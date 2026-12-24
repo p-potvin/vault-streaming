@@ -37,7 +37,7 @@ const search = async (query) => { asked.length = 0; return (await handlers['sear
     assert.deepStrictEqual(await search('movie where a man relives the same day'), ['Groundhog Day', 'Looping']);
     assert.ok(asked.some(a => a.startsWith('/v1/find?') && a.includes('in=movie,tv') && a.includes('scope=general')));
     findLive = false;
-    assert.deepStrictEqual(await search('a film where the same day comes back'), ['Groundhog Day'], 'no /v1/find: the hybrid search');
+    assert.deepStrictEqual(await search('a film where the same day comes back'), ['Groundhog Day'], 'no /v1/find: the search the Ask bar makes');
     assert.deepStrictEqual(await search('xqzw'), [], 'one word is a title, not a description');
     assert.ok(!asked.some(a => a.includes('hybrid')));
     assert.deepStrictEqual(await search('the matrix has you'), ['The Matrix Has You'], 'a known title found by its words is the answer');
