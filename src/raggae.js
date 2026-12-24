@@ -520,6 +520,11 @@ async function putTasteProfile(profile, { timeoutMs = 15000 } = {}) {
         { body: profile, timeoutMs, tripOnTimeout: false, quiet404: true });
 }
 
+/** The gateway runs on this machine, so this is Clopeux-Desktop, whose taste the shared profiles are. */
+function gatewayIsLocal(url = RAGGAE_URL) {
+    try { return ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(url).hostname); } catch (_) { return false; }
+}
+
 /** Candidates scored against the taste of every app in a group (POST /v1/taste-groups/{group}/score): [{ id, score,
  *  affinity, anti, filtered, reasons }] in the order sent, or null (no such route yet, gateway down, too slow). */
 async function tasteScore(candidates, { group = 'general', timeoutMs = 2500 } = {}) {
@@ -549,6 +554,7 @@ module.exports = {
     titlesByMeaning,
     putTasteProfile,
     tasteScore,
+    gatewayIsLocal,
     castSearch,
     castPerson,
     castTitle,

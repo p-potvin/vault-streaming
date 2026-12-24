@@ -17,6 +17,9 @@
 //
 // The taste shared between the apps (vault-raggae's `general` group: films, series, music, books, photos) then moves
 // titles up or down inside the rows, removes what was marked "not for me" anywhere, and says why (`reasons` on a card).
+// That is the PC's taste: it is asked only when `sharedTaste` is true, which the server and the desktop app set for the
+// PC itself. Any other device gets its own order, and reasons from what it liked itself. `device` keeps the answers of
+// two devices apart in the cache.
 // The device's own taste still decides which rows there are. No answer in 2.5 s: the rows as they were before.
 
 const DETAILS_TTL_MS = 6 * 3600 * 1000;
@@ -171,7 +174,18 @@ async function sharedTaste(cards, score) {
     return out;
 }
 
-function pickRow(cards, { profile, used, blocked, nowYear, shared = new Map(), refusedGenres = new Set(), keepOutsideTaste = true, minScore = -Infinity }) {
+/** Reasons from the device's own taste: the genres it likes most among the card's, by their English names. */
+function ownReasons(card, profile) {
+    const shown = genreList(card);
+    const english = String(card.catalog_genres || card.genres || '').split(',').map(g => g.trim()).filter(Boolean);
+    const liking = (g) => (profile.genres.get(String(g).toLowerCase()) || { score: 0 }).score;
+    return english
+        .map((value, i) => ({ value, score: Math.max(liking(value), shown.length === english.length ? liking(shown[i]) : 0) }))
+        .filter(x => x.score > 0).sort((a, b) => b.score - a.score).slice(0, 2)
+        .map(({ value }) => ({ field: 'genre', value, app: 'vault-streaming' }));
+}
+
+function pickRow(cards, { profile, used, blocked, nowYear, shared = new Map(), refusedGenres = new Set(), own = false, keepOutsideTaste = true, minScore = -Infinity }) {
     const out = [];
     const ranked = (cards || [])
         .filter(c => c && c.id != null && c.poster && !/placeholder/i.test(String(c.poster)))
@@ -188,7 +202,8 @@ function pickRow(cards, { profile, used, blocked, nowYear, shared = new Map(), r
         if (used.has(k) || blocked.has(k) || (imdbKey && used.has(imdbKey))) continue;
         used.add(k);
         if (imdbKey) used.add(imdbKey);
-        out.push(taste && taste.reasons.length ? { ...c, reasons: taste.reasons } : c);
+        const reasons = own ? ownReasons(c, profile) : (taste ? taste.reasons : []);
+        out.push(reasons.length ? { ...c, reasons } : c);
         if (out.length >= ROW_SIZE) break;
     }
     return out;
@@ -210,7 +225,8 @@ async function forYouRows(input = {}, deps = defaultDeps(), { sourceTimeoutMs = 
     const disliked = cleanRefs([...refused.titles, ...(Array.isArray(input.disliked) ? input.disliked : [])], MAX_DISLIKED);
     const seen = new Set((Array.isArray(input.seen) ? input.seen : []).map(String).slice(0, 2000));
 
-    const cacheKey = JSON.stringify([language, liked.map(r => [keyOf(r.mediaType, r.tmdbId), r.weight]),
+    const withShared = input.sharedTaste === true;
+    const cacheKey = JSON.stringify([String(input.device || ''), withShared, language, liked.map(r => [keyOf(r.mediaType, r.tmdbId), r.weight]),
         disliked.map(r => keyOf(r.mediaType, r.tmdbId)), [...seen].sort(),
         [...refusedKeys].sort(), [...refused.genres].sort(), [...refused.people].sort()]);
     const cached = answerCache.get(cacheKey);
@@ -262,8 +278,8 @@ async function forYouRows(input = {}, deps = defaultDeps(), { sourceTimeoutMs = 
         inTime(deps.popular('movie', language)), inTime(deps.popular('tv', language)), ...reads]);
     const popular = [...popularFilms.cards, ...popularSeries.cards];
 
-    const shared = await sharedTaste([...sources.flatMap(s => s.cards || []), ...popular], deps.score);
-    const ctx = { profile, used, blocked, nowYear, shared, refusedGenres: refused.genres };
+    const shared = await sharedTaste([...sources.flatMap(s => s.cards || []), ...popular], withShared ? deps.score : null);
+    const ctx = { profile, used, blocked, nowYear, shared, refusedGenres: refused.genres, own: !withShared };
     const rows = [];
     const push = (id, kind, title, items) => { if (items.length >= 4) rows.push({ id, kind, title, items }); };
     for (const s of sources) push(s.id, s.kind, s.title, pickRow(s.cards, ctx));
@@ -308,12 +324,13 @@ function defaultDeps() {
     };
 }
 
-/** `notForMe()`: the marks of whoever asks, when the caller has not put them in `input` (web/server.js does, per device). */
-function registerForYouHandlers(ipcMain, { notForMe = () => [] } = {}) {
+/** `sharedTaste()`: whether this is the PC itself. `notForMe()`: the marks of whoever asks, when the caller has not put them in `input` (web/server.js does, per device). */
+function registerForYouHandlers(ipcMain, { notForMe = () => [], sharedTaste = () => false } = {}) {
     ipcMain.handle('for-you:rows', async (_e, input) => {
         try {
             const asked = input || {};
-            return await forYouRows({ ...asked, notForMe: asked.notForMe || notForMe() });
+            return await forYouRows({ ...asked, notForMe: asked.notForMe || notForMe(),
+                sharedTaste: asked.sharedTaste === true || sharedTaste() === true });
         } catch (err) {
             console.error('[for-you] rows failed:', err.message);
             return { success: false, error: err.message, rows: [] };

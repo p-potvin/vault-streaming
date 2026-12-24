@@ -19,10 +19,11 @@ test('greencloud forwards the viewer: its X-Real-IP is the device', () => {
 test('a tailnet peer reaching the server directly is its own device; its header is not trusted', () => {
     assert.strictEqual(deviceOf(req('100.90.1.2', '100.101.5.7')), '100.90.1.2');
 });
-test('this machine without a forwarded address, or a non-tailnet address, uses the shared data', () => {
+test('only this machine uses the shared data; an address that is not known is another device', () => {
     assert.strictEqual(deviceOf(req('127.0.0.1', undefined)), '');
-    assert.strictEqual(deviceOf(req('100.73.93.84', '8.8.8.8')), '');
-    assert.strictEqual(deviceOf(req('192.168.1.20', undefined)), '');
+    assert.strictEqual(deviceOf(req('100.73.93.84', '8.8.8.8')), 'other-8.8.8.8');
+    assert.strictEqual(deviceOf(req('192.168.1.20', undefined)), 'other-192.168.1.20');
+    assert.strictEqual(deviceOf(req(undefined, undefined)), 'other-unknown');
 });
 test('requests from this host own tailnet IP (direct or via greencloud) share the host data', () => {
     const selfIps = new Set(['100.71.101.21']);
@@ -34,7 +35,7 @@ test('the iOS app names its own device, wherever it comes from; a malformed id i
     assert.strictEqual(deviceOf(req('100.73.93.84', '100.101.5.7', 'ios-3F2A9C10-77B1')), 'app-ios-3F2A9C10-77B1');
     assert.strictEqual(deviceOf(req('127.0.0.1', undefined, 'ios-3F2A9C10-77B1')), 'app-ios-3F2A9C10-77B1');
     assert.strictEqual(deviceOf(req('100.73.93.84', '100.101.5.7', '../../etc')), '100.101.5.7');
-    assert.strictEqual(deviceOf(req('127.0.0.1', undefined, 'abc')), '');
+    assert.strictEqual(deviceOf(req('127.0.0.1', undefined, 'abc')), 'other-127.0.0.1');
 });
 test('a new app device starts from its address\'s history; later ones keep their own', () => {
     const fs = require('fs'); const os = require('os'); const path = require('path');
