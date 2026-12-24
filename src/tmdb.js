@@ -376,6 +376,21 @@ function mergeAfterLocal(local, outside) {
     return [...local, ...outside.filter(c => !(c.imdb_id && ids.has(c.imdb_id)) && !keys.has(key(c)))];
 }
 
+const DESCRIPTION_WORDS = 3;
+
+/**
+ * A title search that reads like a description ("movie where a man relives the same day") and named no known title:
+ * what fits it by meaning goes after what its words found, which was often nothing at all.
+ */
+async function withMeaning(query, results, language) {
+    if (raggae._norm(query).split(' ').filter(Boolean).length < DESCRIPTION_WORDS) return results;
+    if (results.some(c => (c.votes || 0) >= LOCAL_POPULAR && raggae._titleCoverage(c, query) === 2)) return results;
+    const items = await raggae.titlesByMeaning(query).catch(() => []);
+    if (!items.length) return results;
+    const cards = await localizeCards(items.map(it => catalogToCard(it, language)), language);
+    return mergeAfterLocal(results, cards.filter(hasPoster));
+}
+
 const tmdbIdCache = new Map();
 
 /** The TMDB id for an id the renderer holds: a TMDB id as is; an IMDb id (tt…, imdb:tt…) through TMDB /find,
@@ -1297,7 +1312,7 @@ function registerTmdbHandlers(ipcMain) {
                 const enough = localIsEnough(local);
                 if (page === 1 && enough) {
                     console.log(`[Search] ${local.length} local catalog hits for "${query}" (+${bare.length} without a poster)`);
-                    return { success: true, source: 'raggae', results: withBare(local) };
+                    return { success: true, source: 'raggae', results: await withMeaning(query, withBare(local), language) };
                 }
                 const outsidePage = enough ? page - 1 : page;
                 let outside = await preferCatalogCards(await searchTmdbApi(query, outsidePage, language), language);
@@ -1308,7 +1323,7 @@ function registerTmdbHandlers(ipcMain) {
                 }
                 const merged = mergeAfterLocal(local, outside);
                 // later pages leave out every local hit, the posterless ones page 1 showed included
-                const results = page === 1 ? withBare(merged) : mergeAfterLocal(hits, outside).slice(hits.length);
+                const results = page === 1 ? await withMeaning(query, withBare(merged), language) : mergeAfterLocal(hits, outside).slice(hits.length);
                 console.log(`[Search] "${query}" page ${page}: ${page === 1 ? local.length : 0} local + ${results.length - (page === 1 ? local.length : 0)} from ${source}`);
                 return { success: true, source: page === 1 && local.length ? `raggae+${source}` : source, results };
             }

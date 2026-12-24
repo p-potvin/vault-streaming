@@ -530,8 +530,23 @@ async function tasteScore(candidates, { group = 'general', timeoutMs = 2500 } = 
     return data && Array.isArray(data.results) ? data.results : null;
 }
 
+/**
+ * Films and series that fit a description ("astronaut stranded on mars"), the two kinds in turn, as the Ask bar searches:
+ * known titles only. GET /v1/find would be one request instead of two, but it has no votes floor, and without one a
+ * description finds mostly obscure titles (compared Thu, 24 Dec 2026). [] when the gateway does not answer.
+ */
+async function titlesByMeaning(q, { limit = 20 } = {}) {
+    const look = String(q || '').trim().slice(0, 300);
+    if (!look) return [];
+    const lists = await Promise.all(TITLE_CATEGORIES.map(mediaType => ask({ look, mediaType, limit, timeoutMs: 8000 })));
+    const out = [];
+    for (let i = 0; i < limit; i++) for (const l of lists) if (l && l[i]) out.push(l[i]);
+    return out.slice(0, limit);
+}
+
 module.exports = {
     RAGGAE_URL,
+    titlesByMeaning,
     putTasteProfile,
     tasteScore,
     castSearch,
