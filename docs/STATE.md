@@ -15,8 +15,8 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## Live now
 
-- **Web server on Clopeux-Desktop**: 2.34.0 since Thu, 24 Dec 2026 16:09 (index and channels checked there); it had run
-  2.30.4 that morning. 2.35.0 and 2.36.0 follow the same day (see Lately).
+- **Web server on Clopeux-Desktop**: 2.40.0 since Thu, 24 Dec 2026 18:17 (page and OMDb season ratings checked there).
+- **Desktop installer** 2.40.0 built there the same day, not installed: `dist\vault-streaming-setup-2.40.0.exe`.
 - **Taste profile** `vault-streaming/default` in the shared store since Thu, 24 Dec 2026 16:12: 54 titles, all known to
   the catalog; 129 plays, 30 ratings, 24 on the watchlist.
 - Web client: `web/server.js` on 8722, the **VaultStreamingWeb runnable** (vault-runnables; the old Windows task
@@ -124,7 +124,7 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 The rest checked against the code on Sat, 12 Dec 2026; the July docs that listed these are in `docs/state/archive/`.
 
-1. **Desktop app**: Clopeux-Desktop runs an installed build; a new one is needed for title pages, People and For You there.
+1. **Desktop app**: install 2.40.0 on Clopeux-Desktop (michael), then change quality on a real stream: not checked yet.
    **iOS app**: built within the last two days (michael, Thu, 24 Dec 2026), casting work included. Left: on an iPad, play
    a movie and read `logs/web-server.log` (`ffmpeg at N x real time` under 1, or `segment N kept the viewer waiting`: a slow source).
 2. **Live subtitles in the player.** The main process side exists (`src/live-subtitles.js`, Nemotron streaming
