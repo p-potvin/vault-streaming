@@ -112,6 +112,21 @@ function scoreCard(card, profile, nowYear) {
     return 0.35 * popularity + 0.25 * recency + 0.25 * Math.min(1, affinity) + 0.15 * rating - 0.6 * antiHits;
 }
 
+/** The three values that speak most for a title. One value can be both liked and avoided: what counts is the balance. */
+function speaksFor(reasons) {
+    const byValue = new Map();
+    for (const x of Array.isArray(reasons) ? reasons : []) {
+        if (!x) continue;
+        const k = `${x.field}|${x.value}`;
+        const sum = byValue.get(k) || { field: x.field, value: x.value, app: x.app, weight: 0, best: 0 };
+        sum.weight += num(x.weight);
+        if (num(x.weight) > sum.best) { sum.best = num(x.weight); sum.app = x.app; }
+        byValue.set(k, sum);
+    }
+    return [...byValue.values()].filter(x => x.weight > 0).sort((a, b) => b.weight - a.weight).slice(0, 3)
+        .map(({ field, value, app }) => ({ field, value, app }));
+}
+
 /** The shared taste's opinion of every card: Map key -> { rank 0..1, filtered, reasons }. Empty without an answer. */
 async function sharedTaste(cards, score) {
     const byKey = new Map();
@@ -130,8 +145,7 @@ async function sharedTaste(cards, score) {
     for (const r of known) {
         out.set(r.id, {
             filtered: !!r.filtered, rank: span > 0 ? (num(r.score) - low) / span : 0.5,   // scores only compare within an answer
-            reasons: (Array.isArray(r.reasons) ? r.reasons : []).filter(x => x && num(x.weight) > 0).slice(0, 3)
-                .map(x => ({ field: x.field, value: x.value, app: x.app })),
+            reasons: speaksFor(r.reasons),
         });
     }
     return out;

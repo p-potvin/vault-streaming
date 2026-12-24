@@ -62,7 +62,7 @@ const deps = {
     const plain = await withScore(null);
     const moved = await withScore(async (list) => { asked.push(list); return list.map(c => ({ id: c.id, filtered: c.id === 'movie:12',
         score: c.id === 'movie:12' ? -1 : c.id === 'movie:14' ? 0.9 : 0.1, reasons: [{ field: 'genre', value: 'Crime', app: 'vault-books', weight: 0.2 },
-            { field: 'decade', value: '2020s', app: 'vault-music', weight: -0.1 }] })); });
+            { field: 'decade', value: '2020s', app: 'vault-music', weight: 0.1 }, { field: 'decade', value: '2020s', app: 'vault-streaming', weight: -0.3 }] })); });
     const firstIds = (r) => r.rows[0].items.map(c => c.id);
     assert.ok(firstIds(plain).indexOf(14) > 0, 'without it, the little known title is not first');
     assert.strictEqual(asked.length, 1, 'one request for every row');
