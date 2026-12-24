@@ -530,38 +530,22 @@ async function tasteScore(candidates, { group = 'general', timeoutMs = 2500 } = 
     return data && Array.isArray(data.results) ? data.results : null;
 }
 
-/** One question to several searches at once (GET /v1/find, by name and by meaning): Map kind -> items ({ id, kind,
- *  title, subtitle, year, image, score }; a section that failed is left out). null: no such route yet, or no answer. */
-async function find(q, { kinds = TITLE_CATEGORIES, limit = 20, timeoutMs = 4000 } = {}) {
-    const text = String(q || '').trim().slice(0, 300);
-    if (!text) return new Map();
-    const data = await call('GET', `/v1/find?q=${encodeURIComponent(text)}&in=${kinds.join(',')}&limit=${limit}&scope=general`,
-        { timeoutMs, tripOnTimeout: false, quiet404: true });
-    if (!data || !Array.isArray(data.sections)) return null;
-    return new Map(data.sections.filter(s => s && !s.error && Array.isArray(s.items)).map(s => [s.kind, s.items]));
-}
-
 /**
- * Films and series that fit a description ("a man relives the same day"), the two kinds in turn: /v1/find and the
- * catalog items of what it found, else the Ask bar's search. [] when neither answers.
+ * Films and series that fit a description ("astronaut stranded on mars"), the two kinds in turn, as the Ask bar searches:
+ * known titles only. GET /v1/find would be one request instead of two, but it has no votes floor, and without one a
+ * description finds mostly obscure titles (compared Thu, 24 Dec 2026). [] when the gateway does not answer.
  */
 async function titlesByMeaning(q, { limit = 20 } = {}) {
-    const found = await find(q, { limit });
-    const inTurn = (lists) => {
-        const out = [];
-        for (let i = 0; i < limit; i++) for (const l of lists) if (l && l[i]) out.push(l[i]);
-        return out.slice(0, limit);
-    };
-    const ids = found ? inTurn(TITLE_CATEGORIES.map(k => found.get(k))).map(x => x.id) : [];
-    const items = ids.length ? await getItems(ids) : null;
-    if (items && items.length) return items;
-    // as the Ask bar asks: known titles only (without its votes floor, a description finds mostly obscure ones)
-    return inTurn(await Promise.all(TITLE_CATEGORIES.map(mediaType => ask({ look: q, mediaType, limit, timeoutMs: 8000 }))));
+    const look = String(q || '').trim().slice(0, 300);
+    if (!look) return [];
+    const lists = await Promise.all(TITLE_CATEGORIES.map(mediaType => ask({ look, mediaType, limit, timeoutMs: 8000 })));
+    const out = [];
+    for (let i = 0; i < limit; i++) for (const l of lists) if (l && l[i]) out.push(l[i]);
+    return out.slice(0, limit);
 }
 
 module.exports = {
     RAGGAE_URL,
-    find,
     titlesByMeaning,
     putTasteProfile,
     tasteScore,
