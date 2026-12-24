@@ -123,6 +123,7 @@ liveSubtitlesHandlers.registerLiveSubtitlesHandlers(ipcMain);
 // This server is always on, so it is the one that sends; never from scratch data (tests).
 const tasteHistory = require('../src/taste-history');
 tasteHistory.registerTasteHandlers(ipcMain, electronShim.app, 'vault-streaming');
+const closeTaste = require('./device-taste').attachTaste(bridge, tasteHistory);   // a browser on this PC
 if (!process.env.VW_WEB_USERDATA && process.env.VW_TASTE_PUBLISH !== '0') {
     require('../src/taste-profile').startPublisher({ history: tasteHistory, loadSettings });
 }
@@ -509,6 +510,7 @@ function shutdown() {
     try { liveSubtitlesHandlers.shutdownLiveSubtitles(); } catch (_) { }
     try { watchHistoryHandlers.flushNow(); } catch (_) { }
     try { devices.flushAll(); } catch (_) { }
+    try { closeTaste(); tasteHistory.close(); } catch (_) { }
     try { cleanupVwTempFiles(); } catch (_) { }
     server.close(() => process.exit(0));
     setTimeout(() => process.exit(0), 3000).unref();

@@ -50,10 +50,11 @@ test('a new app device starts from its address\'s history; later ones keep their
     const dir = path.join(userData, 'devices', 'app-ios-3F2A9C10-77B1');
     assert.strictEqual(fs.readFileSync(path.join(dir, 'watch-history.json'), 'utf8'), '{"items":[1]}');
     assert.strictEqual(fs.readFileSync(path.join(dir, 'vault-settings.json'), 'utf8'), '{"lang":"fr"}');
+    d.flushAll();
     fs.rmSync(userData, { recursive: true, force: true });
 });
-test('only settings and watch history are per device', () => {
-    assert.ok(isPerDevice('get-settings') && isPerDevice('save-settings') && isPerDevice('watch-history:set-progress'));
+test('settings, watch history and taste are per device', () => {
+    assert.ok(isPerDevice('get-settings') && isPerDevice('save-settings') && isPerDevice('watch-history:set-progress') && isPerDevice('taste:events'));
     assert.ok(!isPerDevice('search-torrents') && !isPerDevice('moments:index-playback'));
 });
 console.log(failed ? `${failed} failed` : 'all passed');
