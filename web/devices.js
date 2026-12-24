@@ -5,11 +5,12 @@
 // itself comes from greencloud or this machine. Requests from this machine without it (the desktop app's own data,
 // a local browser) keep the shared files.
 //
-// Per device: the settings (get-settings / save-settings: language, subtitles, the Library…) and the watch history
-// (watch-history:*), kept in <userData>/devices/<address>/ — the same file names as the shared ones, served by their
-// own copy of src/watch-history.js. A device seen for the first time starts with a copy of the shared settings (they
-// carry the service keys) and an empty history. Everything else (catalog, Moments, debrid, subtitles cache) stays
-// shared.
+// Per device: the settings (get-settings / save-settings: language, subtitles, the Library…), the watch history
+// (watch-history:*) and the taste history (taste:*, written by web/device-taste.js), kept in
+// <userData>/devices/<address>/ — the same file names as the shared ones, served by their own copies of
+// src/watch-history.js and src/taste-history.js. A device seen for the first time starts with a copy of the shared
+// settings (they carry the service keys) and an empty history. Everything else (catalog, Moments, debrid, subtitles
+// cache) stays shared.
 //
 // The iOS app names its device itself (X-VW-Device: its install id, operator Wed 16 Dec 2026: "the library/settings/
 // history needs to be separated by device"): a phone that does not come through the tailnet (or shares an address)
@@ -20,12 +21,15 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { IpcBridge } = require('./ipc-bridge');
+const { attachTaste } = require('./device-taste');
 
 const TRUSTED_PROXIES = new Set(['100.73.93.84', '127.0.0.1', '::1', '::ffff:127.0.0.1']);   // greencloud, loopback
 const TAILNET = /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}$/;              // 100.64.0.0/10
 const PER_DEVICE = new Set(['get-settings', 'save-settings']);
-const isPerDevice = (channel) => PER_DEVICE.has(channel) || channel.startsWith('watch-history:');
+const isPerDevice = (channel) => PER_DEVICE.has(channel) || channel.startsWith('watch-history:') || channel.startsWith('taste:');
 const APP_DEVICE = /^[A-Za-z0-9][A-Za-z0-9_-]{5,63}$/;
+
+const appVersion = () => { try { return require('../package.json').version; } catch (_) { return '0'; } };
 
 function localTailnetIps() {
     const out = new Set();
@@ -63,6 +67,16 @@ function viaProxy(req) {
     return (TRUSTED_PROXIES.has(peer) || TRUSTED_PROXIES.has(req.socket.remoteAddress)) && !!req.get('x-real-ip');
 }
 
+/** A second copy of a module that keeps its file and cache in module state (the watch history, the taste history). */
+function ownCopy(name) {
+    const modPath = require.resolve(name);
+    const shared = require.cache[modPath];
+    delete require.cache[modPath];
+    const copy = require(modPath);
+    if (shared) require.cache[modPath] = shared; else delete require.cache[modPath];
+    return copy;
+}
+
 function createDevices({ userData, loadSharedSettings, envExtras }) {
     const root = path.join(userData, 'devices');
     const bridges = new Map();   // ip -> IpcBridge
@@ -91,7 +105,8 @@ function createDevices({ userData, loadSharedSettings, envExtras }) {
         const seedDir = seedFrom ? dirOf(seedFrom) : '';
         if (seedDir && !fs.existsSync(dir) && fs.existsSync(path.join(seedDir, 'vault-settings.json'))) {
             // an app device seen for the first time: it keeps what its address had (settings, history)
-            fs.cpSync(seedDir, dir, { recursive: true });
+            // (its taste history is made from those: that database may be open)
+            fs.cpSync(seedDir, dir, { recursive: true, filter: (f) => !/-taste\.db/.test(path.basename(f)) });
             console.log(`[web:devices] new device ${ip}: started from ${nameOf(seedFrom)} (${seedFrom})`);
         }
         fs.mkdirSync(dir, { recursive: true });
@@ -117,14 +132,21 @@ function createDevices({ userData, loadSharedSettings, envExtras }) {
         const bridge = new IpcBridge();
         bridge.ipcMain.handle('get-settings', () => loadSettings());
         bridge.ipcMain.handle('save-settings', async (_e, s) => saveSettings(s));
-        // its own copy of the watch history module (the module keeps its file and cache in module state)
-        const modPath = require.resolve('../src/watch-history');
-        const shared = require.cache[modPath];
-        delete require.cache[modPath];
-        const history = require(modPath);
-        if (shared) require.cache[modPath] = shared; else delete require.cache[modPath];
+        const history = ownCopy('../src/watch-history');
         history.registerWatchHistoryHandlers(bridge.ipcMain, { getPath: () => dir });
         bridge.flushHistory = history.flushNow;
+        try {
+            // the first time, what this device already watched, rated and listed; from then on, what it reports
+            const taste = ownCopy('../src/taste-history');
+            taste.registerTasteHandlers(bridge.ipcMain, { getPath: () => dir, getVersion: appVersion, on: () => { } }, 'vault-streaming');
+            if (taste.database()) {
+                taste.importWatchHistory(history.loadHistory);
+                const s = loadSettings();
+                taste.syncMarks({ ratings: s.myRatings, library: s.library });
+                const finish = attachTaste(bridge, taste);
+                bridge.closeTaste = () => { finish(); taste.close(); };
+            }
+        } catch (e) { console.warn(`[web:devices] ${nameOf(ip)}: no taste history (${e.message})`); }
         bridges.set(ip, bridge);
         console.log(`[web:devices] ${nameOf(ip)} (${ip}): ${dir}`);
         return bridge;
@@ -138,7 +160,10 @@ function createDevices({ userData, loadSharedSettings, envExtras }) {
     }
 
     function flushAll() {
-        for (const b of bridges.values()) { try { b.flushHistory && b.flushHistory(); } catch (_) { } }
+        for (const b of bridges.values()) {
+            try { b.flushHistory && b.flushHistory(); } catch (_) { }
+            try { b.closeTaste && b.closeTaste(); } catch (_) { }
+        }
     }
 
     return { route, deviceOf, nameOf, flushAll };

@@ -34,6 +34,12 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## In flight
 
+- **2.33.0** (branch `vw-claude/device-taste`, Thu, 24 Dec 2026): **the TV, the phones and browsers have a taste
+  history**. They only report where they are (`watch-history:set-progress`, 10 to 30 s apart) and save their settings;
+  `web/device-taste.js` turns that into the template's plays, seeks and marks, so no client changes (no iOS build owed
+  for it). One database per device, `devices/<device>/vault-streaming-taste.db`, started from what the device had
+  already watched, rated and listed. Per device on purpose (michael, Tue, 22 Dec 2026): `vault-streaming/default` in the
+  shared store is the PC's taste only.
 - **2.32.0** (branch `vw-claude/taste-profile`, Thu, 24 Dec 2026): **the taste profile**. The web server builds a
   template v1 profile, with anti-taste, from `vault-streaming-taste.db` plus the ratings and the watchlist
   (`src/taste-profile.js`), and sends it to the shared store as `vault-streaming/default` (PUT, loopback). First look 2
@@ -50,7 +56,7 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
   TMDB is asked once per person for a missing biography. (3) `js/streaming/pages.js` keeps the pages opened: Back,
   Escape, Alt+Left, the mouse's back button; a page steps aside while something plays and returns when the player closes.
   (4) **Episodes panel**: from the top of the player to its control bar, with descriptions; a click outside closes it
-  without pausing. Tests: `test_people.js`. `test_hls_copy.js` fails 1 of 9 (4 !== 5) on `main` too, before this branch.
+  without pausing. Tests: `test_people.js`.
 - **2.30.4, iOS app 2.16.4** (branch `vw-claude/youthful-darwin-rhdwla`, Tue, 22 Dec 2026). (1) **Subtitles on the TV
   while casting**: the app draws its captions over its own player, so the TV never had them. It now uploads the cues it
   shows as WebVTT, delay applied (invoke `cast:subtitles`, kept in memory with the ticket), and gives the TV
