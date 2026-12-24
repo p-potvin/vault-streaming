@@ -9,7 +9,7 @@
 // (watch-history:*) and the taste history (taste:*, written by web/device-taste.js), kept in
 // <userData>/devices/<address>/ — the same file names as the shared ones, served by their own copies of
 // src/watch-history.js and src/taste-history.js. A device seen for the first time starts with a copy of the shared
-// settings (they carry the service keys) and an empty history. Everything else (catalog, Moments, debrid, subtitles
+// settings (they carry the service keys) without the PC's Library and ratings, and an empty history. Everything else (catalog, Moments, debrid, subtitles
 // cache) stays shared.
 //
 // The iOS app names its device itself (X-VW-Device: its install id, operator Wed 16 Dec 2026: "the library/settings/
@@ -26,6 +26,8 @@ const { attachTaste } = require('./device-taste');
 const TRUSTED_PROXIES = new Set(['100.73.93.84', '127.0.0.1', '::1', '::ffff:127.0.0.1']);   // greencloud, loopback
 const TAILNET = /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}$/;              // 100.64.0.0/10
 const PER_DEVICE = new Set(['get-settings', 'save-settings']);
+// what the PC's viewer likes and watches: never the start of another device, whose taste is read from these
+const PERSONAL = ['library', 'myRatings', 'followedShows', 'people', 'seriesSkip', 'playbackPositions', 'tvFollowing', 'tvPreferences'];
 const isPerDevice = (channel) => PER_DEVICE.has(channel) || channel.startsWith('watch-history:') || channel.startsWith('taste:');
 const APP_DEVICE = /^[A-Za-z0-9][A-Za-z0-9_-]{5,63}$/;
 
@@ -45,11 +47,27 @@ function localTailnetIps() {
     return out;
 }
 
-/** The device a request comes from ('' = this machine / shared data): the app's own device id, else its address. */
+/**
+ * The device a request comes from ('' = this machine / shared data): the app's own device id, else its address.
+ * '' is only for a request that is surely from this machine. Anything that can't be told (not a tailnet address, a
+ * malformed device id) is another device, `other-<address>`: some devices are not the operator's, and '' would hand
+ * them the PC's history and taste, and write theirs into it (michael, Thu, 24 Dec 2026).
+ */
 function deviceOf(req, selfIps = localTailnetIps()) {
     const named = String(req.get('x-vw-device') || '').trim();
     if (APP_DEVICE.test(named)) return `app-${named}`;
-    return addressOf(req, selfIps);
+    const address = addressOf(req, selfIps);
+    if (address) return address;
+    const { peer, forwarded } = cameFrom(req);
+    const from = forwarded || peer;
+    const here = selfIps.has(from) || (!forwarded && (peer === '127.0.0.1' || peer === '::1'));
+    return here && !named ? '' : `other-${from.replace(/[^A-Za-z0-9._-]/g, '_') || 'unknown'}`;
+}
+
+function cameFrom(req) {
+    const peer = String(req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+    const forwarded = TRUSTED_PROXIES.has(peer) ? String(req.get('x-real-ip') || '').trim() : '';
+    return { peer, forwarded };
 }
 
 /** The tailnet address a request comes from ('' = this machine / not the tailnet). */
@@ -114,6 +132,7 @@ function createDevices({ userData, loadSharedSettings, envExtras }) {
             // a new device: the shared settings (service keys, language), its own history from now on
             const shared = { ...loadSharedSettings() };
             delete shared.tmdbBearerToken;   // from the environment, re-added on every load
+            for (const key of PERSONAL) delete shared[key];
             fs.writeFileSync(settingsPath, JSON.stringify(shared, null, 2), 'utf8');
             console.log(`[web:devices] new device ${nameOf(ip)} (${ip}): settings copied, history starts empty`);
         }

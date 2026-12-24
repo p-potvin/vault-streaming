@@ -37,6 +37,12 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## Lately (older ones: `docs/state/SESSIONS.md`)
 
+- **2.38.0** (branch `vw-claude/own-taste-per-device`, Thu, 24 Dec 2026): **the shared taste orders and explains the PC's
+  For You only** (the desktop app and this machine's own requests, with the gateway on this machine). Any other device
+  gets its own order and at most two reasons, genres it liked itself. The server decides (`sharedTaste`, `device`), never
+  the client, and answers are kept per device. A request that can't be placed (unknown address, malformed device id) is
+  now a device of its own, `other-<address>`; before, it read and wrote the PC's history, settings and taste. A new device
+  no longer starts with a copy of the PC's Library, ratings, followed shows and series skips.
 - **2.37.1** (branch `vw-claude/no-raw-link-first`, Thu, 24 Dec 2026): from the unmerged `vw-codex-midplay-reload`
   (15 Dec): **a stream no longer plays its raw link from 0:00 while the audio probe runs** (up to 12 s), then jumps to the
   transcode at the resume point, which looked like a reload and could overwrite the resume point. Desktop app and HLS
@@ -85,7 +91,7 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 - `for-you:rows` `{ language, liked: [{ mediaType, tmdbId, title?, weight }], disliked: [{ mediaType, tmdbId }], seen:
   ["movie:603"] }` -> `{ success, rows: [{ id, kind, title, items: [card] }] }`. A card may carry `reasons: [{ field, value,
-  app }]` (at most 3, only what speaks for it; `value` in English). Up to about 15 s on a cold catalog.
+  app }]` (at most 3, only what speaks for it; `value` in English), from that device's own taste, or on the PC the shared one. Up to about 15 s on a cold catalog.
 - `search-tmdb` `{ query, page, language }`: titles, and what fits a description. `raggae-ask` `{ look, mediaType, yearMin,
   yearMax, genres, language }` or `{ sentence, language }`; `raggae-episodes` `{ tmdbId, query }`: an episode by scene;
   `raggae-similar` `{ mediaType, tmdbId, language }`; `people-search` `{ query }` -> `{ people: [{ id, name, photo,
@@ -130,9 +136,14 @@ The rest checked against the code on Sat, 12 Dec 2026; the July docs that listed
 
 ## Operator asks
 
-- None.
+- **Copies of the PC's Library on the devices already known** (Thu, 24 Dec 2026): 22 or 23 of its 24 titles are in each
+  device's own Library, and 25 of the TV's 26 ratings equal the PC's; some were copied when the device was first seen, and
+  For You reads them as that device's taste. Nothing was removed: which of them the viewer wants can't be told.
+  Recommendation: name the devices that are not yours, and only those are cleared, after a backup.
 
 ## Decisions on record
+
+- Thu, 24 Dec 2026, michael: the shared general taste must not order or explain another device's rows; only the PC's.
 
 - Thu, 24 Dec 2026, michael: each device keeps its own taste, because some devices are not his. What the TV, phones and
   browsers play or mark goes to their own taste history only; never blend them into `vault-streaming/default`, which is

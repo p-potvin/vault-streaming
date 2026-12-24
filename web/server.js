@@ -286,7 +286,11 @@ app.post('/api/invoke', async (req, res) => {
     if (channel === 'for-you:rows') {
         // the asking device's own "not for me" marks, never another's and never the client's word for them
         const [asked] = Array.isArray(args) ? args : [];
-        args = [{ ...(asked && typeof asked === 'object' ? asked : {}), notForMe: devices.notForMe(req) || tasteHistory.notForMe() }];
+        // nor its word for being the PC: only the PC's rows follow the taste shared between the PC's apps
+        const device = devices.deviceOf(req);
+        args = [{ ...(asked && typeof asked === 'object' ? asked : {}), device,
+            sharedTaste: device === '' && require('../src/raggae').gatewayIsLocal(),
+            notForMe: devices.notForMe(req) || tasteHistory.notForMe() }];
     }
     const payload = await (devices.route(req, channel) || bridge).invoke(channel, Array.isArray(args) ? args : [], clientId);
 

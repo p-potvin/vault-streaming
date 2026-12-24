@@ -77,7 +77,7 @@ const deps = {
     // the taste shared between the apps: moves titles inside the rows, removes a "not for me", says why
     const asked = [];
     const withScore = (score) => { _internals.answerCache.clear();
-        return forYouRows({ language: 'en-US', liked: [{ mediaType: 'movie', tmdbId: 1, title: 'Liked One', weight: 2 }] }, { ...deps, score }); };
+        return forYouRows({ language: 'en-US', liked: [{ mediaType: 'movie', tmdbId: 1, title: 'Liked One', weight: 2 }], sharedTaste: true }, { ...deps, score }); };
     const plain = await withScore(null);
     const moved = await withScore(async (list) => { asked.push(list); return list.map(c => ({ id: c.id, filtered: c.id === 'movie:12',
         score: c.id === 'movie:12' ? -1 : c.id === 'movie:14' ? 0.9 : 0.1, reasons: [{ field: 'genre', value: 'Crime', app: 'vault-books', weight: 0.2 },
@@ -92,6 +92,20 @@ const deps = {
     for (const none of [async () => null, async () => { throw new Error('down'); }, async () => []]) {
         assert.deepStrictEqual((await withScore(none)).rows, plain.rows, 'no answer: the rows as before');
     }
+    // another device: the shared taste is never asked, its reasons are its own, and the PC's kept answer is not served
+    let scored = 0;
+    const counting = { ...deps, score: async (list) => { scored++; return list.map(c => ({ id: c.id, score: 0,
+        reasons: [{ field: 'decade', value: '1950s', app: 'vault-music', weight: 1 }] })); } };
+    const ask = (who) => forYouRows({ language: 'en-US', liked: [{ mediaType: 'movie', tmdbId: 1, title: 'Liked One', weight: 2 }], ...who }, counting);
+    _internals.answerCache.clear();
+    assert.ok(JSON.stringify((await ask({ device: '', sharedTaste: true })).rows).includes('1950s') && scored === 1);
+    for (const who of [{ device: '100.101.5.7', sharedTaste: false }, { device: 'other-unknown' }, { device: '100.101.5.8', sharedTaste: 'yes' }]) {
+        const theirs = await ask(who);
+        assert.ok(!theirs.cached && !JSON.stringify(theirs.rows).includes('1950s'), JSON.stringify(who));
+        assert.deepStrictEqual(theirs.rows[0].items.find(c => c.id === 11).reasons, [{ field: 'genre', value: 'Crime', app: 'vault-streaming' }]);
+    }
+    assert.strictEqual(scored, 1, 'asked for the PC only');
+
     _internals.answerCache.clear();
     const unnamed = await forYouRows({ language: 'en-US', liked: [{ mediaType: 'movie', tmdbId: 5 }] }, deps);
     assert.strictEqual(unnamed.rows[0].title, 'Because you liked Known By Its Rating', 'the catalog names it');
