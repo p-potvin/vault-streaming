@@ -182,18 +182,21 @@ function record(batch = {}) {
 // The viewer's ratings (0-10) and watchlist live in the settings, not here: this brings the marks in line with them.
 // Only what differs is recorded, so it can run on every save. A list that is missing (settings not read) changes
 // nothing; the template's rating is 1-5, so a score is halved (extra.of10 keeps the original).
+// An episode's rating (`episodeRatings`) is a mark of its own under the episode's item id, beside its series' rating.
 const TITLE_KEY = /^(movie|tv):\d+$/;
-function syncMarks({ ratings, library } = {}) {
+const EPISODE_KEY = /^tv:\d+:\d+:\d+$/;
+function syncMarks({ ratings, library, episodeRatings } = {}) {
     if (!db) return { changed: 0 };
     const live = db.prepare("SELECT value, score FROM marks WHERE target = 'item' AND mark = ? AND cleared_at IS NULL");
     const known = db.prepare('SELECT 1 FROM items WHERE item_id = ?');
-    const current = (mark) => new Map(live.all(mark).filter((m) => TITLE_KEY.test(m.value)).map((m) => [m.value, m.score]));
+    const current = (mark, keys = TITLE_KEY) => new Map(live.all(mark).filter((m) => keys.test(m.value)).map((m) => [m.value, m.score]));
     const events = [];
     const items = [];
     const mark = (kind, key, extra) => events.push({ kind, target: 'item', value: key, item_id: key, extra });
-    if (ratings && typeof ratings === 'object' && !Array.isArray(ratings)) {
-        const now = current('rating');
-        const want = new Map(Object.entries(ratings).filter(([k, v]) => TITLE_KEY.test(k) && Number.isInteger(v) && v >= 0 && v <= 10));
+    for (const [list, keys] of [[ratings, TITLE_KEY], [episodeRatings, EPISODE_KEY]]) {
+        if (!list || typeof list !== 'object' || Array.isArray(list)) continue;
+        const now = current('rating', keys);
+        const want = new Map(Object.entries(list).filter(([k, v]) => keys.test(k) && Number.isInteger(v) && v >= 0 && v <= 10));
         for (const [k, v] of want) if (now.get(k) !== v / 2) mark('rating', k, { score: v / 2, of10: v });
         for (const k of now.keys()) if (!want.has(k)) mark('rating_clear', k, { from: 'ratings' });
     }

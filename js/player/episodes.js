@@ -41,6 +41,37 @@
         return _seasons.get(key);
     };
 
+    /**
+     * IMDb's rating of each episode of a TMDB season: Map(episode number -> 8.4). `imdb` is OMDb's list of the season
+     * under the same number. The two number some series differently, so an episode takes the rating only when the air
+     * date (two days at most apart) or the name agrees too: no rating rather than another episode's.
+     */
+    function matchImdbEpisodes(eps, imdb) {
+        const plain = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+        const byNumber = new Map((imdb || []).map(e => [Number(e.episode), e]));
+        const out = new Map();
+        for (const ep of eps || []) {
+            const e = byNumber.get(Number(ep.episode_number));
+            if (!e || !(e.rating > 0)) continue;
+            const apart = Math.abs(Date.parse(ep.air_date) - Date.parse(e.released)) / 86400000;   // NaN when a date is missing
+            const sameName = !!plain(ep.name) && plain(ep.name) === plain(e.title);
+            if (apart <= 2 || sameName) out.set(Number(ep.episode_number), e.rating);
+        }
+        return out;
+    }
+    window.matchImdbEpisodes = matchImdbEpisodes;
+
+    /** The IMDb ratings of one season, through OMDb: one request for the season being looked at. Empty when unknown. */
+    window.imdbSeasonRatings = async function (tvId, season) {
+        const api = window.electronAPI;
+        if (!api || !api.getOMDbDetails) return new Map();
+        const [show, eps] = await Promise.all([window.tvShowDetails(tvId), window.tvSeasonEpisodes(tvId, season)]);
+        const imdbId = show && (show.imdb_id || (show.external_ids && show.external_ids.imdb_id));
+        if (!imdbId || !eps.length) return new Map();
+        const r = await api.getOMDbDetails({ imdbId, season: Number(season) }).catch(() => null);
+        return matchImdbEpisodes(eps, r && r.success ? r.episodes : []);
+    };
+
     /** Seasons worth listing (no specials, at least one episode), in order. */
     window.tvSeasonsOf = async function (tvId) {
         const show = await window.tvShowDetails(tvId);

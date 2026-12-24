@@ -73,7 +73,8 @@ window.icons = {
   const SPEAKER = '<path d="M8.74 16.11 L7.5 15 L3.5 15 L3.5 9 L7.5 9 L12.5 4.5 L12.5 19.5 L11.26 18.39"/>';
   const icons = window.icons;
   icons.play = make('<path d="M5.5 9.45 L5.5 3.5 L20 12 L5.5 20.5 L5.5 14.55"/>');
-  icons.pause = make('<path d="M5.5 9.6 L5.5 5.5 A1.5 1.5 0 0 1 7 4 L8.5 4 A1.5 1.5 0 0 1 10 5.5 L10 18.5 A1.5 1.5 0 0 1 8.5 20 L7 20 A1.5 1.5 0 0 1 5.5 18.5 L5.5 14.4"/><path d="M15.5 4 H17 A1.5 1.5 0 0 1 18.5 5.5 V18.5 A1.5 1.5 0 0 1 17 20 H15.5 A1.5 1.5 0 0 1 14 18.5 V5.5 A1.5 1.5 0 0 1 15.5 4 Z"/>');
+  // both bars closed: the shared set's left bar has a gap (michael, Dec 2026: no gap)
+  icons.pause = make('<path d="M7 4 H8.5 A1.5 1.5 0 0 1 10 5.5 V18.5 A1.5 1.5 0 0 1 8.5 20 H7 A1.5 1.5 0 0 1 5.5 18.5 V5.5 A1.5 1.5 0 0 1 7 4 Z"/><path d="M15.5 4 H17 A1.5 1.5 0 0 1 18.5 5.5 V18.5 A1.5 1.5 0 0 1 17 20 H15.5 A1.5 1.5 0 0 1 14 18.5 V5.5 A1.5 1.5 0 0 1 15.5 4 Z"/>');
   icons.skipForward = make('<path d="M4 9.75 L4 4.5 L15 12 L4 19.5 L4 14.25"/><path d="M19 4.5 L19 19.5"/>');
   icons.skipBack = make('<path d="M20 9.75 L20 4.5 L9 12 L20 19.5 L20 14.25"/><path d="M5 4.5 L5 19.5"/>');
   icons.fullscreen = make('<path d="M3.5 8.5 L3.5 3.5 L8.5 3.5"/><path d="M15.5 3.5 L20.5 3.5 L20.5 8.5"/><path d="M20.5 15.5 L20.5 20.5 L15.5 20.5"/><path d="M8.5 20.5 L3.5 20.5 L3.5 15.5"/>');

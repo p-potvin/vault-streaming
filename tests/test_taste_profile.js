@@ -74,6 +74,15 @@ const fact = (genre, decade, people = [], more = {}) => ({ genre, decade, langua
     const live = th.database().prepare('SELECT value, mark, score FROM marks WHERE cleared_at IS NULL').all().map((m) => ({ ...m }));
     assert.deepStrictEqual(live, [{ value: 'movie:1', mark: 'rating', score: 4 }]);
 
+    // an episode's rating is a mark of its own: the series' rating stays, and a bad episode doesn't disown the series
+    assert.strictEqual(th.syncMarks({ ratings: { 'movie:1': 8 }, episodeRatings: { 'tv:9:1:2': 2, 'tv:9': 1 } }).changed, 1);
+    assert.strictEqual(th.syncMarks({ ratings: { 'movie:1': 8 } }).changed, 0, 'a client that knows no episode ratings clears none');
+    assert.strictEqual(th.syncMarks({ episodeRatings: {} }).changed, 1);
+    const rated = (...marks) => buildProfile({ marks: marks.map(([value, score]) => ({ target: 'item', value, mark: 'rating', score, at: new Date(NOW).toISOString() })), now: NOW });
+    const weight = (p) => p.items['tv:9'] || 0;
+    assert.strictEqual(weight(rated(['tv:9', 5], ['tv:9:1:2', 0])), weight(rated(['tv:9', 5])), 'the series\' own rating wins');
+    assert.strictEqual(rated(['tv:9:1:2', 0]).counts.dislikes, 0);
+
     // -- the publisher --------------------------------------------------------------------------------------------------
     let up = false, asked = 0; const got = [];
     const pub = createPublisher({ db: th.database, pauseMs: 0, offered: async () => [],

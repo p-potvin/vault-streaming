@@ -618,6 +618,35 @@ async function fetchOmdbDetails({ imdbId, title, year }) {
     }
 }
 
+/**
+ * One season's episodes as IMDb rates them, from OMDb: a single request answers the whole season, kept a day (a failure
+ * ten minutes). [{ episode, title, released, rating }], rating null when IMDb has none; null when OMDb gave no answer.
+ */
+const omdbSeasons = new Map();   // "tt…:season" -> { until, answer: Promise }
+function fetchOmdbSeason(imdbId, season) {
+    if (!OMDB_API_KEY || !/^tt\d+$/.test(String(imdbId)) || !Number.isInteger(season) || season < 0) return Promise.resolve(null);
+    const key = `${imdbId}:${season}`;
+    const hit = omdbSeasons.get(key);
+    if (hit && hit.until > Date.now()) return hit.answer;
+    if (omdbSeasons.size > 300) omdbSeasons.clear();
+    const entry = { until: Date.now() + 86400000 };
+    entry.answer = (async () => {
+        try {
+            console.log(`[OMDb] Season ${season} of ${imdbId}`);
+            const res = await fetchWithTimeout(`${OMDB_BASE}?apikey=${OMDB_API_KEY}&i=${imdbId}&Season=${season}`, {}, 8000);
+            const data = res.ok ? await res.json() : null;
+            if (data && data.Response !== 'False' && Array.isArray(data.Episodes)) {
+                return data.Episodes.map(e => ({ episode: Number(e.Episode), title: e.Title || '', released: e.Released || null,
+                    rating: parseFloat(e.imdbRating) || null })).filter(e => Number.isInteger(e.episode));
+            }
+        } catch (e) { console.warn(`[OMDb] season not read (${redact(e.message)})`); }
+        entry.until = Date.now() + 600000;
+        return null;
+    })();
+    omdbSeasons.set(key, entry);
+    return entry.answer;
+}
+
 /** The catalog's "popular" page (most voted films and series), when TMDB trending is not available. */
 async function localPopular(page = 1, language = 'en-US') {
     const per = 10;
@@ -1446,8 +1475,12 @@ function registerTmdbHandlers(ipcMain) {
         }
     });
 
-    ipcMain.handle('get-omdb-details', async (event, { imdbId, title, year }) => {
+    ipcMain.handle('get-omdb-details', async (event, { imdbId, title, year, season }) => {
         try {
+            if (season != null) {   // a season of the series `imdbId`: its episodes' IMDb ratings
+                const episodes = await fetchOmdbSeason(imdbId, Number(season));
+                return episodes ? { success: true, source: 'omdb', episodes } : { success: false, error: 'No answer from OMDb' };
+            }
             const queryText = title || imdbId;
             if (!queryText) {
                 return { success: false, error: 'Either imdbId or title must be provided' };

@@ -19,7 +19,7 @@ const DISLIKED_AT = 2;                // a rating of 2 of 5 (4 of 10) or less is
 const LIKED_AT = 3.5;                 // 7 of 10 or more is a like
 const PEOPLE_KEPT = 300;
 // `like` is the watchlist here ("I want to see it"), so it weighs less than the template's 2.5
-const WEIGHTS = { full: 2, early_close: -0.5, short: 0.25, replay: 0.25, favorite: 4, like: 1, dislike: -2, not_for_me: -3, rating_step: 1.25 };
+const WEIGHTS = { full: 2, early_close: -0.5, short: 0.25, replay: 0.25, favorite: 4, like: 1, dislike: -2, not_for_me: -3, rating_step: 1.25, episode_share: 0.5 };
 const FIELDS = ['genre', 'decade', 'language', 'person', 'studio', 'series', 'keyword'];
 const TARGET_FIELD = { genre: 'genre', category: 'genre', decade: 'decade', language: 'language', person: 'person',
     performer: 'person', studio: 'studio', series: 'series', keyword: 'keyword' };
@@ -98,6 +98,8 @@ function buildProfile({ plays = [], seeks = [], marks = [], facts = new Map(), e
     const disliked = new Set();
     const hard = [];
     const onValues = [];   // marks on a genre, a person… rather than on a title
+    const episodeScores = new Map();   // series -> [scores]
+    const ratedSeries = new Set();
     for (const m of marks) {
         const key = { favorite: 'favorites', like: 'likes', dislike: 'dislikes', not_for_me: 'not_for_me', rating: 'ratings' }[m.mark];
         if (!key) continue;
@@ -105,6 +107,10 @@ function buildProfile({ plays = [], seeks = [], marks = [], facts = new Map(), e
         if (m.target === 'item' && !title) continue;       // a local file's mark says nothing about films and series
         counts[key]++;
         const score = Number.isFinite(m.score) ? m.score : 3;
+        if (m.mark === 'rating' && m.target === 'item') {
+            if (title !== m.value) { episodeScores.set(title, [...(episodeScores.get(title) || []), score]); continue; }
+            ratedSeries.add(title);
+        }
         // the store weighs an app by its plays, likes and dislikes: a high or a low rating is one
         if (m.mark === 'rating' && score >= LIKED_AT) counts.likes++;
         if (m.mark === 'rating' && score <= DISLIKED_AT) counts.dislikes++;
@@ -113,6 +119,12 @@ function buildProfile({ plays = [], seeks = [], marks = [], facts = new Map(), e
         if (!title) { onValues.push({ field: TARGET_FIELD[m.target], value: m.value, w, mark: m.mark }); continue; }
         if (m.mark === 'dislike' || m.mark === 'not_for_me' || (m.mark === 'rating' && score <= DISLIKED_AT)) disliked.add(title);
         add(title, w * (m.mark === 'favorite' ? 1 : decay(m.at)));
+    }
+    // rated episodes say a little about their series, by their average, and only when the series has no rating of its
+    // own; a bad episode never makes the series a dislike
+    for (const [title, scores] of episodeScores) {
+        if (ratedSeries.has(title)) continue;
+        add(title, (scores.reduce((a, b) => a + b, 0) / scores.length - 3) * WEIGHTS.rating_step * WEIGHTS.episode_share);
     }
     // finished and then disliked is a dislike: the time spent does not make up for it
     for (const title of disliked) weights.set(title, Math.min(weights.get(title), -1));
@@ -331,7 +343,7 @@ function startPublisher({ history, loadSettings, delayMs = 120000, everyMs = 900
     const raggae = require('./raggae');
     const publisher = createPublisher({
         db: history.database,
-        beforeBuild: () => { const s = loadSettings() || {}; history.syncMarks({ ratings: s.myRatings, library: s.library }); },
+        beforeBuild: () => { const s = loadSettings() || {}; history.syncMarks({ ratings: s.myRatings, library: s.library, episodeRatings: s.myEpisodeRatings }); },
         lookup: async (type, id) => {
             const item = await raggae.byExternal('tmdb', type, id, { raw: true, timeoutMs: 10000, tripOnTimeout: false });
             return item || (raggae.isOffline() ? undefined : null);

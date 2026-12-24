@@ -1440,7 +1440,7 @@ function initPlayer() {
     document.addEventListener('keydown', (e) => {
         if (el('video-modal').style.display === 'flex') {
             if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
-            if (e.target.closest && e.target.closest('#jump-dropdown-container')) return;   // Space activates its buttons
+            if (e.target.closest && e.target.closest('#jump-dropdown-container, #episodes-panel')) return;   // Space activates their buttons
             switch (e.key.toLowerCase()) {
                 case ' ':
                     e.preventDefault();

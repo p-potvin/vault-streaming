@@ -4,7 +4,7 @@ Read this first every session; update it before you stop. Keep it under about 20
 `docs/state/SESSIONS.md` (newest first) or a dated file under `docs/state/`. Hard rules are in `AGENTS.md`.
 
 Owner: agents
-Last updated: Thu, 24 Dec 2026 (Claude, laptop session with the PC over SSH: "not for me" per device)
+Last updated: Thu, 24 Dec 2026 18:13 (Claude, laptop session with the PC over SSH: episodes panel)
 
 ## Mandate
 
@@ -37,6 +37,15 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## Lately (older ones: `docs/state/SESSIONS.md`)
 
+- **2.39.0** (branch `vw-claude/episodes-panel`, Thu, 24 Dec 2026 18:13): **the episodes panel goes from the control bar to the
+  very top of the app**, with a light shade over the video; a click outside or Escape closes it and the video plays on (the
+  app's bar can't be dragged meanwhile: Windows would keep its clicks). Phones keep their layout. Each episode: its
+  description on two lines with "Show more", **IMDb's rating** and **the viewer's own**. IMDb's comes from OMDb, one request
+  for the season looked at, kept a day; it is shown only when the air date or the name agrees, since IMDb and TMDB number
+  some series differently. The catalog's episode `rating` is TMDB's vote: never label it IMDb. The viewer's is
+  `appSettings.myEpisodeRatings` (`tv:<tmdb>:<season>:<episode>` -> 0-10), apart from `myRatings`, per device, and not in
+  the user state shared between the apps. In the taste it counts for the series, by the average and by half, only when
+  the series has no rating of its own. The pause icon has no gap any more (`js/icons.js`; the shared set still has it).
 - **2.38.0** (branch `vw-claude/own-taste-per-device`, Thu, 24 Dec 2026): **the shared taste orders and explains the PC's
   For You only** (the desktop app and this machine's own requests, with the gateway on this machine). Any other device
   gets its own order and at most two reasons, genres it liked itself. The server decides (`sharedTaste`, `device`), never
@@ -92,6 +101,8 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 - `for-you:rows` `{ language, liked: [{ mediaType, tmdbId, title?, weight }], disliked: [{ mediaType, tmdbId }], seen:
   ["movie:603"] }` -> `{ success, rows: [{ id, kind, title, items: [card] }] }`. A card may carry `reasons: [{ field, value,
   app }]` (at most 3, only what speaks for it; `value` in English), from that device's own taste, or on the PC the shared one. Up to about 15 s on a cold catalog.
+- `get-omdb-details` `{ imdbId, season }` -> `{ success, episodes: [{ episode, title, released, rating }] }`: IMDb's ratings of a season.
+  Check the date or the name before showing one (`matchImdbEpisodes`, `js/player/episodes.js`).
 - `search-tmdb` `{ query, page, language }`: titles, and what fits a description. `raggae-ask` `{ look, mediaType, yearMin,
   yearMax, genres, language }` or `{ sentence, language }`; `raggae-episodes` `{ tmdbId, query }`: an episode by scene;
   `raggae-similar` `{ mediaType, tmdbId, language }`; `people-search` `{ query }` -> `{ people: [{ id, name, photo,
