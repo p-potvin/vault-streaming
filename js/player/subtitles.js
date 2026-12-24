@@ -315,15 +315,30 @@ function resetSubtitles() {
     _afterSelectionChange(null, { remember: false });
 }
 
+/** What the viewer sees now, to carry over to another source of the same title: { entry } (null = turned off), or null
+ *  when nothing was chosen or shown yet. */
+function subtitlesToKeep() {
+    const entry = window._subCatalog.find(e => e.id === window._selectedSubtitleId) || null;
+    return entry || _userPicked ? { entry } : null;
+}
+
 /** Subtitles for a stream that just started: OpenSubtitles (by IMDb id) for the default, the AI transcript when it
- *  is ready. `prog` is the saved watch progress (a subtitle chosen last time wins). */
-async function loadStreamSubtitles(url, title, prog) {
+ *  is ready. `prog` is the saved watch progress (a subtitle chosen last time wins); `keep` (subtitlesToKeep) is what
+ *  was showing before a switch to another source, and wins over both. */
+async function loadStreamSubtitles(url, title, prog, keep = null) {
     resetSubtitles();
     const gen = _subGen;
     const m = window.activeStreamingMedia || {};
     const year = parseInt(String(m.year || '').match(/\d{4}/)?.[0] || '', 10) || null;
     window._subContext = { kind: 'stream', url, title: m.title || title, tmdbId: m.tmdbId, mediaType: m.mediaType,
                            season: m.season, episode: m.episode, year, release: m.release || '' };
+
+    if (keep) {
+        _userPicked = true;   // nothing found later replaces it
+        checkTranscript(gen);
+        if (keep.entry) await activateSubtitle(_addToCatalog(keep.entry)); else _afterSelectionChange(null);
+        return;
+    }
 
     const savedKind = prog && prog.selectedSubtitleKind;
     const savedLabel = prog && prog.selectedSubtitleLabel;
@@ -938,6 +953,7 @@ window.renderSubtitleMenu = renderSubtitleMenu;
 window.refreshSubtitlesList = renderSubtitleMenu;   // older callers
 window.resetSubtitles = resetSubtitles;
 window.loadStreamSubtitles = loadStreamSubtitles;
+window.subtitlesToKeep = subtitlesToKeep;
 window.loadActiveSubtitles = loadActiveSubtitles;
 window.initSubtitleListeners = initSubtitleListeners;
 window.adjustSubtitleOffset = adjustSubtitleOffset;

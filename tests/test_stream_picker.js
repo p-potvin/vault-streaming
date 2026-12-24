@@ -315,6 +315,35 @@ test('size ratio: unknown sizes are left as ranked', () => {
     assert.strictEqual(rankTorrents([big, small])[0], big);
 });
 
+test('another quality: opened directly where it is, searched once when unknown, the list only when there is none', async () => {
+    const src = (q, n) => ({ quality: q, desc: `Film.2020.${q}.WEB-${n}`, url: `http://comet/${n}`, hash: n, fit: 'exact' });
+    const calls = [];
+    const load = (list, opens = () => true) => {
+        calls.length = 0;
+        Object.assign(window, {
+            activeStreamingMedia: { mediaType: 'movie', tmdbId: 1, title: 'Film', streamUrl: 'http://now' }, currentTorrentList: list,
+            _activeStreamLabel: '1080p', qualityLabelOf: t => t.quality, qualityToHeight: q => parseInt(q, 10), showToast() { },
+            playStream: (url) => calls.push(`play ${url} at ${window._resumePosAfterSwitch}`),
+            electronAPI: { searchTorrents: async () => { calls.push('search'); return { success: true, torrents: [src('1080p', 'a'), src('720p', 'b')] }; },
+                streamRDTorrent: async ({ url }) => (opens(url) ? { success: true, streamUrl: `${url}/file` } : { success: false }) },
+        });
+        global.el = () => ({ currentTime: 321 });
+        const code = require('fs').readFileSync(path.join(__dirname, '..', 'js', 'streaming', 'rd-flow.js'), 'utf8');
+        new Function('rankTorrents', code)(rankTorrents);
+        window.findOtherSources = () => calls.push('list');
+    };
+    load([src('1080p', 'a'), src('720p', 'x'), src('720p', 'y')], url => !url.endsWith('/x'));
+    await window.switchStreamQuality('720p');
+    assert.deepStrictEqual(calls, ['play http://comet/y/file at 321'], 'the next release of that quality, never another quality');
+    load([src('1080p', 'a')]);
+    await window.switchStreamQuality('720p');
+    assert.deepStrictEqual(calls, ['search', 'play http://comet/b/file at 321']);
+    load([src('1080p', 'a')]);
+    await window.switchStreamQuality('2160p');
+    assert.deepStrictEqual(calls, ['search', 'list']);
+    global.el = () => null;
+});
+
 (async () => {
     let failed = 0;
     for (const [name, fn] of tests) {

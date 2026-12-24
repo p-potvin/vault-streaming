@@ -4,7 +4,7 @@ Read this first every session; update it before you stop. Keep it under about 20
 `docs/state/SESSIONS.md` (newest first) or a dated file under `docs/state/`. Hard rules are in `AGENTS.md`.
 
 Owner: agents
-Last updated: Thu, 24 Dec 2026 18:13 (Claude, laptop session with the PC over SSH: episodes panel)
+Last updated: Thu, 24 Dec 2026 18:16 (Claude, laptop session with the PC over SSH: episodes panel, quality menu)
 
 ## Mandate
 
@@ -37,6 +37,13 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## Lately (older ones: `docs/state/SESSIONS.md`)
 
+- **2.40.0** (branch `vw-claude/quality-switch`, Thu, 24 Dec 2026 18:16): **changing quality no longer goes through the source
+  list.** A title reopened from its last source knew only that one, so the menu offered nothing but "Other sources…"; and a
+  quality whose release failed fell over to another quality. Now `switchStreamQuality` (`js/streaming/rd-flow.js`) opens a
+  release of the quality asked for (up to 4 tried), searching once when only the last source is known; the current stream plays
+  on until the new link is ready. Position, audio language (the same track by title when there are several) and
+  subtitles carry over, also for a source picked by hand and the "Original" badge. The list opens only when no release
+  of that quality plays.
 - **2.39.0** (branch `vw-claude/episodes-panel`, Thu, 24 Dec 2026 18:13): **the episodes panel goes from the control bar to the
   very top of the app**, with a light shade over the video; a click outside or Escape closes it and the video plays on (the
   app's bar can't be dragged meanwhile: Windows would keep its clicks). Phones keep their layout. Each episode: its

@@ -17,6 +17,63 @@ window.findOtherSources = function (opts = {}) {
         { poster: m.poster, year: m.year, skipLastSource: true, manual: !opts.auto });
 };
 
+/**
+ * Another quality of what is playing, picked in the player's quality menu: a release of the title in that quality opens
+ * at the same position, with the same audio language and subtitles (playStream carries them over). What plays goes on
+ * until the new link is ready, so a release that fails costs nothing. A title reopened from its last source knows only
+ * that source: the others are searched first, quietly. The source list opens only when no release of that quality plays.
+ */
+window.switchStreamQuality = async function (label) {
+    const media = window.activeStreamingMedia;
+    if (!media || !media.streamUrl || !label || label === window._activeStreamLabel) return false;
+    const name = label.toUpperCase();
+    const fr = window.currentLang === 'fr';
+    const flowId = window.activeRDFlowId = Math.random();   // a newer request, or closing the player, stops this one
+    const stopped = () => window.activeRDFlowId !== flowId || window.activeStreamingMedia !== media;
+    window.showToast(fr ? `Passage en ${name}…` : `Switching to ${name}…`, 'info');
+
+    let list = Array.isArray(window.currentTorrentList) ? window.currentTorrentList : [];
+    let sources = window.sourcesOfQuality(list, label, window.qualityLabelOf);
+    if (!sources.length && list.length < 2) {
+        const res = await window.electronAPI.searchTorrents({ movieTitle: media.title, tmdbId: media.tmdbId,
+            mediaType: media.mediaType, season: media.season || 1, episode: media.episode || 1 }).catch(() => null);
+        if (stopped()) return false;
+        const found = res && res.success && Array.isArray(res.torrents) ? res.torrents : [];
+        if (found.length) {
+            list = window.currentTorrentList = rankTorrents(found.map(t => ({ ...t, isUsenet: false, isRDCached: !!t.cached })));
+            sources = window.sourcesOfQuality(list, label, window.qualityLabelOf);
+        }
+    }
+
+    const until = Date.now() + 60000;
+    for (const src of sources) {
+        if (Date.now() > until) break;
+        // the same release through another service (`alt`) when the first one refuses it
+        for (const link of [src, src.alt].filter(l => l && l.url)) {
+            const r = await window.electronAPI.streamRDTorrent({ magnet: src.magnet, hash: src.hash, url: link.url, name: link.name,
+                cached: !!(link === src ? src.isRDCached : link.cached) }).catch(() => null);
+            if (stopped()) return false;
+            if (!r || !r.success || !r.streamUrl) continue;
+            window._activeStreamLabel = label;
+            media.quality = src.quality || '';
+            media.release = String(src.desc || '').replace(/^📄\s*/, '');
+            media.lastSource = { url: src.url, hash: src.hash || null, name: src.name || '', desc: src.desc || '',
+                quality: src.quality || '', size: src.size || '', savedAt: new Date().toISOString() };
+            const vp = el('video-player');
+            window._resumePosAfterSwitch = vp ? vp.currentTime : 0;
+            // the quality asked for, as it is: the settings' ceiling must not bring it back down
+            window._qualityOverride = (window.qualityToHeight && window.qualityToHeight(label)) || 'original';
+            window.playStream(r.streamUrl, window.currentMovieTitle || media.title || '');
+            return true;
+        }
+    }
+    window.showToast(fr ? `Aucune source ${name} disponible : choisissez-en une.` : `No ${name} source available: choose one.`, 'info');
+    const vp = el('video-player');
+    window._resumePosAfterSwitch = vp ? vp.currentTime : 0;
+    window.findOtherSources();
+    return false;
+};
+
 /** A source's languages as short badges (Comet's flags, src/realdebrid/search.js streamLanguages). */
 const LANG_BADGE = { multi: 'MULTI', fr: 'FR', en: 'EN' };
 function langBadges(t) {
