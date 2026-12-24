@@ -33,13 +33,13 @@ const server = http.createServer((req, res) => {
     });
 });
 
-server.listen(8799, '127.0.0.1', async () => {
-    console.log('Test server running on http://127.0.0.1:8799');
+server.listen(0, '127.0.0.1', async () => {
+    console.log(`Test server running on http://127.0.0.1:${server.address().port}`);
 
     // Simulate Firefox client requesting first 64KB with Range: bytes=0-
     const req = http.request({
         host: '127.0.0.1',
-        port: 8799,
+        port: server.address().port,
         path: '/video.mp4',
         headers: {
             'Range': 'bytes=0-',

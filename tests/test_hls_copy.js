@@ -118,7 +118,7 @@ test('copy mode plays a whole MKV: playlist on its keyframes, init, segments in 
         assert.strictEqual(pl.status, 200);
         assert.ok(lines.includes('#EXT-X-VERSION:7') && lines.includes('#EXT-X-ENDLIST'));
         assert.strictEqual(segs.length, 5, 'segments of 6 s on 2 s keyframes: 0, 6, 12, 18, 24');
-        assert.strictEqual(lines.filter(l => l.startsWith('#EXTINF:6.000')).length, 5);
+        assert.strictEqual(lines.filter(l => /^#EXTINF:6\.00/.test(l)).length, 5, 'the last one may carry the audio frame past 30 s');
         assert.strictEqual(i.status, 200);
         assert.ok(fmp4.videoTrack(i.buf), 'init segment has the video track');
         for (const [name, seg, from] of [['first', first, 0], ['mid', mid, 18], ['last', last, 24]]) {
