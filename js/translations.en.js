@@ -252,6 +252,8 @@ window.translationsEn = {
   toastPlaybackError: "Playback Error",
   toastSearchingSubs: "Searching OpenSubtitles for",
   providerAll: "All",
+  providerForYou: "For You",
+  forYouEmpty: "Rate or watch a few titles and this page fills up.",
   preparingStream: "Preparing stream…",
   settingTrailerSkipIntro: "Skip KinoCheck Trailer Intro:",
   settingTrailerSkipIntroHint: "KinoCheck trailers open with a short channel intro; start them at 0:03 instead.",

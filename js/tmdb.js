@@ -126,6 +126,9 @@ window.renderTMDB = async function (query = '', append = false) {
     if (append && window.tmdbCurrentAsk && !window.tmdbCurrentQuery) return;
     if (append && window.tmdbCurrentPerson && window.tmdbCurrentPerson.name === window.tmdbCurrentQuery) return;
 
+    const forYou = window.tmdbCurrentProvider === 'foryou' && !window.tmdbCurrentAsk && !(append ? window.tmdbCurrentQuery : query);
+    if (append && forYou) return;
+
     if (window.tmdbIsFetching && append) {
         console.log('[TMDB] Fetch already in progress, ignoring duplicate load-more call.');
         return;
@@ -168,7 +171,17 @@ window.renderTMDB = async function (query = '', append = false) {
         // a name clicked in the details modal: that person's titles (the search box shows the name)
         const person = window.tmdbCurrentPerson && window.tmdbCurrentQuery
             && window.tmdbCurrentPerson.name === window.tmdbCurrentQuery ? window.tmdbCurrentPerson : null;
-        if (person && window.electronAPI.personCredits) {
+        if (forYou) {
+            response = await window.vwForYou.load();
+            if (currentRequestId !== window.tmdbRequestId) return;
+            if (response && response.success) {
+                if (!window.vwForYou.show(grid, response.rows)) {
+                    grid.innerHTML = `<div class="empty-state" style="grid-column: 1 / -1; padding: 40px 0;"><p>${tr('forYouEmpty', 'Rate or watch a few titles and this page fills up.')}</p></div>`;
+                }
+                window.updateStatusBar();
+                return;
+            }
+        } else if (person && window.electronAPI.personCredits) {
             response = await window.electronAPI.personCredits({ id: person.id, name: person.name, role: person.role, language: langCode });
             if (loadMoreContainer) loadMoreContainer.style.display = 'none';
         } else if (ask) {
@@ -695,6 +708,18 @@ window.initTMDBListeners = function () {
             window.renderTMDB();
         });
     }
+
+    // For You has its own rows of films and series: a kind or a filter picked there goes back to the whole catalog
+    // (capture: before the control's own handler asks for the titles)
+    const leaveForYou = () => { if (window.tmdbCurrentProvider === 'foryou') window.tmdbCurrentProvider = 'all'; };
+    ['media-type-switch', 'filter-format-movies', 'filter-format-series'].forEach((id) => {
+        const node = el(id);
+        if (node) node.addEventListener('click', leaveForYou, true);
+    });
+    ['filter-genre', 'filter-decade', 'filter-region', 'filter-sort'].forEach((id) => {
+        const node = el(id);
+        if (node) node.addEventListener('change', leaveForYou, true);
+    });
 
     // TMDB Watch Providers click handlers
     document.querySelectorAll('.provider-btn').forEach(btn => {

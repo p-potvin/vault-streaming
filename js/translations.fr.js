@@ -254,6 +254,8 @@ window.translationsFr = {
   toastPlaybackError: "Erreur de lecture",
   toastSearchingSubs: "Recherche sur OpenSubtitles pour",
   providerAll: "Tous",
+  providerForYou: "Pour vous",
+  forYouEmpty: "Notez ou regardez quelques titres et cette page se remplira.",
   preparingStream: "Préparation du flux…",
   settingTrailerSkipIntro: "Sauter l'intro des bandes-annonces KinoCheck :",
   settingTrailerSkipIntroHint: "Les bandes-annonces KinoCheck commencent par une courte intro de la chaîne; on les démarre plutôt à 0:03.",

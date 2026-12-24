@@ -408,6 +408,7 @@
     raggaeSimilar: inv('raggae-similar'),
     raggaeEpisodes: inv('raggae-episodes'),
     raggaeAsk: inv('raggae-ask'),
+    forYouRows: inv('for-you:rows'),
     personCredits: inv('tmdb-person-credits'),
     peoplePerson: inv('people-person'),
     peopleTitle: inv('people-title'),
