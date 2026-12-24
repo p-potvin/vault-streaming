@@ -55,6 +55,25 @@ const deps = {
     const empty = await forYouRows({ language: 'en-US' }, deps);
     assert.ok(empty.success && empty.rows.every(r => r.kind === 'popular'));
 
+    // "not for me" on this device: the title is gone and disliked even though it is on the watchlist, a genre leaves
+    // every row, a person gets no row; a cleared mark (no marks) gives the first rows again
+    const mine = (notForMe) => forYouRows({ language: 'en-US', liked: [{ mediaType: 'movie', tmdbId: 1, title: 'Liked One', weight: 2 },
+        { mediaType: 'movie', tmdbId: 2, title: 'Liked Two', weight: 1 }], disliked: [], seen: [], notForMe }, deps);
+    const shown = (r) => r.rows.flatMap(x => x.items.map(c => c.id));
+    const before = await mine([]);
+    assert.ok(shown(before).includes(11) && before.rows.some(r => r.title.includes('Liked One')));
+    const refused = await mine([{ target: 'item', value: 'movie:11' }, { target: 'item', value: 'movie:1' }]);
+    assert.ok(!shown(refused).includes(11), 'the refused title is in no row, at once');
+    assert.ok(!shown(refused).includes(1) && !refused.rows.some(r => r.title.includes('Liked One')), 'refused wins over liked');
+    const noHorror = await mine([{ target: 'item', value: 'movie:9' }]);
+    assert.ok(shown(before).includes(71) && !shown(noHorror).includes(71), 'the refused title counts as disliked');
+    const noCrime = await mine([{ target: 'genre', value: 'Crime' }, { target: 'person', value: 'director d' }]);
+    assert.ok(noCrime.rows.every(r => r.kind !== 'director' && r.items.every(c => !/crime/i.test(c.genres))));
+    const many = await mine(Array.from({ length: 30 }, (_, i) => ({ target: 'item', value: `movie:${i + 11}` })));
+    assert.ok(![11, 12, 13, 14, 40].some(id => shown(many).includes(id)), 'more marks than titles read: still all left out');
+    assert.deepStrictEqual((await mine([])).rows, before.rows, 'taken back');
+    assert.ok((await mine([null, { target: 'item', value: 'G:/x' }, { target: 'item' }, 5])).success);
+
     // the taste shared between the apps: moves titles inside the rows, removes a "not for me", says why
     const asked = [];
     const withScore = (score) => { _internals.answerCache.clear();

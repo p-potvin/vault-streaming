@@ -476,7 +476,7 @@ registerNormalizationHandlers(ipcMain);
 // Register Modular Handlers
 tmdbHandlers.registerTmdbHandlers(ipcMain);
 require('./src/people').registerPeopleHandlers(ipcMain);     // person pages, a title's people, people search
-require('./src/for-you').registerForYouHandlers(ipcMain);   // Discover's For You rows (the iOS app)
+require('./src/for-you').registerForYouHandlers(ipcMain, { notForMe: tasteHistory.notForMe });   // Discover's For You rows (the iOS app)
 realDebridHandlers.registerRealDebridHandlers(ipcMain);
 watchHistoryHandlers.registerWatchHistoryHandlers(ipcMain, app);
 // taste history (VaultWares Taste Profile template): vault-streaming-taste.db in userData; the older JSON history is

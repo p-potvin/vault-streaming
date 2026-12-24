@@ -283,6 +283,11 @@ app.post('/api/invoke', async (req, res) => {
     const clientId = req.get('x-vw-client') || 'anonymous';
     const skipped = momentsGuard.skipIndexing(req, channel);
     if (skipped) return res.type('application/json').send(encode({ ok: true, result: skipped }));
+    if (channel === 'for-you:rows') {
+        // the asking device's own "not for me" marks, never another's and never the client's word for them
+        const [asked] = Array.isArray(args) ? args : [];
+        args = [{ ...(asked && typeof asked === 'object' ? asked : {}), notForMe: devices.notForMe(req) || tasteHistory.notForMe() }];
+    }
     const payload = await (devices.route(req, channel) || bridge).invoke(channel, Array.isArray(args) ? args : [], clientId);
 
     // Web-only playback limits. Applied to the result rather than inside the
