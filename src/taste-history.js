@@ -47,7 +47,7 @@ const PLAY_COLS = ['play_id', 'item_id', 'session', 'context', 'started_at', 'en
     'max_pos_s', 'length_s', 'played_s', 'coverage', 'segments', 'seeks', 'seek_back_s', 'seek_fwd_s', 'pauses',
     'rate_max', 'muted_s', 'fullscreen', 'end_reason', 'replays'];
 const MARK_KINDS = { favorite: ['favorite', false], unfavorite: ['favorite', true], like: ['like', false],
-    dislike: ['dislike', false], rating: ['rating', false], not_for_me: ['not_for_me', false],
+    dislike: ['dislike', false], rating: ['rating', false], rating_clear: ['rating', true], not_for_me: ['not_for_me', false],
     not_for_me_clear: ['not_for_me', true],
     // taken off a list the save had liked (vault-streaming's library): the like is cleared; the event stays
     removed: ['like', true] };
@@ -179,6 +179,44 @@ function record(batch = {}) {
     return { success: true, stored };
 }
 
+// The viewer's ratings (0-10) and watchlist live in the settings, not here: this brings the marks in line with them.
+// Only what differs is recorded, so it can run on every save. A list that is missing (settings not read) changes
+// nothing; the template's rating is 1-5, so a score is halved (extra.of10 keeps the original).
+const TITLE_KEY = /^(movie|tv):\d+$/;
+function syncMarks({ ratings, library } = {}) {
+    if (!db) return { changed: 0 };
+    const live = db.prepare("SELECT value, score FROM marks WHERE target = 'item' AND mark = ? AND cleared_at IS NULL");
+    const known = db.prepare('SELECT 1 FROM items WHERE item_id = ?');
+    const current = (mark) => new Map(live.all(mark).filter((m) => TITLE_KEY.test(m.value)).map((m) => [m.value, m.score]));
+    const events = [];
+    const items = [];
+    const mark = (kind, key, extra) => events.push({ kind, target: 'item', value: key, item_id: key, extra });
+    if (ratings && typeof ratings === 'object' && !Array.isArray(ratings)) {
+        const now = current('rating');
+        const want = new Map(Object.entries(ratings).filter(([k, v]) => TITLE_KEY.test(k) && Number.isInteger(v) && v >= 0 && v <= 10));
+        for (const [k, v] of want) if (now.get(k) !== v / 2) mark('rating', k, { score: v / 2, of10: v });
+        for (const k of now.keys()) if (!want.has(k)) mark('rating_clear', k, { from: 'ratings' });
+    }
+    if (Array.isArray(library)) {
+        const now = current('like');
+        const want = new Set();
+        for (const m of library) {
+            const id = m && [m.id, m.tmdb_id].find((x) => /^\d+$/.test(String(x)));
+            if (!id) continue;
+            const type = m.media_type === 'tv' ? 'tv' : 'movie';
+            const key = `${type}:${id}`;
+            if (want.has(key)) continue;
+            want.add(key);
+            if (!known.get(key)) items.push({ item_id: key, kind: type === 'tv' ? 'series' : 'movie', title: m.title || m.name,
+                ext_ids: { tmdb: Number(id) }, attrs: { year: m.year || null } });
+            if (!now.has(key)) mark('like', key, { from: 'library', how: 'settings' });
+        }
+        for (const k of now.keys()) if (!want.has(k)) mark('removed', k, { from: 'library', how: 'settings' });
+    }
+    if (events.length || items.length) record({ events, items });
+    return { changed: events.length };
+}
+
 // One-time import of the older JSON watch history; `toRows(entry)` maps one entry to {item, events, play} (or null).
 // Rows carry ext_id, so running it again adds nothing.
 function importLegacy(entries, toRows) {
@@ -271,5 +309,5 @@ function registerTasteHandlers(ipcMain, app, appName) {
     app.on('will-quit', close);
 }
 
-module.exports = { registerTasteHandlers, record, importLegacy, importWatchHistory, legacyRows, itemIdOf, summary, open, close,
+module.exports = { registerTasteHandlers, record, syncMarks, database: () => db, importLegacy, importWatchHistory, legacyRows, itemIdOf, summary, open, close,
     TEMPLATE_VERSION };
