@@ -27,7 +27,7 @@ const TRUSTED_PROXIES = new Set(['100.73.93.84', '127.0.0.1', '::1', '::ffff:127
 const TAILNET = /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}$/;              // 100.64.0.0/10
 const PER_DEVICE = new Set(['get-settings', 'save-settings']);
 // what the PC's viewer likes and watches: never the start of another device, whose taste is read from these
-const PERSONAL = ['library', 'myRatings', 'followedShows', 'people', 'seriesSkip', 'playbackPositions', 'tvFollowing', 'tvPreferences'];
+const PERSONAL = ['library', 'myRatings', 'myEpisodeRatings', 'followedShows', 'people', 'seriesSkip', 'playbackPositions', 'tvFollowing', 'tvPreferences'];
 const isPerDevice = (channel) => PER_DEVICE.has(channel) || channel.startsWith('watch-history:') || channel.startsWith('taste:');
 const APP_DEVICE = /^[A-Za-z0-9][A-Za-z0-9_-]{5,63}$/;
 
@@ -162,7 +162,7 @@ function createDevices({ userData, loadSharedSettings, envExtras }) {
                 bridge.notForMe = taste.notForMe;
                 taste.importWatchHistory(history.loadHistory);
                 const s = loadSettings();
-                taste.syncMarks({ ratings: s.myRatings, library: s.library });
+                taste.syncMarks({ ratings: s.myRatings, library: s.library, episodeRatings: s.myEpisodeRatings });
                 const finish = attachTaste(bridge, taste);
                 bridge.closeTaste = () => { finish(); taste.close(); };
             }

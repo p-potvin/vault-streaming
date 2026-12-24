@@ -137,7 +137,7 @@ function attachTaste(bridge, store) {
     };
     after('watch-history:set-progress', (d) => tracker.progress(d));
     after('watch-history:mark-watched', (d) => tracker.watched(d));
-    after('save-settings', (s, ok) => { if (ok && s) store.syncMarks({ ratings: s.myRatings, library: s.library }); });
+    after('save-settings', (s, ok) => { if (ok && s) store.syncMarks({ ratings: s.myRatings, library: s.library, episodeRatings: s.myEpisodeRatings }); });
     return () => tracker.finish('closed');
 }
 

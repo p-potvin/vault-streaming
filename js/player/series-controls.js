@@ -4,8 +4,9 @@
 //     carries autoplay: at the end it counts down 5 s (autoplay on) or waits for "Play now";
 //   • the per-series "skip intro / skip credits" seconds (set in the series' details window): the intro is jumped over
 //     when an episode starts from the beginning, the credits point counts as the end;
-//   • the episodes panel (a drawer over the video, from the top of the player to its control bar): seasons, episodes
-//     with still, title, description and watched marks, click to play. A click outside closes it; the video plays on.
+//   • the episodes panel (a drawer from the top of the app to the player's control bar, a light shade over the video):
+//     seasons, episodes with still, title, description, watched marks, IMDb's rating and the viewer's own, click to
+//     play. A click outside or Escape closes it; the video plays on.
 // Library files keep the playlist behaviour in player.js; everything here applies only while a series episode plays.
 
 (function () {
@@ -261,8 +262,13 @@
 
     // ── Episodes panel ─────────────────────────────────────────────────────────
     let panel = null;
+    let shade = null;
+    let seasonToken = 0;   // the season asked for last: an older one's answer is dropped
     function closePanel() {
         if (!panel) return;
+        seasonToken++;
+        const btn = el('btn-episodes');
+        if (panel.contains(document.activeElement) && btn) btn.focus({ preventScroll: true });   // (it is about to be hidden)
         panel.classList.remove('open');
         document.body.classList.remove('episodes-panel-open');   // (keeps the controls shown: player.js)
         if (vp && vp.parentElement) vp.parentElement.scrollLeft = 0;   // never leave the player scrolled sideways
@@ -294,39 +300,96 @@
     async function renderPanelSeason(season) {
         const m = window.activeStreamingMedia;
         const list = panel.querySelector('.ep-panel-list');
+        const token = ++seasonToken;
         list.innerHTML = `<div class="ep-panel-empty">${window.escapeHtml(tx('Loading…', 'Chargement…'))}</div>`;
         const [eps, prog] = await Promise.all([
             window.tvSeasonEpisodes(m.tmdbId, season),
             window.electronAPI.getShowProgress ? window.electronAPI.getShowProgress({ tmdbId: m.tmdbId, title: m.title }).catch(() => null) : null,
         ]);
-        if (window.activeStreamingMedia !== m) return;
+        if (window.activeStreamingMedia !== m || token !== seasonToken) return;
         const saved = new Map(((prog && prog.items) || []).map(it => [`${it.season}:${it.episode}`, it]));
         if (!eps.length) { list.innerHTML = `<div class="ep-panel-empty">${window.escapeHtml(tx('No episodes found.', 'Aucun épisode trouvé.'))}</div>`; return; }
         list.innerHTML = '';
+        const rows = new Map();   // episode number -> its row
         for (const ep of eps) {
             const it = saved.get(`${season}:${ep.episode_number}`);
             const current = Number(season) === Number(m.season) && ep.episode_number === Number(m.episode);
             const pct = it && it.durationSec > 0 ? Math.min(100, Math.round(it.positionSec / it.durationSec * 100)) : 0;
-            const row = document.createElement('button');
-            row.type = 'button';
+            const row = document.createElement('div');
             row.className = `ep-panel-row${current ? ' current' : ''}${it && it.completed ? ' watched' : ''}`;
             row.innerHTML = `
-                <span class="ep-panel-thumb">${ep.still_path ? `<img alt="" loading="lazy" src="${STILL(ep.still_path)}">` : ''}
-                  ${it && (it.completed || pct) ? `<span class="ep-panel-bar"><span style="width:${it.completed ? 100 : pct}%"></span></span>` : ''}</span>
-                <span class="ep-panel-text">
-                  <span class="ep-panel-num">${window.escapeHtml(`E${ep.episode_number}`)}${it && it.completed ? ' <span class="ep-panel-check">✓</span>' : ''}${current ? ` <span class="ep-panel-now">${window.escapeHtml(tx('Playing', 'En cours'))}</span>` : ''}</span>
-                  <span class="ep-panel-name">${window.escapeHtml(ep.name || `Episode ${ep.episode_number}`)}</span>
-                  <span class="ep-panel-meta">${window.escapeHtml([ep.air_date ? ep.air_date.slice(0, 4) : '', ep.runtime ? `${ep.runtime} min` : ''].filter(Boolean).join(' · '))}</span>
-                </span>
-                ${ep.overview ? `<span class="ep-panel-overview">${window.escapeHtml(ep.overview)}</span>` : ''}`;
-            row.addEventListener('click', (e) => { e.stopPropagation(); if (!current) playEpisode(Number(season), ep.episode_number); });
+                <button type="button" class="ep-panel-play"${current ? ' aria-current="true"' : ''}>
+                  <span class="ep-panel-thumb">${ep.still_path ? `<img alt="" loading="lazy" src="${STILL(ep.still_path)}">` : ''}
+                    ${it && (it.completed || pct) ? `<span class="ep-panel-bar"><span style="width:${it.completed ? 100 : pct}%"></span></span>` : ''}</span>
+                  <span class="ep-panel-text">
+                    <span class="ep-panel-num">${window.escapeHtml(`E${ep.episode_number}`)}${it && it.completed ? ' <span class="ep-panel-check">✓</span>' : ''}${current ? ` <span class="ep-panel-now">${window.escapeHtml(tx('Playing', 'En cours'))}</span>` : ''}</span>
+                    <span class="ep-panel-name">${window.escapeHtml(ep.name || `Episode ${ep.episode_number}`)}</span>
+                    <span class="ep-panel-meta">${window.escapeHtml([ep.air_date ? ep.air_date.slice(0, 4) : '', ep.runtime ? `${ep.runtime} min` : ''].filter(Boolean).join(' · '))}</span>
+                  </span>
+                </button>
+                <div class="ep-panel-ratings">
+                  <span class="ep-panel-imdb" hidden></span>
+                  <button type="button" class="my-rating-modal-btn ep-panel-rate"></button>
+                </div>
+                <div class="ep-panel-rate-host"></div>
+                ${ep.overview ? `<p class="ep-panel-overview" id="ep-panel-overview-${ep.episode_number}">${window.escapeHtml(ep.overview)}</p>
+                <button type="button" class="ep-panel-more" aria-expanded="false" aria-controls="ep-panel-overview-${ep.episode_number}" hidden></button>` : ''}`;
+            row.querySelector('.ep-panel-play').addEventListener('click', () => { if (!current) playEpisode(Number(season), ep.episode_number); });
+            wireRating(row, { media_type: 'episode', id: m.tmdbId, season: Number(season), episode: ep.episode_number });
+            wireMore(row);
             list.appendChild(row);
+            rows.set(ep.episode_number, row);
             // the list's own scroll only: scrollIntoView would also scroll the video wrapper (the panel sits off its
             // right edge while closed) and leave the whole player shifted sideways after closing
             if (current) requestAnimationFrame(() => {
                 list.scrollTop = Math.max(0, row.offsetTop - list.clientHeight / 2 + row.offsetHeight / 2);
             });
         }
+        // "Show more" only where the text is really cut (known once laid out)
+        requestAnimationFrame(() => rows.forEach((row) => {
+            const text = row.querySelector('.ep-panel-overview');
+            if (text) row.querySelector('.ep-panel-more').hidden = text.scrollHeight <= text.clientHeight + 1;
+        }));
+        const imdb = await window.imdbSeasonRatings(m.tmdbId, season);
+        if (token !== seasonToken) return;
+        for (const [n, rating] of imdb) {
+            const at = rows.get(n) && rows.get(n).querySelector('.ep-panel-imdb');
+            if (!at) continue;
+            at.textContent = `IMDb ${rating.toLocaleString(fr() ? 'fr-CA' : 'en-US', { minimumFractionDigits: 1 })}`;
+            at.hidden = false;
+        }
+    }
+
+    /** The viewer's own rating of the episode (js/ratings.js), apart from the series' own. */
+    function wireRating(row, episode) {
+        const btn = row.querySelector('.ep-panel-rate');
+        if (!window.MyRatings) { btn.remove(); return; }
+        const paint = () => {
+            btn.innerHTML = window.MyRatings.buttonHtml(episode, { withText: true });
+            btn.title = window.MyRatings.label(episode);
+            btn.setAttribute('aria-label', btn.title);
+        };
+        paint();
+        btn.addEventListener('click', () => window.MyRatings.togglePicker(row.querySelector('.ep-panel-rate-host'), episode,
+            { onDone: () => { paint(); btn.focus(); } }));
+    }
+
+    function wireMore(row) {
+        const btn = row.querySelector('.ep-panel-more');
+        if (!btn) return;
+        const paint = (open) => {
+            row.classList.toggle('expanded', open);
+            btn.setAttribute('aria-expanded', String(open));
+            btn.textContent = open ? tx('Show less', 'Voir moins') : tx('Show more', 'Voir plus');
+        };
+        paint(false);
+        btn.addEventListener('click', () => paint(!row.classList.contains('expanded')));
+    }
+
+    /** Down to the control bar, whatever its height (it wraps on a narrow window). */
+    function fitPanel() {
+        const controls = el('custom-controls');
+        if (controls) panel.style.bottom = shade.style.bottom = `${controls.offsetHeight}px`;
     }
 
     async function openPanel() {
@@ -345,20 +408,22 @@
             panel.addEventListener('dblclick', (e) => e.stopPropagation());
             panel.querySelector('.ep-panel-close').onclick = closePanel;
             panel.querySelector('.ep-panel-season').onchange = (e) => renderPanelSeason(Number(e.target.value));
-            (vp.parentElement || document.body).appendChild(panel);
+            shade = document.createElement('div');
+            shade.id = 'episodes-shade';
+            (vp.parentElement || document.body).append(shade, panel);
             const controls = el('custom-controls');
-            if (controls && window.ResizeObserver) new ResizeObserver(() => { panel.style.bottom = `${controls.offsetHeight}px`; }).observe(controls);
+            if (controls && window.ResizeObserver) new ResizeObserver(fitPanel).observe(controls);
         }
         const seasons = await window.tvSeasonsOf(m.tmdbId);
         const sel = panel.querySelector('.ep-panel-season');
         sel.innerHTML = seasons.map(s => `<option value="${s.season_number}">${window.escapeHtml(s.name || `${tx('Season', 'Saison')} ${s.season_number}`)}</option>`).join('');
         sel.value = String(m.season);
-        // down to the control bar, whatever its height (it wraps on a narrow window)
-        const controls = el('custom-controls');
-        if (controls) panel.style.bottom = `${controls.offsetHeight}px`;
+        if (window.activeStreamingMedia !== m) return;   // closed or changed meanwhile
+        fitPanel();
         panel.classList.add('open');
         document.body.classList.add('episodes-panel-open');
         if (vp.parentElement) vp.parentElement.scrollLeft = 0;
+        panel.querySelector('.ep-panel-close').focus({ preventScroll: true });
         await renderPanelSeason(Number(m.season));
     }
 

@@ -734,12 +734,32 @@ video::cue {
 #up-next-card .unc-cancel:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
 #up-next-card .unc-cancel svg { flex-shrink: 0; }
 
-/* Episodes panel: a drawer on the right of the video, over the player's top bar (202) and down to its control bar */
-#episodes-panel {
+/* Episodes panel: a drawer on the right, from the very top of the app down to the player's control bar. Fixed, not
+   absolute: the player starts under the app's bar and clips what sticks out of it. While it is open the player goes
+   above that bar (20000), and a light shade covers the video (never the control bar). */
+body.episodes-panel-open #video-modal:not(.minimized) { z-index: 20001; }
+body.episodes-panel-open .toast-container { z-index: 20010; }
+/* Windows keeps the clicks of a draggable bar for itself: a click there closes the panel too, so not draggable meanwhile */
+body.episodes-panel-open .titlebar { -webkit-app-region: no-drag; }
+
+#episodes-shade {
   position: absolute;
+  inset: 0;   /* bottom: the control bar's height, set by js/player/series-controls.js */
+  z-index: 201;
+  background: rgba(0, 0, 0, 0.35);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.25s ease, visibility 0.25s;
+}
+body.episodes-panel-open #episodes-shade { opacity: 1; visibility: visible; }
+#video-modal.minimized #episodes-shade { display: none; }
+
+#episodes-panel {
+  position: fixed;
   top: 0;
   right: 0;
   bottom: 0;   /* the control bar's height, set by js/player/series-controls.js */
+  -webkit-app-region: no-drag;
   z-index: 203;
   width: min(380px, 85%);
   display: flex;
@@ -766,6 +786,7 @@ video::cue {
   gap: 8px;
   align-items: center;
   padding: 12px;
+  padding-top: calc(12px + env(titlebar-area-height, 0px));   /* under the window's own buttons */
   border-bottom: 1px solid var(--vault-border);
 }
 
@@ -809,15 +830,21 @@ video::cue {
 }
 
 #episodes-panel .ep-panel-row {
-  display: flex;
-  flex-wrap: wrap;   /* the description takes a line of its own under the still and the title */
-  gap: 6px 10px;
-  width: 100%;
   padding: 6px;
   border: 1px solid transparent;
   border-radius: 6px;
-  background: transparent;
   color: #fff;
+}
+
+#episodes-panel .ep-panel-play {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
   text-align: left;
   cursor: pointer;
 }
@@ -827,8 +854,8 @@ video::cue {
 #episodes-panel .ep-panel-row.current {
   border-color: var(--vault-accent);
   background: color-mix(in srgb, var(--vault-accent) 12%, transparent);
-  cursor: default;
 }
+#episodes-panel .ep-panel-row.current .ep-panel-play { cursor: default; }
 
 #episodes-panel .ep-panel-thumb {
   position: relative;
@@ -901,14 +928,55 @@ video::cue {
   color: rgba(255, 255, 255, 0.55);
 }
 
+#episodes-panel .ep-panel-ratings {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+#episodes-panel .ep-panel-imdb {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--vault-accent);
+}
+
 #episodes-panel .ep-panel-overview {
-  flex: 0 0 100%;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin: 6px 0 0;
   font-family: var(--font-body);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 400;
   line-height: 1.45;
   letter-spacing: normal;
   text-transform: none;
-  white-space: normal;
   color: rgba(255, 255, 255, 0.75);
+}
+#episodes-panel .ep-panel-row.expanded .ep-panel-overview { display: block; }
+
+#episodes-panel .ep-panel-more {
+  padding: 4px 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  font-family: var(--font-body);
+  font-size: 11px;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--vault-accent);
+  cursor: pointer;
+}
+#episodes-panel .ep-panel-more:hover { text-decoration: underline; }
+#episodes-panel [hidden] { display: none; }
+
+/* a finger needs more room than a mouse */
+@media (pointer: coarse) {
+  #episodes-panel .ep-panel-more { min-height: 36px; }
+  #episodes-panel .ep-panel-rate { height: 36px; padding: 0 12px; }
+  #episodes-panel .my-rating-pick,
+  #episodes-panel .my-rating-clear { min-width: 36px; height: 36px; font-size: 13px; }
 }

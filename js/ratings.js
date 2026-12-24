@@ -1,26 +1,33 @@
 // js/ratings.js — the user's own score for a title (0 to 10), shown beside IMDb's on every card, in the hover card and
 // in the details modal. Stored in settings (appSettings.myRatings, "movie:<tmdb id>" / "tv:<tmdb id>" -> number),
 // saved like the library. Its star is --vs-my-rating, never the accent IMDb's badge uses.
+// An episode ({ media_type: 'episode', id: <the series' tmdb id>, season, episode }) is rated apart from its series, in
+// appSettings.myEpisodeRatings ("tv:<tmdb id>:<season>:<episode>" -> number): myRatings also feeds the user state shared
+// between the apps, which knows films and series only.
 
 (function () {
     const MAX = 10;
 
+    const isEpisode = (m) => !!m && m.media_type === 'episode';
+
     function keyOf(m) {
         if (!m || m.id == null) return null;
+        if (isEpisode(m)) return m.season == null || m.episode == null ? null : `tv:${m.id}:${Number(m.season)}:${Number(m.episode)}`;
         return `${m.media_type === 'tv' ? 'tv' : 'movie'}:${m.id}`;
     }
 
-    function store() {
+    function store(m) {
         window.appSettings = window.appSettings || {};
-        const s = window.appSettings.myRatings;
-        if (!s || typeof s !== 'object' || Array.isArray(s)) window.appSettings.myRatings = {};
-        return window.appSettings.myRatings;
+        const name = isEpisode(m) ? 'myEpisodeRatings' : 'myRatings';
+        const s = window.appSettings[name];
+        if (!s || typeof s !== 'object' || Array.isArray(s)) window.appSettings[name] = {};
+        return window.appSettings[name];
     }
 
     function get(m) {
         const k = keyOf(m);
         if (!k) return null;
-        const v = store()[k];
+        const v = store(m)[k];
         return Number.isInteger(v) && v >= 0 && v <= MAX ? v : null;
     }
 
@@ -66,7 +73,7 @@
     function set(m, score) {
         const k = keyOf(m);
         if (!k) return;
-        const s = store();
+        const s = store(m);
         if (score == null) delete s[k];
         else s[k] = Math.max(0, Math.min(MAX, Math.round(score)));
         if (window.electronAPI && window.electronAPI.saveSettings) window.electronAPI.saveSettings(window.appSettings);

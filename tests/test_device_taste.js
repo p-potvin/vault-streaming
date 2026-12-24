@@ -46,7 +46,7 @@ const { createDevices } = require('../web/devices');
     fs.writeFileSync(path.join(dir, 'vault-watch-history.json'), JSON.stringify({ items: { 'movie:7': { key: 'movie:7', mediaType: 'movie',
         tmdbId: 7, title: 'Seen before', positionSec: 990, durationSec: 1000, completed: true, lastWatched: '2026-12-01T00:00:00Z' } } }));
     const log = console.log; console.log = () => { };
-    const devices = createDevices({ userData, loadSharedSettings: () => ({ lang: 'fr', myRatings: { 'movie:9': 10 }, library: [{ id: 9 }] }), envExtras: () => ({}) });
+    const devices = createDevices({ userData, loadSharedSettings: () => ({ lang: 'fr', myRatings: { 'movie:9': 10 }, myEpisodeRatings: { 'tv:9:1:1': 10 }, library: [{ id: 9 }] }), envExtras: () => ({}) });
     const req = { socket: { remoteAddress: '100.101.5.7' }, get: () => undefined };
     const call = async (channel, data) => {
         const r = await devices.route(req, channel).invoke(channel, [data], 'tv');
@@ -66,7 +66,7 @@ const { createDevices } = require('../web/devices');
     assert.deepStrictEqual(devices.notForMe(req), [{ target: 'item', value: 'movie:51' }]);
     assert.deepStrictEqual([devices.notForMe(other), devices.notForMe(here)], [[], null], "nobody else's");
     const fresh = (await devices.route(other, 'get-settings').invoke('get-settings', [], 'x')).result;
-    assert.deepStrictEqual([fresh.lang, fresh.myRatings, fresh.library], ['fr', undefined, undefined], "a new device doesn't start with the PC's taste");
+    assert.deepStrictEqual([fresh.lang, fresh.myRatings, fresh.myEpisodeRatings, fresh.library], ['fr', undefined, undefined, undefined], "a new device doesn't start with the PC's taste");
     assert.deepStrictEqual((await call('taste:summary', {})).notForMe, ['movie:51']);
     devices.flushAll();
     console.log = log;

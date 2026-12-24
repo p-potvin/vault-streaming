@@ -570,6 +570,8 @@
   html body.vw-player-open div.titlebar {
     display: none !important;
   }
+  /* the app's bar is hidden here: the panel fills the player, inside the screen's safe areas */
+  html body.vw-player-open #episodes-panel { position: absolute; }
   html body.vw-player-open #video-modal:not(.minimized) {
     top: 0 !important;
     padding-top: env(safe-area-inset-top, 0px);
@@ -581,6 +583,7 @@ html.vw-web-client body.is-mobile.vw-player-open #mobile-bottom-nav,
 html.vw-web-client body.is-mobile.vw-player-open div.titlebar {
   display: none !important;
 }
+html.vw-web-client body.is-mobile.vw-player-open #episodes-panel { position: absolute; }
 html.vw-web-client body.is-mobile.vw-player-open #video-modal:not(.minimized) {
   top: 0 !important;
   padding-top: env(safe-area-inset-top, 0px);
