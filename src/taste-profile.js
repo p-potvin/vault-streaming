@@ -16,6 +16,7 @@ const TITLE_CAP = 6;
 const MIN_EXPOSURE = 15;
 const MIN_TITLES_FOR_INFERRED = 20;   // "watched less than it is available" says nothing after a handful of titles
 const DISLIKED_AT = 2;                // a rating of 2 of 5 (4 of 10) or less is a dislike
+const LIKED_AT = 3.5;                 // 7 of 10 or more is a like
 const PEOPLE_KEPT = 300;
 // `like` is the watchlist here ("I want to see it"), so it weighs less than the template's 2.5
 const WEIGHTS = { full: 2, early_close: -0.5, short: 0.25, replay: 0.25, favorite: 4, like: 1, dislike: -2, not_for_me: -3, rating_step: 1.25 };
@@ -104,6 +105,9 @@ function buildProfile({ plays = [], seeks = [], marks = [], facts = new Map(), e
         if (m.target === 'item' && !title) continue;       // a local file's mark says nothing about films and series
         counts[key]++;
         const score = Number.isFinite(m.score) ? m.score : 3;
+        // the store weighs an app by its plays, likes and dislikes: a high or a low rating is one
+        if (m.mark === 'rating' && score >= LIKED_AT) counts.likes++;
+        if (m.mark === 'rating' && score <= DISLIKED_AT) counts.dislikes++;
         const w = m.mark === 'rating' ? (score - 3) * WEIGHTS.rating_step : WEIGHTS[m.mark];
         if (m.mark === 'not_for_me') hard.push({ target: title ? 'item' : (TARGET_FIELD[m.target] || m.target), value: title || m.value });
         if (!title) { onValues.push({ field: TARGET_FIELD[m.target], value: m.value, w, mark: m.mark }); continue; }

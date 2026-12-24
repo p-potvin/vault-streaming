@@ -35,6 +35,7 @@ const fact = (genre, decade, people = [], more = {}) => ({ genre, decade, langua
     assert.ok(p.items['tv:9'] <= 6, 'forty episodes do not make the whole profile');
     assert.ok(!Object.keys(p.items).some((k) => k.startsWith('G:')), 'local files left out');
     assert.strictEqual(p.counts.early_closes, 1, 'a close taken up again the same day is not a refusal');
+    assert.deepStrictEqual([p.counts.likes, p.counts.dislikes, p.counts.ratings], [1, 2, 3], 'high and low ratings count as evidence');
     assert.ok(p.affinity.genre.Crime > 0 && p.affinity.genre.Horror < 0);
     assert.ok(p.affinity.series['Long Series'] > 0 && p.affinity.studio.Net > 0 && p.affinity.decade['1990s'] > 0 && p.affinity.language.en !== undefined);
     assert.strictEqual(p.anti_taste.genre.Horror.explicit, 0.6, 'two disliked titles');
