@@ -356,6 +356,12 @@ function buildPlayQueue(ranked, { pick = null, max = PLAY_QUEUE_MAX } = {}) {
     return queue.slice(0, Math.max(1, max));
 }
 
+/** The sources of one quality ("720p", as `labelOf` names it) in the order a play tries them ([] = none). */
+function sourcesOfQuality(ranked, label, labelOf, max = 4) {
+    return buildPlayQueue(ranked, { max: Infinity })
+        .filter(t => t && t.url && t.fit !== 'other' && !isRejectedForAutoPlay(t) && labelOf(t) === label).slice(0, max);
+}
+
 /**
  * The one magnet handed to Deepbrid when nothing played through Real-Debrid.
  * Deepbrid has no cache check and waits ~16 s, so prefer what is most likely
@@ -417,6 +423,7 @@ window.scoreTorrent = scoreTorrent;
 window.rankTorrents = rankTorrents;
 window.preferSmallerCopies = preferSmallerCopies;
 window.buildPlayQueue = buildPlayQueue;
+window.sourcesOfQuality = sourcesOfQuality;
 window.pickDeepbridSource = pickDeepbridSource;
 window.PLAY_QUEUE_BUDGET_MS = PLAY_QUEUE_BUDGET_MS;
 window.pickWaitSources = pickWaitSources;
@@ -424,7 +431,7 @@ window.RD_WAIT = { rounds: RD_WAIT_ROUNDS, intervalMs: RD_WAIT_INTERVAL_MS };
 
 // Node (tests): the same functions without a browser.
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { scoreTorrent, rankTorrents, preferSmallerCopies, SMALLER_COPY_RATIO, isRejectedForAutoPlay, buildPlayQueue, pickDeepbridSource, momentsCopyCandidates,
+    module.exports = { scoreTorrent, rankTorrents, preferSmallerCopies, SMALLER_COPY_RATIO, isRejectedForAutoPlay, buildPlayQueue, sourcesOfQuality, pickDeepbridSource, momentsCopyCandidates,
                        pickWaitSources, PLAY_QUEUE_MAX, PLAY_QUEUE_BUDGET_MS, RD_WAIT_ROUNDS, RD_WAIT_INTERVAL_MS };
 }
 

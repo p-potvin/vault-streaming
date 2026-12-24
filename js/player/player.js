@@ -1215,8 +1215,8 @@ function initPlayer() {
 
     // ── Stream Quality Picker (RD streams only) ──────────────
     // The picker reads from window.currentTorrentList (set by triggerRDStream
-    // after ranking). Selecting an option re-starts the RD flow for the
-    // chosen torrent and seeks the new stream back to where we paused.
+    // after ranking). Selecting a quality opens a release that has it where the
+    // current one is (switchStreamQuality in js/streaming/rd-flow.js).
     const qBtn = el('btn-quality');
     const qMenu = el('quality-menu');
     if (qBtn && qMenu) {
@@ -1260,6 +1260,13 @@ function initPlayer() {
             const lbl = labelOf(t);
             if (!buckets.has(lbl)) buckets.set(lbl, { label: lbl, torrent: t, idx });
         });
+        // a title reopened from its last source knows only that one: the usual qualities are offered too, and looked for
+        // when picked (switchStreamQuality)
+        if (list.length < 2 && canSearch) {
+            for (const lbl of ['2160p', '1080p', '720p']) {
+                if (!buckets.has(lbl) && !(window.qualityToHeight(lbl) > Number(window.__vwSourceCeiling))) buckets.set(lbl, { label: lbl });
+            }
+        }
         const ordered = [...buckets.values()].sort((a, b) => (rankOrder[b.label] || 0) - (rankOrder[a.label] || 0));
 
         // The currently-playing quality is recorded by the RD flow when a torrent
@@ -1294,28 +1301,14 @@ function initPlayer() {
             const activeBg = 'rgba(245,185,41,0.18)';
             opt.style.cssText = `padding:6px 12px; cursor:pointer; text-align:left; font-family:var(--font-mono); font-size:11px; transition:background 0.2s; color:${isActive ? 'var(--vault-accent)' : 'var(--vault-text)'}; font-weight:${isActive ? '700' : '500'}; background:${isActive ? activeBg : 'transparent'}; border-left:3px solid ${isActive ? 'var(--vault-accent)' : 'transparent'};`;
             const nowPlaying = isActive ? ` <span style="color:var(--vault-accent); font-weight:700; font-size:9px; text-transform:uppercase; letter-spacing:0.04em;">● ${window.currentLang === 'fr' ? 'en cours' : 'now playing'}</span>` : '';
-            const sizeStr = entry.torrent.size ? ` <span style="color:var(--vault-slate); font-weight:400; font-size:10px;">${entry.torrent.size}</span>` : '';
+            const sizeStr = entry.torrent && entry.torrent.size ? ` <span style="color:var(--vault-slate); font-weight:400; font-size:10px;">${entry.torrent.size}</span>` : '';
             opt.innerHTML = `${entry.label.toUpperCase()}${sizeStr}${nowPlaying}`;
             opt.addEventListener('mouseenter', () => { opt.style.background = 'rgba(245,185,41,0.08)'; });
             opt.addEventListener('mouseleave', () => { opt.style.background = isActive ? activeBg : 'transparent'; });
-            opt.addEventListener('click', async (e) => {
+            opt.addEventListener('click', (e) => {
                 e.stopPropagation();
                 menu.style.display = 'none';
-                if (isActive) return;
-                // Save position; the new RD flow will re-open playStream which
-                // will pick up window._resumePosAfterSwitch on loadedmetadata.
-                const vpEl = el('video-player');
-                const at = vpEl ? vpEl.currentTime : 0;
-                window._resumePosAfterSwitch = at;
-                // Explicit menu pick = play this native quality directly (don't
-                // re-apply the settings ceiling and transcode it back down).
-                window._qualityOverride = (window.qualityToHeight ? window.qualityToHeight(entry.label) : null) || 'original';
-                window.showToast(`Switching to ${entry.label.toUpperCase()}…`, 'info');
-                try { if (vpEl) vpEl.pause(); } catch (_) { }
-                const title = window.currentMovieTitle || (window.activeStreamingMedia && window.activeStreamingMedia.title) || '';
-                if (typeof window.startRDDebridFlow === 'function') {
-                    window.startRDDebridFlow(entry.torrent, title, entry.idx);
-                }
+                if (!isActive) window.switchStreamQuality(entry.label);
             });
             menu.appendChild(opt);
         });
@@ -1727,6 +1720,22 @@ function endPlayerHandoff() {
     if (modal) modal.classList.remove('preparing');
 }
 
+/** Several tracks in the language that was playing (a commentary, another dub): the one with the same title. Mutates the
+ *  probe result the way applyDetectedLanguages does. */
+function keepAudioTrack(probe, was) {
+    const same = probe.tracks.filter(t => t.lang === was.lang);
+    const hit = same.find(t => (t.title || '') === (was.title || '') && t.channels === was.channels)
+        || same.find(t => (t.title || '') === (was.title || ''));
+    if (!hit || hit.audioIndex === probe.chosenAudioIndex) return;
+    probe.chosenAudioIndex = hit.audioIndex;
+    probe.chosenLang = hit.lang;
+    probe.chosenCodec = hit.codec;
+    probe.mismatch = hit.audioIndex !== probe.defaultAudioIndex;
+    probe.suggestedAudioIndex = probe.mismatch ? hit.audioIndex : null;
+    probe.needsRemux = probe.mismatch || !hit.browserSafe;
+    probe.remuxReason = probe.mismatch ? 'language' : (!hit.browserSafe ? `codec:${hit.codec}` : null);
+}
+
 /**
  * Speech detection for the tracks a probe could not name (src/ipc/audio-tracks.ipc.js 'detect-audio-language'):
  * at most 3 tracks, in parallel, 15 s in all. A track detected in the preferred language becomes the one to play.
@@ -1858,6 +1867,15 @@ async function playStream(url, title) {
     if (window.autoplayTimer) {
         clearInterval(window.autoplayTimer);
         window.autoplayTimer = null;
+    }
+    // Another source or quality of what is playing (_resumePosAfterSwitch is set, and emptied for any other title): the
+    // audio language and the subtitles stay as they are.
+    let keepAudio = null, keepSubs = null;
+    if (typeof window._resumePosAfterSwitch === 'number') {
+        const info = window._audioTracks;
+        const now = info && (info.tracks || []).find(t => t.audioIndex === (window._activeAudioIndex ?? info.defaultAudioIndex));
+        if (now && now.lang && now.lang !== 'und') keepAudio = now;
+        keepSubs = window.subtitlesToKeep ? window.subtitlesToKeep() : null;
     }
     beginPlayerHandoff();
     const endedOverlay = el('video-ended-overlay');
@@ -2022,15 +2040,16 @@ async function playStream(url, title) {
         const _proxy = (window.appSettings && window.appSettings.debridProxyEnable)
             ? (window.appSettings.debridProxyAddress || '') : '';
         try {
+            const settingsLang = (window.appSettings && window.appSettings.streamLang) || 'en';
+            const probe = (preferredLang) => window.electronAPI.probeAudioTracks({ url, proxy: _proxy, preferredLang });
             audioProbe = await Promise.race([
-                window.electronAPI.probeAudioTracks({
-                    url,
-                    proxy: _proxy,
-                    preferredLang: (window.appSettings && window.appSettings.streamLang) || 'en',
-                }),
+                // this release may not have the language that was playing: then the settings' one (the file is read once)
+                probe(keepAudio ? keepAudio.lang : settingsLang).then((r) => (keepAudio && r && r.success
+                    && !r.tracks.some(t => t.lang === keepAudio.lang) ? probe(settingsLang) : r)),
                 new Promise((resolve) => setTimeout(() => resolve(null), 12000)),
             ]);
         } catch (_) { audioProbe = null; }
+        if (keepAudio && audioProbe && audioProbe.success) keepAudioTrack(audioProbe, keepAudio);
 
         if (audioProbe && audioProbe.success) {
             // No reported track is in the preferred language, but some report none: ask speech detection about those
@@ -2120,7 +2139,7 @@ async function playStream(url, title) {
 
     try {
         // the default OpenSubtitles match (by IMDb id) and, once vault-raggae has made it, the AI transcript
-        await window.loadStreamSubtitles(url, title, prog);
+        await window.loadStreamSubtitles(url, title, prog, keepSubs);
     } catch (err) {
         console.error("Auto subtitle loading error:", err);
     }
