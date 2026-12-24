@@ -53,5 +53,24 @@ const deps = {
     // nothing liked: only the popular row, no crash
     const empty = await forYouRows({ language: 'en-US' }, deps);
     assert.ok(empty.success && empty.rows.every(r => r.kind === 'popular'));
+
+    // the taste shared between the apps: moves titles inside the rows, removes a "not for me", says why
+    const asked = [];
+    const withScore = (score) => { _internals.answerCache.clear();
+        return forYouRows({ language: 'en-US', liked: [{ mediaType: 'movie', tmdbId: 1, title: 'Liked One', weight: 2 }] }, { ...deps, score }); };
+    const plain = await withScore(null);
+    const moved = await withScore(async (list) => { asked.push(list); return list.map(c => ({ id: c.id, filtered: c.id === 'movie:12',
+        score: c.id === 'movie:12' ? -1 : c.id === 'movie:14' ? 0.9 : 0.1, reasons: [{ field: 'genre', value: 'Crime', app: 'vault-books', weight: 0.2 },
+            { field: 'decade', value: '2020s', app: 'vault-music', weight: -0.1 }] })); });
+    const firstIds = (r) => r.rows[0].items.map(c => c.id);
+    assert.ok(firstIds(plain).indexOf(14) > 0, 'without it, the little known title is not first');
+    assert.strictEqual(asked.length, 1, 'one request for every row');
+    assert.deepStrictEqual(asked[0].find(c => c.id === 'movie:11'), { id: 'movie:11', kind: 'movie', year: 2024, genres: ['Crime'] });
+    assert.strictEqual(firstIds(moved)[0], 14, 'the shared taste moved it up');
+    assert.ok(!moved.rows.some(r => r.items.some(c => c.id === 12)), 'not for me: gone from every row');
+    assert.deepStrictEqual(moved.rows[0].items[0].reasons, [{ field: 'genre', value: 'Crime', app: 'vault-books' }], 'only what speaks for it');
+    for (const none of [async () => null, async () => { throw new Error('down'); }, async () => []]) {
+        assert.deepStrictEqual((await withScore(none)).rows, plain.rows, 'no answer: the rows as before');
+    }
     console.log(`✓ for-you: ${res.rows.length} rows (${kinds.join(', ')})`);
 })().catch(e => { console.error(e); process.exit(1); });

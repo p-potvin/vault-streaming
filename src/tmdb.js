@@ -298,6 +298,7 @@ function applyLanguageBlob(card, b, language) {
         title: title || card.title,
         overview: b.overview || card.overview,
         genres: genres || card.genres,
+        catalog_genres: card.catalog_genres || card.genres,   // as the catalog names them (the taste is in those names)
         poster: b.poster_path ? tmdbImage(b.poster_path) : card.poster,
         localized: language,
     };
