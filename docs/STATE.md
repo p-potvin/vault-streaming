@@ -34,6 +34,10 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## In flight
 
+- **2.36.0** (branch `vw-claude/search-by-meaning`, Thu, 24 Dec 2026): **a title search that is a description is
+  answered by meaning too** ("movie where a man relives the same day" found nothing). Three words or more, page 1, and
+  no known title holding them all: what `GET /v1/find` finds goes after the word matches, or the hybrid search where
+  that route is missing (`withMeaning` in `src/tmdb.js`). Same `search-tmdb` channel, so every client has it.
 - **2.35.0** (branch `vw-claude/for-you-desktop`, Thu, 24 Dec 2026): **For You on the desktop and in browsers**, a pill
   beside All (`js/for-you.js`; the iOS app and the TV had these rows, the desktop did not). The taste is read as those
   clients read it. A slow catalog read (over 12 s) costs its row, not the whole answer, and rows liked only by a rating

@@ -530,8 +530,34 @@ async function tasteScore(candidates, { group = 'general', timeoutMs = 2500 } = 
     return data && Array.isArray(data.results) ? data.results : null;
 }
 
+/** One question to several searches at once (GET /v1/find, by name and by meaning): Map kind -> items ({ id, kind,
+ *  title, subtitle, year, image, score }; a section that failed is left out). null: no such route yet, or no answer. */
+async function find(q, { kinds = TITLE_CATEGORIES, limit = 20, timeoutMs = 4000 } = {}) {
+    const text = String(q || '').trim().slice(0, 300);
+    if (!text) return new Map();
+    const data = await call('GET', `/v1/find?q=${encodeURIComponent(text)}&in=${kinds.join(',')}&limit=${limit}&scope=general`,
+        { timeoutMs, tripOnTimeout: false, quiet404: true });
+    if (!data || !Array.isArray(data.sections)) return null;
+    return new Map(data.sections.filter(s => s && !s.error && Array.isArray(s.items)).map(s => [s.kind, s.items]));
+}
+
+/**
+ * Films and series that fit a description ("a man relives the same day"), the two kinds in turn: /v1/find and the
+ * catalog items of what it found, else the hybrid search it is made of. [] when neither answers.
+ */
+async function titlesByMeaning(q, { limit = 20 } = {}) {
+    const found = await find(q, { limit });
+    const lists = found ? TITLE_CATEGORIES.map(k => found.get(k) || []) : [];
+    const ids = [];
+    for (let i = 0; i < limit; i++) for (const l of lists) if (l[i]) ids.push(l[i].id);
+    const items = ids.length ? await getItems(ids.slice(0, limit)) : null;
+    return items && items.length ? items : searchTitles(q, { limit, mode: 'hybrid' });
+}
+
 module.exports = {
     RAGGAE_URL,
+    find,
+    titlesByMeaning,
     putTasteProfile,
     tasteScore,
     castSearch,
