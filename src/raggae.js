@@ -512,8 +512,17 @@ async function getItems(catalogIds, { timeoutMs = 20000 } = {}) {
     return out;
 }
 
+/** This app's whole Taste Profile (template v1) into the shared store (PUT /v1/taste-profiles/{app}/{profile}, loopback
+ *  only). Resolves the gateway's receipt, or null when it did not take it. */
+async function putTasteProfile(profile, { timeoutMs = 15000 } = {}) {
+    if (!profile || !profile.affinity) return null;
+    return call('PUT', `/v1/taste-profiles/${PROJECT}/${encodeURIComponent(profile.profile || 'default')}`,
+        { body: profile, timeoutMs, tripOnTimeout: false, quiet404: true });
+}
+
 module.exports = {
     RAGGAE_URL,
+    putTasteProfile,
     castSearch,
     castPerson,
     castTitle,

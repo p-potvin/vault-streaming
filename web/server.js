@@ -119,6 +119,14 @@ realDebridHandlers.registerRealDebridHandlers(ipcMain);
 watchHistoryHandlers.registerWatchHistoryHandlers(ipcMain, electronShim.app);
 liveSubtitlesHandlers.registerLiveSubtitlesHandlers(ipcMain);
 
+// Taste history (the desktop app's own file) and the profile built from it, sent to the shared store (src/taste-profile.js).
+// This server is always on, so it is the one that sends; never from scratch data (tests).
+const tasteHistory = require('../src/taste-history');
+tasteHistory.registerTasteHandlers(ipcMain, electronShim.app, 'vault-streaming');
+if (!process.env.VW_WEB_USERDATA && process.env.VW_TASTE_PUBLISH !== '0') {
+    require('../src/taste-profile').startPublisher({ history: tasteHistory, loadSettings });
+}
+
 console.log(`[web:bridge] ${bridge.channels().length} IPC channels registered`);
 
 // Per-device settings and watch history (web/devices.js): each tailnet device its own, this machine the shared ones

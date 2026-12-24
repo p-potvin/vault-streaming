@@ -4,7 +4,7 @@ Read this first every session; update it before you stop. Keep it under about 20
 `docs/state/SESSIONS.md` (newest first) or a dated file under `docs/state/`. Hard rules are in `AGENTS.md`.
 
 Owner: agents
-Last updated: Tue, 22 Dec 2026 (Claude, Clopeux-Desktop session: 2.31.0, title pages, person pages, People tab)
+Last updated: Thu, 24 Dec 2026 (Claude, laptop session with the PC over SSH: taste profile)
 
 ## Mandate
 
@@ -34,6 +34,13 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## In flight
 
+- **2.32.0** (branch `vw-claude/taste-profile`, Thu, 24 Dec 2026): **the taste profile**. The web server builds a
+  template v1 profile, with anti-taste, from `vault-streaming-taste.db` plus the ratings and the watchlist
+  (`src/taste-profile.js`), and sends it to the shared store as `vault-streaming/default` (PUT, loopback). First look 2
+  min after the start, then every 15 min; sent only when something changed, at most hourly, and once a day anyway.
+  Titles are described by the catalog, one request at a time, kept a month (`title_facts` in the taste database).
+  Ratings and watchlist become marks there (`syncMarks`): before, the 30 ratings of the PC were in no taste history.
+  The watchlist weighs 1 (the template's `like` is 2.5): it says "I want to see it". `VW_TASTE_PUBLISH=0` turns it off.
 - **2.31.0** (branch `vw-claude/title-and-people-pages`, Tue, 22 Dec 2026; desktop and web client, the iOS app is unchanged).
   (1) **A title is a full page** (same element as the old details window, `css/pages.css`): backdrop, facts, whole
   overview, every episode with still and description, cast with characters, crew by job. (2) **Person pages** and a
