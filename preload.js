@@ -87,6 +87,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   raggaeSimilar: (data) => ipcRenderer.invoke('raggae-similar', data),
   raggaeEpisodes: (data) => ipcRenderer.invoke('raggae-episodes', data),
   raggaeAsk: (data) => ipcRenderer.invoke('raggae-ask', data),
+  forYouRows: (taste) => ipcRenderer.invoke('for-you:rows', taste),
   personCredits: (data) => ipcRenderer.invoke('tmdb-person-credits', data),
   // people pages (src/people.js): one person with their work, a title's people, people search, followed people's news
   peoplePerson: (data) => ipcRenderer.invoke('people-person', data),

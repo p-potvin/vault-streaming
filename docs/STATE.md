@@ -34,6 +34,10 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## In flight
 
+- **2.35.0** (branch `vw-claude/for-you-desktop`, Thu, 24 Dec 2026): **For You on the desktop and in browsers**, a pill
+  beside All (`js/for-you.js`; the iOS app and the TV had these rows, the desktop did not). The taste is read as those
+  clients read it. A slow catalog read (over 12 s) costs its row, not the whole answer, and rows liked only by a rating
+  are named from the catalog. The provider pills wrap instead of sliding under the search box in a narrow window.
 - **2.34.0** (branch `vw-claude/for-you-shared-taste`, Thu, 24 Dec 2026): **For You asks the taste shared between the
   apps** (`POST /v1/taste-groups/general/score`, vault-raggae #259). `src/for-you.js` still builds the rows from the
   device's own taste; the shared score then orders titles inside a row, drops a "not for me" from any app, and leaves

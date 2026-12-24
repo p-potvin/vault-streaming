@@ -17,6 +17,8 @@
 
 const DETAILS_TTL_MS = 6 * 3600 * 1000;
 const ANSWER_TTL_MS = 10 * 60 * 1000;
+const LATE_ANSWER_TTL_MS = 60 * 1000;
+const SOURCE_TIMEOUT_MS = 12000;
 const MAX_LIKED = 12;
 const MAX_DISLIKED = 6;
 const ROW_SIZE = 16;
@@ -162,7 +164,7 @@ function pickRow(cards, { profile, used, blocked, nowYear, shared = new Map(), k
  * similar({ mediaType, tmdbId, language }) -> [card], person({ id, role, language }) -> [card],
  * popular(mediaType, language) -> [card], score(candidates) -> the shared taste's results | null.
  */
-async function forYouRows(input = {}, deps = defaultDeps()) {
+async function forYouRows(input = {}, deps = defaultDeps(), { sourceTimeoutMs = SOURCE_TIMEOUT_MS } = {}) {
     const language = typeof input.language === 'string' ? input.language : 'en-US';
     const fr = /^fr/i.test(language);
     const liked = cleanRefs(input.liked, MAX_LIKED);
@@ -172,7 +174,7 @@ async function forYouRows(input = {}, deps = defaultDeps()) {
     const cacheKey = JSON.stringify([language, liked.map(r => [keyOf(r.mediaType, r.tmdbId), r.weight]),
         disliked.map(r => keyOf(r.mediaType, r.tmdbId)), [...seen].sort()]);
     const cached = answerCache.get(cacheKey);
-    if (cached && Date.now() - cached.at < ANSWER_TTL_MS) return { success: true, rows: cached.rows, cached: true };
+    if (cached && Date.now() - cached.at < cached.ttl) return { success: true, rows: cached.rows, cached: true };
 
     const readAll = async (refs) => {
         const out = [];
@@ -184,6 +186,8 @@ async function forYouRows(input = {}, deps = defaultDeps()) {
     };
     const likedDetails = await readAll(liked);
     const dislikedDetails = await readAll(disliked);
+    // a title only known by its rating is sent without a name: its row is named after it all the same
+    for (const { ref, details } of likedDetails) if (!ref.title) ref.title = String(details.title || details.name || '');
     const profile = buildProfile(likedDetails, dislikedDetails);
 
     const blocked = new Set([...seen, ...disliked.map(r => keyOf(r.mediaType, r.tmdbId)),
@@ -194,22 +198,29 @@ async function forYouRows(input = {}, deps = defaultDeps()) {
 
     // every row's titles first, so the shared taste is asked about all of them at once
     // "Because you liked X": the two titles liked most; a director (a stronger signal than an actor), then actors
-    const sources = [];
-    const read = async (id, kind, title, cards) => sources.push({ id, kind, title, cards: await cards.catch(() => []) });
-    for (const ref of liked.slice(0, 2)) {
-        await read(`because:${keyOf(ref.mediaType, ref.tmdbId)}`, 'because', T.because(fr, ref.title),
+    // A busy gateway can take half a minute over one of them: that row is left out this time, and the answer is only
+    // kept a minute (the gateway has the late one ready by then).
+    let late = false;
+    const inTime = (cards, id, kind, title) => {
+        let timer;
+        const limit = new Promise((resolve) => { timer = setTimeout(() => { late = true; resolve([]); }, sourceTimeoutMs); });
+        return Promise.race([cards.catch(() => []), limit]).then((got) => { clearTimeout(timer); return { id, kind, title, cards: got || [] }; });
+    };
+    const reads = [];
+    const read = (id, kind, title, cards) => { reads.push(inTime(cards, id, kind, title)); };
+    for (const ref of liked.filter(r => r.title).slice(0, 2)) {
+        read(`because:${keyOf(ref.mediaType, ref.tmdbId)}`, 'because', T.because(fr, ref.title),
             deps.similar({ mediaType: ref.mediaType, tmdbId: ref.tmdbId, language }));
     }
     for (const [id, p] of top(profile.directors, 1)) {
-        await read(`director:${id}`, 'director', T.director(fr, p.name), deps.person({ id, role: 'director', language }));
+        read(`director:${id}`, 'director', T.director(fr, p.name), deps.person({ id, role: 'director', language }));
     }
     for (const [id, p] of top(profile.actors, 2)) {
-        await read(`actor:${id}`, 'actor', T.actor(fr, p.name), deps.person({ id, role: 'cast', language }));
+        read(`actor:${id}`, 'actor', T.actor(fr, p.name), deps.person({ id, role: 'cast', language }));
     }
-    const popular = [
-        ...(await deps.popular('movie', language).catch(() => [])),
-        ...(await deps.popular('tv', language).catch(() => [])),
-    ];
+    const [popularFilms, popularSeries, ...sources] = await Promise.all([
+        inTime(deps.popular('movie', language)), inTime(deps.popular('tv', language)), ...reads]);
+    const popular = [...popularFilms.cards, ...popularSeries.cards];
 
     const shared = await sharedTaste([...sources.flatMap(s => s.cards || []), ...popular], deps.score);
     const ctx = { profile, used, blocked, nowYear, shared };
@@ -226,7 +237,7 @@ async function forYouRows(input = {}, deps = defaultDeps()) {
         push('different', 'different', T.different(fr), pickRow(outside, ctx));
     }
 
-    answerCache.set(cacheKey, { at: Date.now(), rows });
+    answerCache.set(cacheKey, { at: Date.now(), ttl: late ? LATE_ANSWER_TTL_MS : ANSWER_TTL_MS, rows });
     if (answerCache.size > 50) answerCache.delete(answerCache.keys().next().value);
     return { success: true, rows };
 }

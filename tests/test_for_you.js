@@ -10,6 +10,7 @@ const DETAILS = {
         crew: [{ id: 200, name: 'Director D', job: 'Director' }] } },
     'movie:2': { genres: [{ name: 'Crime' }], credits: { cast: [{ id: 100, name: 'Actor A', order: 0 }],
         crew: [{ id: 200, name: 'Director D', job: 'Director' }] } },
+    'movie:5': { title: 'Known By Its Rating', genres: [{ name: 'Crime' }], credits: { cast: [], crew: [] } },
     'movie:9': { genres: [{ name: 'Horror' }], credits: { cast: [], crew: [] } },
 };
 const calls = [];
@@ -72,5 +73,14 @@ const deps = {
     for (const none of [async () => null, async () => { throw new Error('down'); }, async () => []]) {
         assert.deepStrictEqual((await withScore(none)).rows, plain.rows, 'no answer: the rows as before');
     }
+    _internals.answerCache.clear();
+    const unnamed = await forYouRows({ language: 'en-US', liked: [{ mediaType: 'movie', tmdbId: 5 }] }, deps);
+    assert.strictEqual(unnamed.rows[0].title, 'Because you liked Known By Its Rating', 'the catalog names it');
+    // one slow read costs its row, not the answer
+    _internals.answerCache.clear();
+    const slow = await forYouRows({ language: 'en-US', liked: [{ mediaType: 'movie', tmdbId: 1, title: 'Liked One', weight: 2 }] },
+        { ...deps, similar: () => new Promise(() => {}) }, { sourceTimeoutMs: 20 });
+    assert.ok(!slow.rows.some(r => r.kind === 'because') && slow.rows.some(r => r.kind === 'director'));
+    assert.strictEqual([..._internals.answerCache.values()][0].ttl, 60000, 'asked again a minute later');
     console.log(`✓ for-you: ${res.rows.length} rows (${kinds.join(', ')})`);
 })().catch(e => { console.error(e); process.exit(1); });
