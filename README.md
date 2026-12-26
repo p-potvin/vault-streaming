@@ -33,6 +33,7 @@ drifts. The iOS app keeps its own version.
 2. Clone the repository and run:
 
 ```bash
+git submodule update --init vaultwares-themes   # the theme, its fonts and icons
 npm install
 npm start
 ```
