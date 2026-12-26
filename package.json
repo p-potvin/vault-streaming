@@ -1,12 +1,12 @@
 {
   "name": "vault-streaming",
-  "version": "2.40.0",
+  "version": "2.40.1",
   "description": "Vault Streaming Desktop App - TMDB movie & series browser.",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
     "web": "node web/server.js",
-    "dist": "electron-builder",
+    "dist": "node scripts/build-installer.cjs",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],
