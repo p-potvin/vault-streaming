@@ -4,7 +4,7 @@ Read this first every session; update it before you stop. Keep it under about 20
 `docs/state/SESSIONS.md` (newest first) or a dated file under `docs/state/`. Hard rules are in `AGENTS.md`.
 
 Owner: agents
-Last updated: Thu, 24 Dec 2026 18:16 (Claude, laptop session with the PC over SSH: episodes panel, quality menu)
+Last updated: Sat, 26 Dec 2026 04:18 (Claude Opus 5.6: signed installer, 2.40.1)
 
 ## Mandate
 
@@ -16,7 +16,9 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 ## Live now
 
 - **Web server on Clopeux-Desktop**: 2.40.0 since Thu, 24 Dec 2026 18:17 (page and OMDb season ratings checked there).
-- **Desktop installer** 2.40.0 built there the same day, not installed: `dist\vault-streaming-setup-2.40.0.exe`.
+- **Desktop installer** 2.40.1 built there on Sat, 26 Dec 2026, signed, not installed:
+  `dist\vault-streaming-setup-2.40.1.exe`. Each `npm run dist` takes the next third number (`package.json` is not
+  rewritten) and removes the installers before it (`scripts/build-installer.cjs`).
 - **Taste profile** `vault-streaming/default` in the shared store since Thu, 24 Dec 2026 16:12: 54 titles, all known to
   the catalog; 129 plays, 30 ratings, 24 on the watchlist.
 - Web client: `web/server.js` on 8722, the **VaultStreamingWeb runnable** (vault-runnables; the old Windows task
