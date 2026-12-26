@@ -14,7 +14,8 @@ const { RAGGAE_URL } = require('./raggae');
 const TMDB_PICTURE = /^https:\/\/image\.tmdb\.org\/t\/p\//;
 const TMDB_PICTURE_IN_TEXT = /https:\/\/image\.tmdb\.org\/t\/p\/[A-Za-z0-9_/.-]+/g;
 // a client may send a link back absolute (the page's origin in front, e.g. an <img>.src): the origin goes too
-const WEB_ORIGIN = String.raw`(?:https?://(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(?::\d+)?)?`;
+// (the TV app's page also puts its proxy path, /vw, between the two)
+const WEB_ORIGIN = String.raw`(?:https?://(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(?::\d+)?(?:/vw)?)?`;
 const WEB_IMG_IN_TEXT = new RegExp(String.raw`${WEB_ORIGIN}/api/img\?u=([A-Za-z0-9%._~-]+)`, 'g');
 const WEB_ARTWORK_IN_TEXT = new RegExp(String.raw`${WEB_ORIGIN}/api/artwork/`, 'g');
 const ARTWORK = `${RAGGAE_URL}/v1/artwork/`;
@@ -40,4 +41,13 @@ function fromWebLinks(json) {
     }).replace(WEB_ARTWORK_IN_TEXT, ARTWORK);
 }
 
-module.exports = { gatewayImage, toWebLinks, fromWebLinks, TMDB_PICTURE };
+/** A poster worth keeping: a real picture's address, else null. The app's own placeholder is not one, whatever page
+ *  address an <img>.src put in front of it, and a link saved with the TV app's page in front is given back without it. */
+function realPoster(p) {
+    if (typeof p !== 'string') return null;
+    const url = p.trim().replace(/^https?:\/\/[^/?#]+\/vw(?=https?:\/\/)/i, '');
+    if (!/^(https?:|file:)/i.test(url) || /poster_placeholder\.svg/i.test(url)) return null;
+    return url;
+}
+
+module.exports = { realPoster, gatewayImage, toWebLinks, fromWebLinks, TMDB_PICTURE };

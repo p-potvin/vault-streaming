@@ -252,7 +252,7 @@ window.triggerRDStream = async function(movieTitle, tmdbId = null, mediaType = '
         season: isTV ? (season || 1) : null,
         episode: isTV ? (episode || 1) : null,
         // (the details page's poster element may hold an inline placeholder image: never keep that)
-        poster: (meta && meta.poster) || (posterEl && /^https?:/i.test(posterEl.src) ? posterEl.src : null),
+        poster: (meta && meta.poster) || (posterEl && /^https?:/i.test(posterEl.src) && !/poster_placeholder\.svg/i.test(posterEl.src) ? posterEl.src : null),
         year: (meta && meta.year) || (yearEl ? yearEl.textContent : null)
     };
 

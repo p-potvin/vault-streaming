@@ -1,32 +1,35 @@
-/* Centralized Windows-style tooltip */
-#win-tooltip {
-  position: absolute;
+/* The app's tooltips (js/tooltip.js) */
+#vw-tooltip {
+  position: fixed;
+  left: 0;
+  top: 0;
   pointer-events: none;
   user-select: none;
-  /* Tooltips must sit above every dialog, including the settings panel (which
-     sits just below this). They're transient and pointer-events:none, so this
-     can safely be the topmost layer in the app. */
+  /* above every dialog, the settings panel included */
   z-index: 2147483647;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 16px));
   padding: 6px 10px;
-  font-family: Inter, 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: var(--font-sans);
   font-size: 12px;
-  line-height: 1.4;
-  border-radius: 4px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
-  transition: opacity 0.08s linear;
-  white-space: nowrap;
-  background: rgba(32, 32, 32, 0.96);
-  color: #ffffff;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(20px);
-}
-
-#win-tooltip.win-tooltip-hidden {
+  font-weight: 500;
+  line-height: 1.45;
+  letter-spacing: normal;
+  text-transform: none;
+  text-align: left;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  color: #fff;
+  background: var(--vault-console-raised, #221a33);
+  border: 1px solid rgba(176, 124, 255, 0.35);
+  border-radius: 6px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
   opacity: 0;
   visibility: hidden;
+  transition: opacity 0.1s linear;
 }
 
-#win-tooltip.win-tooltip-visible {
+#vw-tooltip.visible {
   opacity: 1;
   visibility: visible;
 }

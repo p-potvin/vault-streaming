@@ -2,6 +2,7 @@
 
 const path = require('path');
 const fs = require('fs');
+const { realPoster } = require('./image-links');
 
 let _app = null;
 let _historyPath = null;
@@ -97,6 +98,41 @@ function writeDailySnapshot(dailyDir, jsonText) {
     }
 }
 
+const showKey = (item) => `${item.mediaType}:${item.tmdbId || item.title}`;
+
+/** Saved posters that are no picture (placeholder, a page address in front) are put right; an entry left without one
+ *  takes the poster of another entry of the same title (an episode of the same series). Returns how many changed. */
+function repairPosters(items) {
+    const byShow = new Map();
+    const before = new Map();
+    for (const [k, item] of Object.entries(items || {})) {
+        if (!item || typeof item !== 'object') continue;
+        before.set(k, item.poster);
+        const poster = realPoster(item.poster);
+        if (poster !== (item.poster ?? null)) items[k] = { ...item, poster };
+        if (poster) {
+            const cur = byShow.get(showKey(item));
+            if (!cur || String(item.lastWatched || '') > cur.at) byShow.set(showKey(item), { poster, at: String(item.lastWatched || '') });
+        }
+    }
+    let changed = 0;
+    for (const [k, was] of before) {
+        const item = items[k];
+        const sibling = !item.poster && byShow.get(showKey(item));
+        if (sibling) items[k] = { ...item, poster: sibling.poster };
+        if ((items[k].poster ?? null) !== (was ?? null)) changed++;
+    }
+    return changed;
+}
+
+/** The poster to save with an entry: the one given, else the one it had, else the title's from another entry. */
+function posterFor(history, given, existing, item) {
+    const own = realPoster(given) || realPoster(existing.poster);
+    if (own) return own;
+    const other = Object.values(history.items).find(i => realPoster(i.poster) && showKey(i) === showKey(item));
+    return other ? realPoster(other.poster) : null;
+}
+
 // Stream links are kept without their Comet config (the debrid keys): "comet:/playback/…" (realdebrid/client.js).
 function withoutSecrets(item) {
     const { cometPath } = require('./realdebrid/client');
@@ -117,6 +153,7 @@ function loadHistory() {
                     const disk = readValidHistory(p);
                     if (disk) {
                         _cache.items = mergeHistoryItems(disk.items, _cache.items);
+                        repairPosters(_cache.items);
                         _lastMtimeMs = st.mtimeMs;
                     }
                 }
@@ -159,6 +196,8 @@ function loadHistory() {
         if (JSON.stringify(safe) !== JSON.stringify(item)) { _cache.items[k] = safe; cleaned++; }
     }
     if (cleaned) { console.log(`[watch-history] removed the debrid config from ${cleaned} saved link(s)`); scheduleFlush(); }
+    const repaired = repairPosters(_cache.items);
+    if (repaired) { console.log(`[watch-history] put ${repaired} saved poster(s) right`); scheduleFlush(); }
     return _cache;
 }
 
@@ -228,11 +267,6 @@ function saveHistory(history, opts = {}) {
  * Movies: "movie:tmdbId" or "movie:title"
  * TV:     "tv:tmdbId:season:episode"
  */
-/** A poster worth keeping: a real image URL, not the details modal's inline placeholder (data:…) or nothing. */
-function realPoster(p) {
-    return typeof p === 'string' && /^(https?:|file:)/i.test(p) ? p : null;
-}
-
 function makeKey(mediaType, tmdbId, title, season, episode) {
     if (mediaType === 'tv' && season != null && episode != null) {
         return `tv:${tmdbId || title}:s${season}e${episode}`;
@@ -287,7 +321,7 @@ function registerWatchHistoryHandlers(ipcMain, app) {
             durationSec: durationSec || 0,
             // Completed once playback reaches Settings → "Mark as Watched at" (95 % by default)
             completed: durationSec > 0 && (positionSec / durationSec) >= watchedAtPercent() / 100,
-            poster: realPoster(poster) || realPoster(existing.poster) || null,
+            poster: posterFor(history, poster, existing, { mediaType: mediaType || 'movie', tmdbId, title }),
             year: year || existing.year || null,
             lastWatched: new Date().toISOString(),
             // Preserve original firstWatched
@@ -355,7 +389,7 @@ function registerWatchHistoryHandlers(ipcMain, app) {
             season: season || null,
             episode: episode || null,
             completed: true,
-            poster: realPoster(poster) || realPoster(existing.poster) || null,
+            poster: posterFor(history, poster, existing, { mediaType: mediaType || 'movie', tmdbId, title }),
             year: year || existing.year || null,
             lastWatched: new Date().toISOString(),
             firstWatched: existing.firstWatched || new Date().toISOString(),

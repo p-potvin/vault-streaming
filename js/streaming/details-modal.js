@@ -65,7 +65,7 @@ window.showMediaDetails = async function(movie, startAtTime = 0, { trailerMuted 
         paint();
         btnMyRating.onclick = (e) => { e.stopPropagation(); window.MyRatings.togglePicker(myRatingHost, movie, { onDone: paint }); };
     }
-    el('streaming-details-poster').src = movie.poster || 'public/poster_placeholder.svg';
+    _showPoster(movie.poster);
 
     // Reset action containers
     const movieActions = el('movie-actions-container');
@@ -442,6 +442,21 @@ function _pageSimilar(delta) {
     else wire();
 })();
 
+const _isPoster = (p) => typeof p === 'string' && !!p && !/poster_placeholder\.svg/i.test(p);
+
+function _showPoster(poster) {
+    el('streaming-details-poster').src = _isPoster(poster) ? poster : 'public/poster_placeholder.svg';
+}
+
+/** A title opened without its poster (an old history entry) takes the one its details carry. */
+function _fillPoster(movie, data) {
+    if (_isPoster(movie.poster)) return;
+    const found = data.poster_path ? `https://image.tmdb.org/t/p/w500${data.poster_path}` : data.poster;
+    if (!_isPoster(found)) return;
+    movie.poster = found;
+    _showPoster(found);
+}
+
 async function _setupMovieModal(movie) {
     _tvModalToken++;   // a series still loading in the background no longer fills the modal
     _resetEpisodeFind();
@@ -469,6 +484,7 @@ async function _setupMovieModal(movie) {
         if (movieRes && movieRes.success && movieRes.data) {
             if (_openMovie !== movie) return;   // another title was opened meanwhile
             _openDetails = movieRes.data;
+            _fillPoster(movie, movieRes.data);
             window.titlePage.details(movieRes.data, false);
             _renderPeople(movie);
             window._currentModalImdbId = movieRes.data.imdb_id || window._currentModalImdbId;
@@ -564,6 +580,7 @@ async function _setupTVModal(movie) {
 
         const tvData = tvRes.data;
         _openDetails = tvData;
+        _fillPoster(movie, tvData);
         window.titlePage.details(tvData, true);
         _renderPeople(movie);
 
@@ -899,7 +916,8 @@ window._streamEpisode = function(tvId, seasonNumber, episodeNumber) {
         seasonNumber,
         episodeNumber,
         {
-            poster: el('streaming-details-poster')?.src || null,
+            // the title's own, not the <img>'s address: that one may be the placeholder's
+            poster: (_openMovie && _isPoster(_openMovie.poster) && _openMovie.poster) || null,
             year: el('streaming-details-year')?.textContent || null
         }
     );
