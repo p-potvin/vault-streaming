@@ -158,7 +158,7 @@ async function readCues(readRange) {
     return { duration: h.duration, keyframes, videoTrack: h.videoTrack, codecId: h.codecId };
 }
 
-/** readRange over HTTP (Range requests; redirects followed, as Comet answers with the debrid link). */
+/** readRange over HTTP (Range requests; redirects followed, as stream resolver answers with the debrid link). */
 function httpRangeReader(url, { timeoutMs = 20000 } = {}) {
     return async (start, end) => {
         const res = await fetch(url, { headers: { Range: `bytes=${start}-${end}` }, redirect: 'follow', signal: AbortSignal.timeout(timeoutMs) });

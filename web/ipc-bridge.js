@@ -24,6 +24,17 @@ function encode(value) {
     });
 }
 
+// The names these channels had before Sat, 26 Dec 2026. The iPhone and TV apps already installed still ask by them.
+const OLD_CHANNELS = {
+    'search-tmdb': 'search-catalog', 'discover-tmdb': 'discover-catalog', 'get-tmdb-movie': 'get-catalog-movie',
+    'get-tmdb-tv': 'get-catalog-tv', 'get-tmdb-tv-season': 'get-catalog-tv-season', 'tmdb-person-credits': 'catalog-person-credits',
+    'get-kinocheck-trailer': 'get-title-trailer', 'extract-youtube-url': 'extract-trailer-url',
+    'search-omdb': 'search-ratings', 'get-omdb-details': 'get-rating-details',
+    'deepbrid-stream': 'backup-debrid-stream', 'rd-stream-torrent': 'debrid-stream-torrent',
+    'rd-torrent-status': 'debrid-torrent-status', 'rd-unrestrict-url': 'debrid-unrestrict-url',
+    'rd-download-file': 'debrid-download-file', 'rd-test-proxy': 'debrid-test-proxy',
+};
+
 class IpcBridge {
     constructor() {
         this.handlers = new Map();
@@ -67,7 +78,8 @@ class IpcBridge {
         return { sender, senderFrame: null, frameId: 0, processId: 0 };
     }
 
-    async invoke(channel, args, clientId) {
+    async invoke(asked, args, clientId) {
+        const channel = Object.hasOwn(OLD_CHANNELS, asked) ? OLD_CHANNELS[asked] : asked;
         if (this.unsupported.has(channel)) {
             return { ok: true, result: this.unsupported.get(channel) };
         }
@@ -102,4 +114,4 @@ class IpcBridge {
     }
 }
 
-module.exports = { IpcBridge, encode };
+module.exports = { IpcBridge, encode, OLD_CHANNELS };

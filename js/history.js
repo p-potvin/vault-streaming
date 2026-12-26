@@ -50,7 +50,7 @@ window.renderWatchHistoryTab = async function() {
 
         items.forEach(item => {
             const card = document.createElement('div');
-            card.className = 'file-card tmdb-movie-card';
+            card.className = 'file-card catalog-movie-card';
             card.style.cssText = 'cursor: pointer; background: var(--vault-warm-card); border: 1px solid var(--vault-border); border-radius: 6px; position: relative;';
 
             // Click to resume play or show details
@@ -59,8 +59,8 @@ window.renderWatchHistoryTab = async function() {
                     // Check if it has watch progress to resume
                     if (!item.completed && item.positionSec > 0) {
                         window.showToast(t.resumingStream || 'Resuming stream...', 'info');
-                        if (typeof window.triggerRDStream === 'function') {
-                            window.triggerRDStream(
+                        if (typeof window.triggerStream === 'function') {
+                            window.triggerStream(
                                 item.title,
                                 item.tmdbId,
                                 item.mediaType || 'movie',

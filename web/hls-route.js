@@ -6,7 +6,7 @@
 // player's provider-error-clip guard paused. HLS is what Safari plays natively, with the whole duration, seeking
 // and its own controls.
 //
-//   GET /api/hls/index.m3u8?src=<comet url>[&audio=N][&h=1080]
+//   GET /api/hls/index.m3u8?src=<resolver url>[&audio=N][&h=1080]
 //        a VOD playlist of the whole film: its duration probed once (ffprobe), segments of SEG_S seconds
 //   GET /api/hls/seg/<key>/<n>.ts
 //        segment n, made by ffmpeg as Safari asks for it. ffmpeg runs from the segment asked for and keeps going;
@@ -18,7 +18,7 @@
 // its files. Never pulls more from the debrid provider than the viewer is about to watch.
 //
 // Resumed ahead of need (Mon, 14 Dec 2026): a stopped ffmpeg used to start again only when Safari asked for a segment
-// it had not made, so every stop cost the viewer a stall as long as a restart (reopening the source through Comet's
+// it had not made, so every stop cost the viewer a stall as long as a restart (reopening the source through the stream resolver's
 // VPN, seeking, probing, the encoder's start-up). Now it starts again as soon as the viewer is within RESUME_AHEAD
 // segments of the end of what is made, while those segments still play. The log says how fast ffmpeg runs (once a
 // minute) and when a segment kept Safari waiting: under 1x real time, the source or the encode is too slow.
@@ -338,7 +338,7 @@ function start(s, seg) {
 }
 
 /** The source address without the player's reload marker (js/player/player.js reloadStream adds `reload=<time>` to
- *  get a fresh debrid link from Comet): a reload is the same title, so it keeps its session, its probed duration and
+ *  get a fresh debrid link from the stream resolver): a reload is the same title, so it keeps its session, its probed duration and
  *  the segments already made. */
 function baseSource(src) {
     try {

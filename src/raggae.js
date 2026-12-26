@@ -1,11 +1,11 @@
 // src/raggae.js — Client for the vault-raggae gateway (http://127.0.0.1:8750): the local catalog first.
 //   POST /v1/resolve            a title / file name / path -> the best catalog match
 //   GET  /v1/catalog/search     full-text search (one category at a time)
-//   GET  /v1/catalog/{id}       one item (e.g. imdb:tt0133093); ?raw=true adds raw_enrichment (TMDB extras)
-//   GET  /v1/catalog/xref/tmdb/{movie|tv}/{id}   the item carrying a TMDB id
+//   GET  /v1/catalog/{id}       one item (e.g. imdb:tt0133093); ?raw=true adds raw_enrichment (the online catalog extras)
+//   GET  /v1/catalog/xref/tmdb/{movie|tv}/{id}   the item carrying a tmdbId
 //   GET  /v1/catalog/search?mode=hybrid  the Ask bar: words + meaning, with year / genre / vote filters
 //   GET  /v1/catalog/similar/{id} "more like this": nearest titles by the item's own stored vector
-//   GET  /v1/pictures/episodes/{id} find an episode of a series by a scene described in words (its TMDB stills)
+//   GET  /v1/pictures/episodes/{id} find an episode of a series by a scene described in words (its online catalog stills)
 //   POST /v1/moments/stream     queue the Moments + transcript of a stream being played (loopback only)
 //   GET  /v1/catalog/lists/{key} an ordered list (the Discover front page); POST replaces it (loopback only)
 //   GET  /v1/catalog/browse     a sorted page of a category (the offline "popular" list)
@@ -15,7 +15,7 @@
 //
 // Every request carries X-VW-Project so the gateway's stats attribute it. The circuit breaker trips on a network
 // failure only (gateway down, timeout): an HTTP error is an answer about one request, not a reason to send every
-// search to TMDB for 30 s.
+// search to the online catalog for 30 s.
 
 const RAGGAE_URL = process.env.RAGGAE_URL || 'http://127.0.0.1:8750';
 const PROJECT = 'vault-streaming';
@@ -104,7 +104,7 @@ async function byPath(filePath) {
     return call('GET', `/v1/media/by-path?path=${encodeURIComponent(filePath)}`, { quiet404: true });
 }
 
-/** One catalog item by id (`imdb:tt…`, `tmdb:movie:…`), or null. `raw` adds its raw_enrichment (TMDB extras). */
+/** One catalog item by id (`imdb:tt…`, `tmdb:movie:…`), or null. `raw` adds its raw_enrichment (the online catalog extras). */
 async function getItem(catalogId, { raw = false } = {}) {
     if (!catalogId) return null;
     return call('GET', `/v1/catalog/${encodeURIComponent(catalogId).replace(/%3A/gi, ':')}${raw ? '?raw=true' : ''}`,
@@ -135,7 +135,7 @@ async function similar(catalogId, { category, k = 12, minVotes = 5000, timeoutMs
 
 /**
  * "More like this" for a title the app shows: its catalog item (the card's own `catalogId` when it has one, else
- * the item carrying its TMDB id, else its IMDb id as a last guess), then that item's nearest titles of its own kind.
+ * the item carrying its tmdbId, else its imdbId as a last guess), then that item's nearest titles of its own kind.
  * Resolves raw catalog items (the source left out), [] when the gateway has nothing.
  */
 async function similarTo({ catalogId, mediaType, tmdbId, imdbId, k = 12, minVotes } = {}) {
@@ -153,16 +153,16 @@ async function similarTo({ catalogId, mediaType, tmdbId, imdbId, k = 12, minVote
     return results.filter(r => r && r.catalog_id && r.catalog_id !== id);
 }
 
-/** A TMDB picture URL at another of TMDB's sizes (the gateway serves its kept copy at any size), else unchanged. */
-function tmdbSize(url, size) {
+/** An online catalog picture URL at another of the online catalog's sizes (the gateway serves its kept copy at any size), else unchanged. */
+function catalogSize(url, size) {
     return typeof url === 'string' ? url.replace(/^(https:\/\/image\.tmdb\.org\/t\/p\/)[a-z]+\d*\//, `$1${size}/`) : null;
 }
 
 /**
  * Find an episode by scene (vault-raggae 0.41.0, GET /v1/pictures/episodes/{id}): the episodes of one series whose
- * TMDB still looks like `query` ("the one where they're on a boat"), nudged by its words in the episode's name /
- * overview; specials left out. The series is the card's `catalogId`, else the item carrying its TMDB id, else its
- * IMDb id. Resolves { success, hits }: hits { season, episode, name, overview, airDate, still } with `still` the TMDB
+ * Online catalog still looks like `query` ("the one where they're on a boat"), nudged by its words in the episode's name /
+ * overview; specials left out. The series is the card's `catalogId`, else the item carrying its tmdbId, else its
+ * imdbId. Resolves { success, hits }: hits { season, episode, name, overview, airDate, still } with `still` the online catalog
  * still at w300 (the window and web/server.js load it from the gateway's kept copy); success false when the gateway
  * did not answer.
  */
@@ -184,18 +184,18 @@ async function episodesByScene({ catalogId, tmdbId, imdbId, query, k = 6, timeou
         success: true,
         hits: data.hits.filter(h => h && Number.isInteger(h.season) && Number.isInteger(h.episode)).map(h => ({
             season: h.season, episode: h.episode, name: h.name || null, overview: h.overview || null,
-            airDate: h.air_date || null, still: h.url ? tmdbSize(h.url, 'w300') : null,
+            airDate: h.air_date || null, still: h.url ? catalogSize(h.url, 'w300') : null,
         })),
     };
 }
 
-/** A gateway picture link (/v1/img?u=<TMDB URL>) as the TMDB URL at `size` (the window and web/server.js load
- *  TMDB pictures from the gateway's kept copy), else null. */
+/** A gateway picture link (/v1/img?u=<online catalog URL>) as the online catalog URL at `size` (the window and web/server.js load
+ *  online catalog pictures from the gateway's kept copy), else null. */
 function profilePicture(img, size = 'w185') {
     if (typeof img !== 'string' || !img) return null;
     try {
         const u = new URL(img, RAGGAE_URL).searchParams.get('u');
-        return u && /^https:\/\/image\.tmdb\.org\//.test(u) ? tmdbSize(u, size) : null;
+        return u && /^https:\/\/image\.tmdb\.org\//.test(u) ? catalogSize(u, size) : null;
     } catch (_) {
         return null;
     }
@@ -437,7 +437,7 @@ async function searchTitles(query, { limit = 20, mode = 'fts' } = {}) {
     return hits.slice(0, limit);
 }
 
-/** A sorted page of one category (GET /v1/catalog/browse): the "popular" list when TMDB is not available. */
+/** A sorted page of one category (GET /v1/catalog/browse): the "popular" list when the online catalog is not available. */
 async function browse({ category = 'movie', sort = 'votes', limit = 20, offset = 0, minVotes, genre, yearMin, yearMax, nullOnError = false, timeoutMs = 30000 } = {}) {
     let route = `/v1/catalog/browse?category=${category}&sort=${sort}&limit=${limit}&offset=${offset}`;
     if (minVotes) route += `&min_votes=${minVotes}`;
@@ -457,13 +457,13 @@ async function browse({ category = 'movie', sort = 'votes', limit = 20, offset =
 async function ingest(items, { timeoutMs, tripOnTimeout = true } = {}) {
     const list = (Array.isArray(items) ? items : [items]).filter(i => i && i.title && i.category);
     if (!list.length) return null;
-    // a batch carrying TMDB extras (seasons, episodes) can take the gateway well over the default 6 s to store
+    // a batch carrying the online catalog extras (seasons, episodes) can take the gateway well over the default 6 s to store
     return call('POST', '/v1/catalog/ingest', { body: { items: list.slice(0, 100) }, timeoutMs, tripOnTimeout });
 }
 
 /**
  * The poster to show for a catalog item, local copies first (operator, Mon 23 Nov 2026): the gateway's own artwork
- * when the item has one, else its poster URL, which is never loaded from TMDB as is: the window redirects it to the
+ * when the item has one, else its poster URL, which is never loaded from the online catalog as is: the window redirects it to the
  * gateway's kept copy and web / iOS clients get it through web/server.js (src/image-links.js). Else null.
  */
 function posterFor(item) {
@@ -520,7 +520,7 @@ async function putTasteProfile(profile, { timeoutMs = 15000 } = {}) {
         { body: profile, timeoutMs, tripOnTimeout: false, quiet404: true });
 }
 
-/** The gateway runs on this machine, so this is Clopeux-Desktop, whose taste the shared profiles are. */
+/** The gateway runs on this machine, so this is the PC, whose taste the shared profiles are. */
 function gatewayIsLocal(url = RAGGAE_URL) {
     try { return ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(url).hostname); } catch (_) { return false; }
 }

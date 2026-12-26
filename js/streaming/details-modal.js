@@ -5,9 +5,7 @@
 
 // ─── Details Modal ───────────────────────────────────────────────────────────
 
-// _currentModalImdbId lives on window because badges.js (a sibling module) reads it.
 let _currentModalTvId = null;
-window._currentModalImdbId = null;
 let _currentModalTitle = null;
 let _currentModalMediaType = null;
 
@@ -18,7 +16,7 @@ let _showProgress = new Map();
 let _resumeTarget = null;       // { kind: 'resume' | 'next', season, episode, positionSec? }
 
 /**
- * Open the streaming-details-modal for a media item from the TMDB card grid.
+ * Open the streaming-details-modal for a media item from the online catalog card grid.
  * @param {object} movie - The media object from the card grid (has id, title, media_type, etc.)
  */
 window.showMediaDetails = async function(movie, startAtTime = 0, { trailerMuted = null, restored = false } = {}) {
@@ -34,17 +32,12 @@ window.showMediaDetails = async function(movie, startAtTime = 0, { trailerMuted 
     _openPeople = null;
 
     _currentModalTvId = movie.id;
-    window._currentModalImdbId = movie.imdb_id || null;
     const resolvedTitle = movie.title || movie.name || 'Unknown Title';
     _currentModalTitle = resolvedTitle;
     _currentModalMediaType = movie.media_type;
-    window._currentTrailerKey = null;
     window._persistedTrailerTime = startAtTime;
     // The hover preview's sound state carries into the modal's trailer (null = the "Mute trailers" setting).
     window._persistedTrailerMuted = typeof trailerMuted === 'boolean' ? trailerMuted : null;
-
-    // Draw initial badges
-    _populateExternalBadges(resolvedTitle, movie.id, movie.media_type);
 
     // Reset modal state
     el('streaming-details-header-title').textContent = resolvedTitle;
@@ -65,7 +58,7 @@ window.showMediaDetails = async function(movie, startAtTime = 0, { trailerMuted 
         paint();
         btnMyRating.onclick = (e) => { e.stopPropagation(); window.MyRatings.togglePicker(myRatingHost, movie, { onDone: paint }); };
     }
-    el('streaming-details-poster').src = movie.poster || 'public/poster_placeholder.svg';
+    _showPoster(movie.poster);
 
     // Reset action containers
     const movieActions = el('movie-actions-container');
@@ -142,9 +135,9 @@ window.showMediaDetails = async function(movie, startAtTime = 0, { trailerMuted 
             }
             
             // Live refresh of the catalog results to update golden border/glow instantly
-            if (window.currentTab === 'tmdb' && typeof window.searchTMDB === 'function') {
-                // If they are on tmdb tab, trigger class update or redraw
-                const cards = document.querySelectorAll('.tmdb-movie-card');
+            if (window.currentTab === 'streaming' && typeof window.searchCatalog === 'function') {
+                // If they are on catalog tab, trigger class update or redraw
+                const cards = document.querySelectorAll('.catalog-movie-card');
                 cards.forEach(card => {
                     // Quick check if this card corresponds to this movie
                     if (card.innerHTML.includes(movie.poster)) {
@@ -251,7 +244,7 @@ function _renderPills(movie) {
     }
 }
 
-/** Directors (a series' creators first) and the three first-billed actors, from the details answer: TMDB credits when
+/** Directors (a series' creators first) and the three first-billed actors, from the details answer: online catalog credits when
  *  the catalog holds them, else the catalog's "Name (director)" / "Name as Role" list. */
 function _peopleOf(data, isTV) {
     const d = data || {};
@@ -358,7 +351,7 @@ async function _loadSimilar(movie) {
             mediaType: movie.media_type === 'tv' ? 'tv' : 'movie',
             tmdbId: tt ? null : movie.id,
             imdbId: movie.imdb_id || tt,
-            language: typeof window.tmdbLanguage === 'function' ? window.tmdbLanguage() : null,
+            language: typeof window.catalogLanguage === 'function' ? window.catalogLanguage() : null,
         });
     } catch (e) {
         console.warn('[streaming] More like this unavailable:', e);
@@ -442,6 +435,21 @@ function _pageSimilar(delta) {
     else wire();
 })();
 
+const _isPoster = (p) => typeof p === 'string' && !!p && !/poster_placeholder\.svg/i.test(p);
+
+function _showPoster(poster) {
+    el('streaming-details-poster').src = _isPoster(poster) ? poster : 'public/poster_placeholder.svg';
+}
+
+/** A title opened without its poster (an old history entry) takes the one its details carry. */
+function _fillPoster(movie, data) {
+    if (_isPoster(movie.poster)) return;
+    const found = data.poster_path ? `https://image.tmdb.org/t/p/w500${data.poster_path}` : data.poster;
+    if (!_isPoster(found)) return;
+    movie.poster = found;
+    _showPoster(found);
+}
+
 async function _setupMovieModal(movie) {
     _tvModalToken++;   // a series still loading in the background no longer fills the modal
     _resetEpisodeFind();
@@ -453,7 +461,7 @@ async function _setupMovieModal(movie) {
     if (btnStream) {
         btnStream.onclick = () => {
             window.vwPages.suspend();
-            window.triggerRDStream(
+            window.triggerStream(
                 movie.title || movie.name,
                 movie.id,
                 'movie',
@@ -465,17 +473,16 @@ async function _setupMovieModal(movie) {
     }
 
     try {
-        const movieRes = await window.electronAPI.getTMDBMovie({ id: movie.id, language: window.tmdbLanguage() });
+        const movieRes = await window.electronAPI.getCatalogMovie({ id: movie.id, language: window.catalogLanguage() });
         if (movieRes && movieRes.success && movieRes.data) {
             if (_openMovie !== movie) return;   // another title was opened meanwhile
             _openDetails = movieRes.data;
+            _fillPoster(movie, movieRes.data);
             window.titlePage.details(movieRes.data, false);
             _renderPeople(movie);
-            window._currentModalImdbId = movieRes.data.imdb_id || window._currentModalImdbId;
-            _populateExternalBadges(movie.title, movie.id, 'movie', window._currentTrailerKey);
         }
     } catch (e) {
-        console.warn('[streaming] Failed to fetch movie details for badges:', e);
+        console.warn('[streaming] Failed to fetch movie details:', e);
     }
 }
 
@@ -555,7 +562,7 @@ async function _setupTVModal(movie) {
     episodesList.innerHTML = '<tr><td colspan="3" style="text-align:center; color:var(--vault-slate); padding:20px;">Loading...</td></tr>';
 
     try {
-        const tvRes = await window.electronAPI.getTMDBTV({ id: movie.id, language: window.tmdbLanguage() });
+        const tvRes = await window.electronAPI.getCatalogTV({ id: movie.id, language: window.catalogLanguage() });
         if (token !== _tvModalToken) return;   // another title was opened meanwhile
         if (!tvRes || !tvRes.success || !tvRes.data) {
             seasonSelect.innerHTML = '<option value="">No seasons found</option>';
@@ -564,14 +571,9 @@ async function _setupTVModal(movie) {
 
         const tvData = tvRes.data;
         _openDetails = tvData;
+        _fillPoster(movie, tvData);
         window.titlePage.details(tvData, true);
         _renderPeople(movie);
-
-        // Cache IMDB ID if available
-        if (tvData.external_ids && tvData.external_ids.imdb_id) {
-            window._currentModalImdbId = tvData.external_ids.imdb_id;
-            _populateExternalBadges(movie.title, movie.id, 'tv', window._currentTrailerKey);
-        }
 
         // Populate season dropdown — exclude specials (season_number 0) unless it's the only one
         const seasons = (tvData.seasons || []).filter(s => s.season_number > 0 && s.episode_count > 0);
@@ -628,7 +630,7 @@ async function _setupTVModal(movie) {
 }
 
 // ─── Find an episode by scene ────────────────────────────────────────────────
-// "the one where they're on a boat": vault-raggae ranks the series' episodes by their TMDB still and their name /
+// "the one where they're on a boat": vault-raggae ranks the series' episodes by their online catalog still and their name /
 // overview (GET /v1/pictures/episodes). One small box beside the season picker; Enter lists a few episodes, a click
 // opens that season and marks the episode. Hidden when the IPC is missing (iOS has no channel yet).
 let _episodeFindToken = 0;
@@ -768,7 +770,7 @@ function _clock(sec) {
 }
 
 /**
- * The episode to offer from the show's saved episodes (most recent first) and its TMDB seasons:
+ * The episode to offer from the show's saved episodes (most recent first) and its online catalog seasons:
  * the last one watched when it is not finished, else the next one (same season +1, else episode 1 of the
  * next season). Null when nothing was watched or the last finished episode is the show's last.
  */
@@ -830,7 +832,7 @@ async function _loadSeasonEpisodes(tvId, seasonNumber) {
     const loadToken = ++_seasonLoadToken;
 
     try {
-        const seasonRes = await window.electronAPI.getTMDBTVSeason({ id: tvId, seasonNumber, language: window.tmdbLanguage() });
+        const seasonRes = await window.electronAPI.getCatalogTVSeason({ id: tvId, seasonNumber, language: window.catalogLanguage() });
         if (loadToken !== _seasonLoadToken) return;   // another season (or show) was asked for meanwhile
         if (!seasonRes || !seasonRes.success || !seasonRes.data) {
             episodesList.innerHTML = '<tr><td colspan="3" style="text-align:center;color:var(--vault-slate);padding:16px;">No episodes found.</td></tr>';
@@ -892,14 +894,15 @@ async function _loadSeasonEpisodes(tvId, seasonNumber) {
 window._streamEpisode = function(tvId, seasonNumber, episodeNumber) {
     window.vwPages.suspend();   // the page returns when the player closes
 
-    window.triggerRDStream(
+    window.triggerStream(
         _currentModalTitle,
         tvId,
         'tv',
         seasonNumber,
         episodeNumber,
         {
-            poster: el('streaming-details-poster')?.src || null,
+            // the title's own, not the <img>'s address: that one may be the placeholder's
+            poster: (_openMovie && _isPoster(_openMovie.poster) && _openMovie.poster) || null,
             year: el('streaming-details-year')?.textContent || null
         }
     );
@@ -908,13 +911,13 @@ window._streamEpisode = function(tvId, seasonNumber, episodeNumber) {
 // ─── Modal close handlers (click-outside / Esc) ──────────────────────────────
 // Close the source dialog when clicking outside it (the pages have their own Back and close: js/streaming/pages.js)
 document.addEventListener('click', (e) => {
-    const rdDialog = document.getElementById('rd-stream-dialog');
+    const rdDialog = document.getElementById('stream-dialog');
     // (with the player open the loading shows on the player's card, which has its own cancel: playing with the video
     // must not stop the next episode's loading)
     if (rdDialog && rdDialog.style.display === 'flex' && !window._rdDialogJustOpened && !rdDialog.classList.contains('in-player')) {
         if (!rdDialog.contains(e.target)) {
             rdDialog.style.display = 'none';
-            const backdrop = document.getElementById('rd-stream-backdrop');
+            const backdrop = document.getElementById('stream-backdrop');
             if (backdrop) backdrop.style.display = 'none';
         }
     }
@@ -923,10 +926,10 @@ document.addEventListener('click', (e) => {
 // Keyboard controls (Esc key to close modals)
 document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-        const rdDialog = document.getElementById('rd-stream-dialog');
+        const rdDialog = document.getElementById('stream-dialog');
         if (rdDialog && rdDialog.style.display === 'flex' && !rdDialog.classList.contains('in-player')) {
             rdDialog.style.display = 'none';
-            const backdrop = document.getElementById('rd-stream-backdrop');
+            const backdrop = document.getElementById('stream-backdrop');
             if (backdrop) backdrop.style.display = 'none';
         }
     }

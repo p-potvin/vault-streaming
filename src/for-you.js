@@ -5,10 +5,10 @@
 //
 // The device sends its own taste (its ratings, watched titles and watchlist are per device): `for-you:rows`
 //   { language, liked: [{ mediaType, tmdbId, title, weight }], disliked: [{ mediaType, tmdbId, title }],
-//     seen: ['movie:<tmdb>', 'tv:<tmdb>'], notForMe: [{ target, value }] }
+//     seen: ['movie:<catalog>', 'tv:<catalog>'], notForMe: [{ target, value }] }
 // -> { success, rows: [{ id, kind, title, items: [card] }] }. A title is shown in one row at most, never one seen or
 // disliked. Every row is ranked by taste (genres liked, people liked, genres disliked) with a lot of weight on
-// popularity (votes) and recency. Reads go through the catalog (src/tmdb.js); the details of a title are kept 6 h,
+// popularity (votes) and recency. Reads go through the catalog (src/catalog.js); the details of a title are kept 6 h,
 // a whole answer 10 min, and at most 12 liked / 6 disliked titles are read per answer.
 //
 // `notForMe` is what the asking device marked "not for me" (its own taste history, added by the server or the desktop
@@ -234,7 +234,7 @@ async function forYouRows(input = {}, deps = defaultDeps(), { sourceTimeoutMs = 
 
     const readAll = async (refs) => {
         const out = [];
-        for (const ref of refs) {            // one at a time: a cold catalog reads TMDB once per title
+        for (const ref of refs) {            // one at a time: a cold catalog reads the online catalog once per title
             const d = await deps.details(ref.mediaType, ref.tmdbId, language).catch(() => null);
             if (d) out.push({ ref, details: d });
         }
@@ -299,25 +299,25 @@ async function forYouRows(input = {}, deps = defaultDeps(), { sourceTimeoutMs = 
 }
 
 function defaultDeps() {
-    const tmdb = require('./tmdb');
+    const catalog = require('./catalog');
     return {
         score: (candidates) => require('./raggae').tasteScore(candidates),
         details: async (mediaType, tmdbId, language) => {
             const k = `${keyOf(mediaType, tmdbId)}|${language}`;
             const hit = detailsCache.get(k);
             if (hit && Date.now() - hit.at < DETAILS_TTL_MS) return hit.data;
-            const res = await tmdb.readThroughDetails(String(tmdbId), mediaType, language);
+            const res = await catalog.readThroughDetails(String(tmdbId), mediaType, language);
             const data = res && res.success ? res.data : null;
             if (data) detailsCache.set(k, { at: Date.now(), data });
             return data;
         },
-        similar: (p) => tmdb.similarCards({ ...p, tmdbId: String(p.tmdbId) }),
+        similar: (p) => catalog.similarCards({ ...p, tmdbId: String(p.tmdbId) }),
         person: async ({ id, role, language }) => {
-            const r = await tmdb._internals.personCredits({ id, role, language, limit: 60 });
+            const r = await catalog._internals.personCredits({ id, role, language, limit: 60 });
             return (r && r.results) || [];
         },
         popular: async (mediaType, language) => {
-            const r = await tmdb._internals.trendingFromCatalog(1, language);
+            const r = await catalog._internals.trendingFromCatalog(1, language);
             const all = (r && r.results) || [];
             return all.filter(c => (c.media_type === 'tv' ? 'tv' : 'movie') === mediaType);
         },

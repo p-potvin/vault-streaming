@@ -5,13 +5,13 @@
 // <video>'s track index — always 0 with one track loaded — so the first entry stayed highlighted whatever was picked.)
 //
 // Sources, for a stream:
-//   • OpenSubtitles, matched by the title's IMDb id (a series: + season + episode), never by name alone — a name
+//   • the subtitle source, matched by the title's imdbId (a series: + season + episode), never by name alone — a name
 //     search for "The Odyssey" picked the 1987 film. The default is the best result in the preferred language.
 //   • The AI transcript vault-raggae makes of every played stream (Moments, src/ipc/moments.ipc.js). Nothing here
 //     starts a speech job: the entry says "preparing" until the transcript exists, then loads. It is the default only
-//     when OpenSubtitles has nothing in the preferred language.
+//     when the subtitle source has nothing in the preferred language.
 //   • A file the user uploads.
-// For a library file: its sidecar .srt/.vtt files, its transcript if Moments made one, OpenSubtitles by name on demand.
+// For a library file: its sidecar .srt/.vtt files, its transcript if Moments made one, the subtitle source by name on demand.
 
 // How high subtitles sit, as lines from the bottom of the frame. Negative values count up from the bottom, so this
 // clears the player's control bar.
@@ -52,7 +52,7 @@ function raiseTrackCues(track) {
 
 // ── Choosing the default ─────────────────────────────────────────────────────
 
-/** The OpenSubtitles language to look for first: the Default Subtitle setting, "original" following the preferred
+/** The subtitle source language to look for first: the Default Subtitle setting, "original" following the preferred
  *  stream language. Null when the user wants none by default. */
 function preferredSubtitleLang(settings) {
     const s = settings || {};
@@ -66,7 +66,7 @@ const CAM_RE = /\b(cam|camrip|hdcam|ts|hdts|telesync|tc|hdtc|telecine)\b/i;
 const _releaseTokens = (s) => String(s || '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
 
 /**
- * The best OpenSubtitles result for the release being played: timing follows the release, so a subtitle made for
+ * The best subtitle source result for the release being played: timing follows the release, so a subtitle made for
  * the same release group / source (WEB-DL, BluRay…) beats a merely popular one. Machine translations come last,
  * hearing-impaired versions after plain ones. `results` arrive most-downloaded first.
  */
@@ -191,7 +191,7 @@ function _rememberChoice(entry) {
 }
 
 /**
- * Show one catalog entry (null / 'off' = subtitles off). An OpenSubtitles entry is downloaded first (once; the main
+ * Show one catalog entry (null / 'off' = subtitles off). A subtitle source entry is downloaded first (once; the main
  * process keeps it as UTF-8 WebVTT). Resolves true when it is showing.
  */
 async function activateSubtitle(entryOrId, { userPick = false } = {}) {
@@ -322,7 +322,7 @@ function subtitlesToKeep() {
     return entry || _userPicked ? { entry } : null;
 }
 
-/** Subtitles for a stream that just started: OpenSubtitles (by IMDb id) for the default, the AI transcript when it
+/** Subtitles for a stream that just started: the subtitle source (by imdbId) for the default, the AI transcript when it
  *  is ready. `prog` is the saved watch progress (a subtitle chosen last time wins); `keep` (subtitlesToKeep) is what
  *  was showing before a switch to another source, and wins over both. */
 async function loadStreamSubtitles(url, title, prog, keep = null) {
@@ -351,7 +351,7 @@ async function loadStreamSubtitles(url, title, prog, keep = null) {
         if (gen !== _subGen) return;
         if (_transcript.state === 'ready') {
             if (window._selectedSubtitleId !== 'ai') await activateSubtitle('ai');
-            _userPicked = true;   // a restored choice: OpenSubtitles doesn't replace it
+            _userPicked = true;   // a restored choice: the subtitle source doesn't replace it
             return;
         }
     } else {
@@ -405,7 +405,7 @@ async function loadActiveSubtitles(videoPath) {
     else renderSubtitleMenu();
 }
 
-/** OpenSubtitles results in one language for what is playing (cached for this playback). */
+/** Subtitle source results in one language for what is playing (cached for this playback). */
 async function searchSubtitlesFor(lang, gen = _subGen) {
     const ctx = window._subContext;
     if (!ctx) return null;
@@ -682,7 +682,7 @@ async function checkTranscript(gen = _subGen) {
             label: `${t_('aiTranscript', 'AI transcript', 'Transcription IA')} (${_langName(res.lang)})` });
         entry.path = res.path;
         if (!wasReady) {
-            // OpenSubtitles first: the transcript shows by itself only when nothing else is showing and the user
+            // The subtitle source first: the transcript shows by itself only when nothing else is showing and the user
             // hasn't chosen (Off included).
             const nothingShowing = window._selectedSubtitleId === OFF_ID;
             const searching = Object.values(_searchCache).some(s => s.state === 'loading');
@@ -796,7 +796,7 @@ function renderSubtitleMenu() {
                         'Faits à partir de la transcription IA de ce qui joue, traduite en français au besoin; prêts dès que la transcription l’est.') }));
     }
 
-    // Loaded / chosen subtitles (files beside the video, picked OpenSubtitles results, uploads)
+    // Loaded / chosen subtitles (files beside the video, picked subtitle source results, uploads)
     const list = el('subtitle-tracks-list');
     if (list) {
         list.replaceChildren(...window._subCatalog.filter(e => e.kind !== 'transcript' && e.kind !== 'aisub').map(e => _row('subtitle-option',
@@ -807,7 +807,7 @@ function renderSubtitleMenu() {
             { active: sel === e.id, title: e.release || e.label })));
     }
 
-    // OpenSubtitles search: a language opens its top results to choose from
+    // Online subtitle search: a language opens its top results to choose from
     const quick = el('subtitle-search-langs');
     if (quick) {
         const langs = ['en', 'fr'].concat(window.appSettings && window.appSettings.subsIncludeSpanish ? ['es'] : []);
@@ -835,7 +835,7 @@ function renderSubtitleMenu() {
         const c = _openSearchLang ? _searchCache[_openSearchLang] : null;
         const rows = [];
         if (c && c.state === 'loading') {
-            rows.push(_row('subtitle-result-status', _esc(t_('subSearching', 'Searching OpenSubtitles…', 'Recherche sur OpenSubtitles…')), null, { disabled: true }));
+            rows.push(_row('subtitle-result-status', _esc(t_('subSearching', 'Searching online subtitles…', 'Recherche de sous-titres en ligne…')), null, { disabled: true }));
         } else if (c && c.state === 'error') {
             rows.push(_row('subtitle-result-status', _esc(c.error), () => { delete _searchCache[_openSearchLang]; searchSubtitlesFor(_openSearchLang); }, {}));
         } else if (c && c.state === 'done' && !c.results.length) {

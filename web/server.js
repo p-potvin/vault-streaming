@@ -96,8 +96,8 @@ const { registerAudioTracksIpc } = require('../src/ipc/audio-tracks.ipc');
 const { registerMomentsIpc } = require('../src/ipc/moments.ipc');
 const { registerDebridStatsIpc } = require('../src/telemetry/debrid-stats');
 const { registerNormalizationHandlers } = require('../src/normalization');
-const tmdbHandlers = require('../src/tmdb');
-const realDebridHandlers = require('../src/realdebrid');
+const catalogHandlers = require('../src/catalog');
+const debridHandlers = require('../src/debrid');
 const watchHistoryHandlers = require('../src/watch-history');
 const liveSubtitlesHandlers = require('../src/live-subtitles');
 const { electronShim } = require('./electron-shim');
@@ -112,10 +112,10 @@ registerAudioTracksIpc(ipcMain);
 registerMomentsIpc(ipcMain);
 registerDebridStatsIpc(ipcMain);
 registerNormalizationHandlers(ipcMain);
-tmdbHandlers.registerTmdbHandlers(ipcMain);
+catalogHandlers.registerCatalogHandlers(ipcMain);
 require('../src/people').registerPeopleHandlers(ipcMain);     // person pages, a title's people, people search
 require('../src/for-you').registerForYouHandlers(ipcMain);   // Discover's For You rows (the iOS app)
-realDebridHandlers.registerRealDebridHandlers(ipcMain);
+debridHandlers.registerDebridHandlers(ipcMain);
 watchHistoryHandlers.registerWatchHistoryHandlers(ipcMain, electronShim.app);
 liveSubtitlesHandlers.registerLiveSubtitlesHandlers(ipcMain);
 
@@ -152,7 +152,7 @@ const TOKEN = process.env.VW_WEB_TOKEN || '';
 // Token gate. Off when unset AND bound to loopback; refuses to start wide open.
 if (!TOKEN && HOST !== '127.0.0.1' && HOST !== 'localhost') {
     console.error('[web:auth] VW_WEB_HOST is not loopback and VW_WEB_TOKEN is unset.');
-    console.error('[web:auth] Refusing to expose the client (and your debrid/TMDB creds) unauthenticated.');
+    console.error('[web:auth] Refusing to expose the client (and your service keys) unauthenticated.');
     process.exit(1);
 }
 
@@ -257,7 +257,7 @@ async function proxyGatewayImage(gatewayPath, res) {
 
 app.get('/api/img', (req, res) => {
     const u = String(req.query.u || '');
-    if (!imageLinks.TMDB_PICTURE.test(u)) return res.status(400).end('Only catalog pictures');
+    if (!imageLinks.CATALOG_PICTURE.test(u)) return res.status(400).end('Only catalog pictures');
     const w = parseInt(req.query.w, 10);
     proxyGatewayImage(`/v1/img?u=${encodeURIComponent(u)}${w > 0 && w <= 2000 ? `&w=${w}` : ''}`, res);
 });

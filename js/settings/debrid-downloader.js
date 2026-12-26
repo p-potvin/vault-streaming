@@ -1,4 +1,4 @@
-// js/settings/debrid-downloader.js - Real-Debrid URL downloader + secure proxy modal
+// js/settings/debrid-downloader.js - debrid service URL downloader + secure proxy modal
 // Lifted out of initSettingsListeners; invoked by js/settings/core.js.
 function initDebridDownloader() {
   // ── Debrid URL Downloader & Secure Proxy Modal Event Listeners ─────────
@@ -162,12 +162,12 @@ function initDebridDownloader() {
                             : "This file has been removed due to a copyright infringement complaint (DMCA).";
                     } else if (res.error === 'bad_token') {
                         errMsg = window.currentLang === 'fr'
-                            ? "Clé API Real-Debrid non configurée, invalide ou expirée."
-                            : "Real-Debrid API key is unconfigured, invalid, or expired.";
+                            ? "Clé API debrid non configurée, invalide ou expirée."
+                            : "Debrid API key is unconfigured, invalid, or expired.";
                     } else if (res.error === 'link_not_allowed') {
                         errMsg = window.currentLang === 'fr'
-                            ? "Ce lien ou hébergeur n'est pas autorisé par Real-Debrid."
-                            : "This hoster link is not allowed by Real-Debrid.";
+                            ? "Ce lien ou hébergeur n'est pas autorisé par le service debrid."
+                            : "This hoster link is not allowed by the debrid service.";
                     } else {
                         errMsg = res.error;
                     }

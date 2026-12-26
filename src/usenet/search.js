@@ -13,9 +13,9 @@ async function searchUsenet(event, { movieTitle, tmdbId, mediaType, season, epis
         let imdbId = null;
         const itemMediaType = mediaType || 'movie';
 
-        // 1. Resolve IMDB ID if TMDB ID is available (Prowlarr performs best with structural ID searches)
+        // 1. Resolve imdbId if tmdbId is available (Prowlarr performs best with structural ID searches)
         if (tmdbId && TMDB_BEARER_TOKEN) {
-            console.log(`[Usenet] Fetching IMDB ID from TMDB for TMDB ID: ${tmdbId} (${itemMediaType})`);
+            console.log(`[Usenet] Fetching imdbId from the online catalog for tmdbId: ${tmdbId} (${itemMediaType})`);
             try {
                 const extRes = await fetchWithTimeout(`https://api.themoviedb.org/3/${itemMediaType}/${tmdbId}/external_ids`, {
                     headers: {
@@ -26,10 +26,10 @@ async function searchUsenet(event, { movieTitle, tmdbId, mediaType, season, epis
                 if (extRes.ok) {
                     const extData = await extRes.json();
                     imdbId = extData.imdb_id;
-                    console.log(`[Usenet] Resolved IMDB ID: ${imdbId}`);
+                    console.log(`[Usenet] Resolved imdbId: ${imdbId}`);
                 }
             } catch (err) {
-                console.error('[Usenet] Failed to fetch external IDs from TMDB:', err);
+                console.error('[Usenet] Failed to fetch external IDs from the online catalog:', err);
             }
         }
 

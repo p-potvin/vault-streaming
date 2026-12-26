@@ -1,7 +1,7 @@
 """Home egress for one debrid service: an HTTPS CONNECT proxy on the tailnet, for StremThru on OVH.
 
 The debrid service refuses link generation from VPN and server addresses ("Servers are not allowed to use this
-feature"), and Comet's own StremThru leaves through comet-vpn. StremThru sends only that service's API calls here
+feature"), and the stream resolver's own StremThru leaves through comet-vpn. StremThru sends only that service's API calls here
 (STREMTHRU_HTTP_PROXY with STREMTHRU_STORE_TUNNEL), so they leave from this PC's connection.
 
 Locked down on purpose:

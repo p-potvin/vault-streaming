@@ -71,7 +71,7 @@ async function startUpscaleMode() {
         badge.style.cssText = 'position:absolute;top:52px;left:12px;z-index:210;padding:3px 8px;border-radius:4px;font-size:10px;font-family:var(--font-body);font-weight:700;letter-spacing:0.06em;color:#fff;pointer-events:none;background:rgba(0,0,0,0.65);';
         el('video-modal').appendChild(badge);
     }
-    upscaleSetStatus('RTX VSR  ·  initializing…', '#1a1a2e');
+    upscaleSetStatus('AI upscaling  ·  initializing…', '#1a1a2e');
 
     let rawPath = decodeURIComponent(upscaleOrigSrc.replace(/^file:\/\/\//, '').replace(/\//g, '\\'));
     rawPath = rawPath.replace(/^([A-Za-z])%3A/, '$1:');
@@ -81,18 +81,18 @@ async function startUpscaleMode() {
 
     window.electronAPI.onUpscaleStatus(({ type, chunk, chunkStart, fps, width, height, duration, error }) => {
         if (type === 'init') {
-            upscaleSetStatus(`RTX VSR  ·  ${width}×${height} → ${width*2}×${height*2}  ·  buffering…`, '#0d1117');
+            upscaleSetStatus(`AI upscaling  ·  ${width}×${height} → ${width*2}×${height*2}  ·  buffering…`, '#0d1117');
         } else if (type === 'processing') {
-            upscaleSetStatus(`RTX VSR  ·  ${chunk} frames  ·  buffering…`, '#0d1117');
+            upscaleSetStatus(`AI upscaling  ·  ${chunk} frames  ·  buffering…`, '#0d1117');
         } else if (type === 'done') {
             // "done" with zero chunks means the encoder produced nothing (e.g.
-            // RTX VSR SDK unavailable). endOfStream() here would throw the
+            // AI upscaling SDK unavailable). endOfStream() here would throw the
             // DEMUXER "endOfStream before HAVE_METADATA" error — so fail cleanly.
             if (upscaleChunkCount === 0) {
-                endUpscaleWithError('Upscaler produced no video — RTX VSR may be unavailable on this machine.');
+                endUpscaleWithError('Upscaler produced no video — AI upscaling may be unavailable on this machine.');
                 return;
             }
-            upscaleSetStatus('RTX VSR  ·  complete', '#155724');
+            upscaleSetStatus('AI upscaling  ·  complete', '#155724');
             if (upscaleMS && upscaleMS.readyState === 'open') {
                 try { upscaleMS.endOfStream(); } catch(_) {}
             }
@@ -101,7 +101,7 @@ async function startUpscaleMode() {
         } else if (type === 'chunk-error') {
             const detail = error ? String(error).split(/\r?\n/).filter(Boolean).pop() : 'unknown';
             console.warn('[upscale] chunk error:', error || chunk);
-            endUpscaleWithError('RTX VSR failed: ' + detail);
+            endUpscaleWithError('AI upscaling failed: ' + detail);
         }
     });
 
@@ -115,7 +115,7 @@ async function startUpscaleMode() {
 
     window.electronAPI.onUpscaleChunk(({ chunk, buffer }) => {
         upscaleChunkCount++;
-        upscaleSetStatus(`RTX VSR  ·  buf ${upscaleChunkCount} chunk(s)`, '#0d3349');
+        upscaleSetStatus(`AI upscaling  ·  buf ${upscaleChunkCount} chunk(s)`, '#0d3349');
         const ab = buffer instanceof ArrayBuffer ? buffer : buffer.buffer || Buffer.from(buffer).buffer;
         upscaleQueue.push(ab);
         upscaleFlushQueue();

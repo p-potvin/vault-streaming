@@ -1,7 +1,7 @@
 {
   "name": "vault-streaming",
-  "version": "2.40.1",
-  "description": "Vault Streaming Desktop App - TMDB movie & series browser.",
+  "version": "2.41.0",
+  "description": "Vault Streaming Desktop App - movie & series browser.",
   "main": "main.js",
   "scripts": {
     "start": "electron .",

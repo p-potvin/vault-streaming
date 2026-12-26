@@ -122,7 +122,7 @@ public struct TrailerPlayerView: View {
                 }) {
                     HStack(spacing: 8) {
                         Image(systemName: "play.rectangle.fill")
-                        Text(tr("Watch Trailer on YouTube", "Voir la bande-annonce sur YouTube"))
+                        Text(tr("Watch Trailer in Browser", "Voir la bande-annonce dans le navigateur"))
                             .font(.caption.weight(.semibold))
                     }
                     .padding(.horizontal, 14)

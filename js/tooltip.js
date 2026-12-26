@@ -1,157 +1,116 @@
-// js/tooltip.js - Centralized Windows-style tooltip system using event delegation.
+// js/tooltip.js — the app's own tooltips, the only ones shown.
+//
+// Any `title` in the page, present or set later (markup, .title = …, setAttribute), becomes a `data-tooltip` at once and
+// the `title` is removed, so Windows never draws its own. The tooltip stays while the pointer (or the keyboard focus) is
+// on the element, and is drawn inside the full-screen element when there is one: anything outside it is invisible.
 
-document.addEventListener('DOMContentLoaded', () => {
-    let tooltipEl = document.getElementById('win-tooltip');
-    if (!tooltipEl) {
-        tooltipEl = document.createElement('div');
-        tooltipEl.id = 'win-tooltip';
-        tooltipEl.className = 'win-tooltip-hidden';
-        tooltipEl.setAttribute('aria-hidden', 'true');
-        document.body.appendChild(tooltipEl);
+(function () {
+    const SHOW_AFTER_MS = 400;
+    const GAP = 8;
+
+    /** `title` -> `data-tooltip`; an empty title removes it. An element with no text of its own keeps it as its name. */
+    function adopt(node) {
+        if (!node.hasAttribute || !node.hasAttribute('title')) return;
+        const text = (node.getAttribute('title') || '').trim();
+        node.removeAttribute('title');
+        const named = node.hasAttribute('aria-label') && !node.hasAttribute('data-tooltip-names');
+        if (!text) {
+            node.removeAttribute('data-tooltip');
+            if (node.hasAttribute('data-tooltip-names')) { node.removeAttribute('data-tooltip-names'); node.removeAttribute('aria-label'); }
+            return;
+        }
+        node.setAttribute('data-tooltip', text);
+        if (!named && !node.textContent.trim()) {
+            node.setAttribute('aria-label', text);
+            node.setAttribute('data-tooltip-names', '');
+        }
     }
 
-    let activeTarget = null;
-    let pendingTarget = null;
-    let showTimeout = null;
-    let mouseMoveHideTimeout = null;
-    let suppressedTitleTarget = null;
-    let suppressedTitle = '';
-    let lastPointerX = 0;
-    let lastPointerY = 0;
+    function adoptAll(root) {
+        if (root.nodeType !== 1) return;
+        adopt(root);
+        root.querySelectorAll('[title]').forEach(adopt);
+    }
 
-    const getTooltipText = (target) => {
-        return target.getAttribute('data-tooltip') || target.getAttribute('title') || '';
-    };
+    function start() {
+        const tip = document.createElement('div');
+        tip.id = 'vw-tooltip';
+        tip.setAttribute('role', 'tooltip');
+        document.body.appendChild(tip);
 
-    const suppressNativeTitle = (target) => {
-        const title = target.getAttribute('title');
-        if (!title) return;
+        let target = null;      // the element the tooltip is for (waiting or shown)
+        let timer = null;
 
-        suppressedTitleTarget = target;
-        suppressedTitle = title;
-        target.setAttribute('data-tooltip-native-title', title);
-        target.removeAttribute('title');
-    };
+        const shown = () => tip.classList.contains('visible');
 
-    const restoreNativeTitle = () => {
-        if (!suppressedTitleTarget) return;
-
-        if (!suppressedTitleTarget.hasAttribute('title')) {
-            suppressedTitleTarget.setAttribute('title', suppressedTitle);
+        function hide() {
+            clearTimeout(timer);
+            timer = null;
+            target = null;
+            tip.classList.remove('visible');
         }
-        suppressedTitleTarget.removeAttribute('data-tooltip-native-title');
-        suppressedTitleTarget = null;
-        suppressedTitle = '';
-    };
 
-    const showTooltip = (target) => {
-        const text = getTooltipText(target);
-        if (!text) return;
+        function place() {
+            const r = target.getBoundingClientRect();
+            const w = tip.offsetWidth, h = tip.offsetHeight;
+            let top = r.top - h - GAP;
+            if (top < GAP) top = r.bottom + GAP;
+            top = Math.max(GAP, Math.min(top, window.innerHeight - h - GAP));
+            const left = Math.max(GAP, Math.min(r.left + (r.width - w) / 2, window.innerWidth - w - GAP));
+            tip.style.left = `${Math.round(left)}px`;
+            tip.style.top = `${Math.round(top)}px`;
+        }
 
-        if (showTimeout) clearTimeout(showTimeout);
-        restoreNativeTitle();
-        suppressNativeTitle(target);
-        pendingTarget = target;
+        function show() {
+            timer = null;
+            const text = target && target.isConnected ? target.getAttribute('data-tooltip') : '';
+            if (!text) { hide(); return; }
+            const full = document.fullscreenElement;
+            const host = full && full.tagName !== 'VIDEO' ? full : document.body;
+            if (tip.parentNode !== host) host.appendChild(tip);
+            tip.textContent = text;
+            place();
+            tip.classList.add('visible');
+        }
 
-        showTimeout = setTimeout(() => {
-            if (pendingTarget !== target || !target.matches(':hover')) {
-                hideTooltip();
-                return;
+        function aim(next) {
+            if (next === target) return;
+            hide();
+            if (!next) return;
+            target = next;
+            timer = setTimeout(show, SHOW_AFTER_MS);
+        }
+
+        const tipped = (node) => (node && node.closest ? node.closest('[data-tooltip]') : null);
+
+        adoptAll(document.documentElement);
+        new MutationObserver((changes) => {
+            for (const c of changes) {
+                if (c.type === 'childList') { c.addedNodes.forEach(adoptAll); continue; }
+                if (c.attributeName === 'title') adopt(c.target);
+                else if (c.target === target && shown()) show();   // its text changed under the pointer (Mute -> Unmute)
             }
+            if (target && !target.isConnected) hide();
+        }).observe(document.documentElement, {
+            subtree: true, childList: true, attributes: true, attributeFilter: ['title', 'data-tooltip'],
+        });
 
-            tooltipEl.textContent = text;
-            tooltipEl.classList.remove('win-tooltip-hidden');
-            tooltipEl.classList.add('win-tooltip-visible');
-            tooltipEl.setAttribute('aria-hidden', 'false');
-            activeTarget = target;
-            pendingTarget = null;
-            positionTooltip(target);
-        }, 400);
-    };
+        // a finger has no hover: a tap would leave the tooltip behind
+        document.addEventListener('pointerover', (e) => { if (e.pointerType !== 'touch') aim(tipped(e.target)); }, true);
+        document.documentElement.addEventListener('pointerleave', hide);
+        document.addEventListener('focusin', (e) => {
+            const t = tipped(e.target);
+            if (t && e.target.matches(':focus-visible') && !e.target.matches('input, textarea')) aim(t);
+        });
+        document.addEventListener('focusout', hide);
+        document.addEventListener('pointerdown', hide, true);
+        document.addEventListener('keydown', hide, true);
+        document.addEventListener('scroll', hide, true);
+        document.addEventListener('fullscreenchange', hide);
+        window.addEventListener('resize', hide);
+        window.addEventListener('blur', hide);
+    }
 
-    const hideTooltip = () => {
-        if (showTimeout) clearTimeout(showTimeout);
-        showTimeout = null;
-        if (mouseMoveHideTimeout) clearTimeout(mouseMoveHideTimeout);
-        mouseMoveHideTimeout = null;
-        tooltipEl.classList.remove('win-tooltip-visible');
-        tooltipEl.classList.add('win-tooltip-hidden');
-        tooltipEl.setAttribute('aria-hidden', 'true');
-        activeTarget = null;
-        pendingTarget = null;
-        restoreNativeTitle();
-    };
-
-    const debounceMouseMoveHide = () => {
-        if (mouseMoveHideTimeout) clearTimeout(mouseMoveHideTimeout);
-        mouseMoveHideTimeout = setTimeout(() => {
-            mouseMoveHideTimeout = null;
-            hideTooltip();
-        }, 50);
-    };
-
-    const positionTooltip = (target) => {
-        if (!activeTarget || !tooltipEl.classList.contains('win-tooltip-visible')) return;
-
-        const targetRect = target.getBoundingClientRect();
-        const tooltipWidth = tooltipEl.offsetWidth || 120;
-        const tooltipHeight = tooltipEl.offsetHeight || 28;
-
-        let left = targetRect.left + (targetRect.width - tooltipWidth) / 2;
-        let top = targetRect.top - tooltipHeight - 6;
-
-        if (top < 8) {
-            top = targetRect.bottom + 6;
-        }
-
-        if (left < 8) {
-            left = 8;
-        }
-
-        if (left + tooltipWidth > window.innerWidth - 8) {
-            left = window.innerWidth - tooltipWidth - 8;
-        }
-
-        if (top + tooltipHeight > window.innerHeight - 8) {
-            top = window.innerHeight - tooltipHeight - 8;
-        }
-
-        tooltipEl.style.left = `${left + window.scrollX}px`;
-        tooltipEl.style.top = `${top + window.scrollY}px`;
-    };
-
-    document.body.addEventListener('mouseover', (e) => {
-        const target = e.target.closest('[data-tooltip], [title]');
-        if (target && target !== activeTarget) {
-            showTooltip(target);
-        }
-    });
-
-    document.body.addEventListener('mouseout', (e) => {
-        const currentTarget = activeTarget || pendingTarget;
-        if (currentTarget) {
-            const relatedTarget = e.relatedTarget;
-            if (!relatedTarget || (!currentTarget.contains(relatedTarget) && relatedTarget !== currentTarget)) {
-                debounceMouseMoveHide();
-            }
-        }
-    });
-
-    document.body.addEventListener('mousemove', (e) => {
-        const moved = Math.abs(e.clientX - lastPointerX) > 1 || Math.abs(e.clientY - lastPointerY) > 1;
-        lastPointerX = e.clientX;
-        lastPointerY = e.clientY;
-
-        if (activeTarget && moved) {
-            debounceMouseMoveHide();
-        }
-    });
-
-    window.addEventListener('resize', () => {
-        hideTooltip();
-    });
-
-    document.addEventListener('scroll', () => {
-        hideTooltip();
-    }, true);
-});
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+    else start();
+})();

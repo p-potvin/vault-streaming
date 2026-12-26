@@ -35,7 +35,7 @@ function runProbe(url, { timeoutMs = 30000, env = process.env } = {}) {
         const child = execFile(utils.getFFprobePath(), probeArgs(url), {
             windowsHide: true, timeout: timeoutMs, killSignal: 'SIGKILL', maxBuffer: 4 * 1024 * 1024, env,
         }, (err, stdout, stderr) => {
-            // redacted before the cut: a tail can start inside the Comet config
+            // redacted before the cut: a tail can start inside the stream resolver config
             if (err && !stdout) return reject(new Error(redact(stderr || err.message || '').slice(-300)));
             resolve(String(stdout || ''));
         });

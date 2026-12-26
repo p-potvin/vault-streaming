@@ -59,9 +59,9 @@ function setLanguage(lang) {
     // Translate top-level application navigation tabs
     const iconStyle = "width:13px; height:13px; flex-shrink:0;";
     if (el('tab-library')) el('tab-library').innerHTML = `${window.icons ? window.icons.library('tab-icon', iconStyle) : ''}${dict.tabLibrary}`;
-    if (el('tab-tmdb')) el('tab-tmdb').innerHTML = `${window.icons ? window.icons.filmRoll('tab-icon', iconStyle) : ''}${dict.tabMoviesSeries}`;
+    if (el('tab-catalog')) el('tab-catalog').innerHTML = `${window.icons ? window.icons.filmRoll('tab-icon', iconStyle) : ''}${dict.tabMoviesSeries}`;
 
-    // Translate TMDB subtabs
+    // Translate online catalog subtabs
     if (el('subtab-movies')) el('subtab-movies').innerText = dict.tabMovies;
     if (el('subtab-series')) el('subtab-series').innerText = dict.tabSeries;
 
@@ -175,14 +175,14 @@ async function initApp() {
         setLanguage('en');
     }
 
-    // Initialize player, settings, tab clicks, keybindings, and TMDB search.
+    // Initialize player, settings, tab clicks, keybindings, and online catalog search.
     // Local-vault modules (navigation/directory) were removed — guard each init.
     if (typeof window.initPlayer === 'function') window.initPlayer();
     if (typeof window.initSettingsListeners === 'function') window.initSettingsListeners();
     if (typeof window.initTabListeners === 'function') window.initTabListeners();
     if (typeof window.initNavigationListeners === 'function') window.initNavigationListeners();
     if (typeof window.initKeybindingsAndFolderListeners === 'function') window.initKeybindingsAndFolderListeners();
-    if (typeof window.initTMDBListeners === 'function') window.initTMDBListeners();
+    if (typeof window.initCatalogListeners === 'function') window.initCatalogListeners();
 
     // ── WebM Real-time Progress Tracking ─────────────────────────────────────
     window.electronAPI.onWebmProgress((data) => {
@@ -327,8 +327,8 @@ async function initApp() {
         window.electronAPI.warmLiveSubtitles().catch(() => { /* best-effort */ });
     }
 
-    // Boot straight into Discover — must run AFTER initTMDBListeners so the
-    // TMDB state (providers, search) is initialized before the first render.
+    // Boot straight into Discover — must run AFTER initCatalogListeners so the
+    // Online catalog state (providers, search) is initialized before the first render.
     if (typeof window.switchStreamingSubtab === 'function') {
         window.switchStreamingSubtab(window.startTabOf(window.appSettings));
     }

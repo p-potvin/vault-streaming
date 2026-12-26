@@ -36,7 +36,7 @@ const { _episodeSuffix } = require('../src/ipc/moments.ipc');
     assert.strictEqual(posted[1].language, 'und', 'no reported language: und, the job detects');
 
     const unknown = await h['moments:index-playback']({}, { url: 'https://comet.test/play/u', tmdbId: 999, mediaType: 'movie' });
-    assert.strictEqual(unknown.key, 'stream:tmdb:movie:999', 'a title the catalog lacks is keyed by its TMDB id');
+    assert.strictEqual(unknown.key, 'stream:tmdb:movie:999', 'a title the catalog lacks is keyed by its tmdbId');
 
     const local = await h['moments:index-playback']({}, { url: 'G:\\Movies\\a.mkv', tmdbId: 603 });
     assert.strictEqual(local.success, false);

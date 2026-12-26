@@ -1,6 +1,6 @@
-// tests/test_list_disk_cache.js — Discover's stored lists (src/tmdb.js cachedList) are answered from the last copy on
-// disk at once and refreshed in the background; a person's titles (personCredits) come from TMDB's combined credits.
-// Offline: the gateway and TMDB are stubbed.
+// tests/test_list_disk_cache.js — Discover's stored lists (src/catalog.js cachedList) are answered from the last copy on
+// disk at once and refreshed in the background; a person's titles (personCredits) come from the online catalog's combined credits.
+// Offline: the gateway and the online catalog are stubbed.
 //
 //   node tests/test_list_disk_cache.js
 
@@ -43,11 +43,11 @@ raggae.getItems = async (ids) => itemsRoute ? ids.filter(i => i !== 'imdb:tt2321
     catalog_id: cid, category: 'movie', title: cid === 'imdb:tt0133093' ? 'The Matrix' : 'John Wick',
     votes: cid === 'imdb:tt0133093' ? 2000000 : 700000, rating: 8.7, genres: ['Action'],
     poster_url: 'https://image.tmdb.org/t/p/w500/x.jpg', external_ids: { imdb: cid.slice(5) } })) : null;
-const tmdbCalls = [];
-global.fetch = async url => { tmdbCalls.push(String(url)); return { ok: false, status: 404, json: async () => ({}) }; };
+const catalogCalls = [];
+global.fetch = async url => { catalogCalls.push(String(url)); return { ok: false, status: 404, json: async () => ({}) }; };
 
-const tmdb = require('../src/tmdb');
-const { cachedList, listCache, personCredits } = tmdb._internals;
+const catalog = require('../src/catalog');
+const { cachedList, listCache, personCredits } = catalog._internals;
 
 (async () => {
     try {
@@ -86,12 +86,12 @@ const { cachedList, listCache, personCredits } = tmdb._internals;
         assert.strictEqual((await cachedList('vs:discover:movie:all:CA'))[0].title, 'Two', 'the refreshed copy next time');
         console.log('✓ an old copy is answered at once and refreshed in the background');
 
-        // 4. A person's titles: from the cast catalog (by TMDB id, else by name), most voted first, cast or directed
+        // 4. A person's titles: from the cast catalog (by tmdbId, else by name), most voted first, cast or directed
         const cast = await personCredits({ id: 6384, name: 'Keanu Reeves', role: 'cast' });
         assert.ok(cast.success);
         assert.deepStrictEqual(cast.results.map(c => c.title), ['The Matrix', 'John Wick'], 'no guest spot, no crew credit');
         assert.strictEqual(cast.results[0].rating, '8.7', 'the catalog item makes the card');
-        assert.deepStrictEqual(castCalls, ['person:tmdb:6384'], 'the TMDB id is enough');
+        assert.deepStrictEqual(castCalls, ['person:tmdb:6384'], 'the tmdbId is enough');
         castCalls.length = 0;
         const byName = await personCredits({ name: 'Keanu Reeves', role: 'director' });
         assert.deepStrictEqual(byName.results.map(c => c.title), ['Man of Tai Chi'], 'named from the credit itself');
@@ -99,8 +99,8 @@ const { cachedList, listCache, personCredits } = tmdb._internals;
         itemsRoute = false;   // a gateway older than 0.59.0: the credits' own names
         const older = await personCredits({ id: 6384, role: 'cast' });
         assert.deepStrictEqual(older.results.map(c => c.title).sort(), ['John Wick', 'The Matrix']);
-        assert.strictEqual(tmdbCalls.length, 0, 'TMDB is never asked');
-        console.log('✓ a person’s titles come from the cast catalog: by TMDB id or name, cast or directed');
+        assert.strictEqual(catalogCalls.length, 0, 'The online catalog is never asked');
+        console.log('✓ a person’s titles come from the cast catalog: by tmdbId or name, cast or directed');
     } finally {
         await new Promise(r => setTimeout(r, 50));   // the last background write
         fs.rmSync(dir, { recursive: true, force: true });

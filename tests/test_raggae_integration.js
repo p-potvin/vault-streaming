@@ -1,5 +1,5 @@
-// tests/test_raggae_integration.js — the local catalog first, TMDB / OMDb after, and the sidecar contract.
-// Self-contained: `fetch` is replaced by a router, so nothing reaches the live gateway, TMDB or OMDb, and nothing is
+// tests/test_raggae_integration.js — the local catalog first, the online catalog / the ratings source after, and the sidecar contract.
+// Self-contained: `fetch` is replaced by a router, so nothing reaches the live gateway, the online catalog or the ratings source, and nothing is
 // written to the real catalog (an earlier version ingested a made-up film into G:\Catalogs\vw-catalog.db).
 //
 //   node tests/test_raggae_integration.js
@@ -10,7 +10,7 @@ const os = require('os');
 const path = require('path');
 
 process.env.TMDB_BEARER_TOKEN = 'test-token';
-process.env.OMDB_API_KEY = 'test-omdb-key';
+process.env.OMDB_API_KEY = 'test-ratings-key';
 process.env.RAGGAE_URL = 'http://raggae.test';
 
 // ---- the fake network ------------------------------------------------------------------------------------------
@@ -33,8 +33,8 @@ const ingested = () => calls.filter(c => c.url.includes('/v1/catalog/ingest')).f
 
 const raggae = require('../src/raggae');
 const handlers = {};
-require('../src/tmdb').registerTmdbHandlers({ handle: (ch, fn) => { handlers[ch] = fn; } });
-const { _internals } = require('../src/tmdb');
+require('../src/catalog').registerCatalogHandlers({ handle: (ch, fn) => { handlers[ch] = fn; } });
+const { _internals } = require('../src/catalog');
 
 function item(id, title, category, extra = {}) {
     // a poster, as catalog items have: search shows the local hits with a poster first (posterless ones come last)
@@ -47,7 +47,7 @@ async function run(name, fn) {
     routes = [];
     raggae.markOnline();
     _internals.localSearchCache.clear();
-    _internals.tmdbIdCache.clear();
+    _internals.catalogIdCache.clear();
     await fn();
     console.log(`✓ ${name}`);
 }
@@ -79,25 +79,25 @@ async function run(name, fn) {
         assert.deepStrictEqual(hits.map(h => h.catalog_id), ['imdb:tt0133093', 'imdb:tt9', 'imdb:tt1']);
     });
 
-    await run('enough local hits: TMDB is not asked; cards carry the IMDb id for the TMDB handlers', async () => {
+    await run('enough local hits: the online catalog is not asked; cards carry the imdbId for the online catalog handlers', async () => {
         routes = [[has('/v1/catalog/search'), url => json({ results: url.includes('category=movie')
             ? [item('tt0133093', 'The Matrix', 'movie', { votes: 2000000 })] : [] })]];
-        const r = await handlers['search-tmdb'](null, { query: 'the matrix' });
+        const r = await handlers['search-catalog'](null, { query: 'the matrix' });
         assert.strictEqual(r.source, 'raggae');
         assert.strictEqual(r.results[0].id, 'tt0133093');
         assert.strictEqual(r.results[0].media_type, 'movie');
-        assert.ok(!calls.some(c => c.url.includes('themoviedb.org')), 'no TMDB call');
-        // Load more: TMDB page 1, without the title page 1 already showed
+        assert.ok(!calls.some(c => c.url.includes('themoviedb.org')), 'no online catalog call');
+        // Load more: online catalog page 1, without the title page 1 already showed
         routes.push([has('api.themoviedb.org/3/search/multi'), json({ results: [
             { id: 603, media_type: 'movie', title: 'The Matrix', release_date: '1999-03-31' },
             { id: 604, media_type: 'movie', title: 'The Matrix Reloaded', release_date: '2003-05-15' }] })]);
-        const p2 = await handlers['search-tmdb'](null, { query: 'the matrix', page: 2 });
+        const p2 = await handlers['search-catalog'](null, { query: 'the matrix', page: 2 });
         assert.deepStrictEqual(p2.results.map(x => x.id), [604]);
         assert.ok(calls.some(c => c.url.includes('search/multi') && c.url.includes('page=1')));
         assert.strictEqual(calls.filter(c => c.url.includes('/v1/catalog/search')).length, 2, 'local hits cached');
     });
 
-    await run('thin local answer: TMDB fills in after it; TMDB search hits are not ingested', async () => {
+    await run('thin local answer: the online catalog fills in after it; online catalog search hits are not ingested', async () => {
         routes = [
             [has('/v1/catalog/search'), url => json({ results: url.includes('category=movie')
                 ? [item('tt5', 'Obscure Film', 'movie', { votes: 12, year: 2001 })] : [] })],
@@ -106,14 +106,14 @@ async function run(name, fn) {
                 { id: 2, media_type: 'tv', name: 'Obscure Show', first_air_date: '2010-01-01' },
                 { id: 3, media_type: 'person', name: 'Someone' }] })],
         ];
-        const r = await handlers['search-tmdb'](null, { query: 'obscure' });
+        const r = await handlers['search-catalog'](null, { query: 'obscure' });
         assert.strictEqual(r.source, 'raggae+tmdb');
         assert.deepStrictEqual(r.results.map(x => [x.source, x.id]), [['raggae', 'tt5'], ['tmdb', 2]]);
         await settle();
-        assert.deepStrictEqual(ingested(), [], 'TMDB hits have no IMDb id: no tmdb: duplicates');
+        assert.deepStrictEqual(ingested(), [], 'online catalog hits have no imdbId: no tmdb: duplicates');
     });
 
-    await run('OMDb fallback ingests real facts only, keyed on the IMDb id; the key is not logged', async () => {
+    await run('The ratings source fallback ingests real facts only, keyed on the imdbId; the key is not logged', async () => {
         const logs = [];
         const log = console.log;
         console.log = (...a) => logs.push(a.join(' '));
@@ -125,7 +125,7 @@ async function run(name, fn) {
                 { Title: 'A Game', Year: '2016', imdbID: 'tt8', Type: 'game', Poster: 'N/A' }] })],
             [has('/v1/catalog/ingest'), json({ saved: true })],
         ];
-        const r = await handlers['search-tmdb'](null, { query: 'a series' });
+        const r = await handlers['search-catalog'](null, { query: 'a series' });
         console.log = log;
         assert.strictEqual(r.source, 'omdb');
         assert.deepStrictEqual(r.results.map(x => x.id), ['tt7'], 'games are not titles to stream');
@@ -134,57 +134,57 @@ async function run(name, fn) {
         assert.deepStrictEqual(sent, [{ category: 'tv', title: 'A Series', year: 2015, poster_url: 'https://m.media-amazon.com/p.jpg',
                                         external_ids: { imdb: 'tt7' }, source: 'omdb' }]);
         assert.ok(calls.some(c => c.url.startsWith('https://www.omdbapi.com/')), 'https');
-        assert.ok(!logs.join('\n').includes('test-omdb-key') && logs.join('\n').includes('apikey=***'));
+        assert.ok(!logs.join('\n').includes('test-ratings-key') && logs.join('\n').includes('apikey=***'));
     });
 
-    await run('movie details for an IMDb id: mapped through TMDB /find, ingested on the IMDb item', async () => {
+    await run('movie details for an imdbId: mapped through the online catalog /find, ingested on the public item', async () => {
         routes = [
             [has('/3/find/tt0133093'), json({ movie_results: [{ id: 603, title: 'The Matrix' }], tv_results: [] })],
             [has('/3/movie/603'), json({ id: 603, imdb_id: 'tt0133093', title: 'The Matrix', release_date: '1999-03-31',
                                           overview: 'Neo.', genres: [{ name: 'Action' }], videos: { results: [{ key: 'k' }] } })],
             [has('/v1/catalog/ingest'), json({ saved: true })],
         ];
-        const r = await handlers['get-tmdb-movie'](null, { id: 'tt0133093' });
+        const r = await handlers['get-catalog-movie'](null, { id: 'tt0133093' });
         assert.strictEqual(r.data.id, 603);
         await settle();
         const sent = ingested();
         assert.ok(sent.every(i => i.external_ids.imdb === 'tt0133093' && i.category === 'movie'), JSON.stringify(sent));
         // a second open does not ask /find again
-        await handlers['get-tmdb-movie'](null, { id: 'tt0133093' });
+        await handlers['get-catalog-movie'](null, { id: 'tt0133093' });
         assert.strictEqual(calls.filter(c => c.url.includes('/3/find/')).length, 1);
     });
 
-    await run('a title TMDB cannot give comes from the catalog in the TMDB shape', async () => {
+    await run('a title the online catalog cannot give comes from the catalog in the online catalog shape', async () => {
         routes = [
             [has('/3/find/'), json({ movie_results: [], tv_results: [] })],
             [has('/v1/catalog/imdb:tt42'), json(item('tt42', 'Local Only', 'tv', { overview: 'Only here.' }))],
         ];
-        const r = await handlers['get-tmdb-tv'](null, { id: 'tt42' });
+        const r = await handlers['get-catalog-tv'](null, { id: 'tt42' });
         assert.strictEqual(r.source, 'raggae');
         assert.strictEqual(r.data.name, 'Local Only');
         assert.strictEqual(r.data.overview, 'Only here.');
     });
 
-    await run('TV details ask TMDB for the IMDb id, so the ingest lands on the IMDb item', async () => {
+    await run('TV details ask the online catalog for the imdbId, so the ingest lands on the public item', async () => {
         routes = [
             [has('/3/tv/1396'), url => json({ id: 1396, name: 'Breaking Bad', first_air_date: '2008-01-20',
                                                 external_ids: url.includes('external_ids') ? { imdb_id: 'tt0903747' } : {} })],
             [has('/v1/catalog/ingest'), json({ saved: true })],
         ];
-        await handlers['get-tmdb-tv'](null, { id: 1396 });
+        await handlers['get-catalog-tv'](null, { id: 1396 });
         await settle();
         assert.deepStrictEqual(ingested()[0].external_ids, { tmdb: 1396, tmdb_type: 'tv', imdb: 'tt0903747' });
     });
 
-    await run('details by IMDb id read that exact item; a bare title is resolved with its year', async () => {
+    await run('details by imdbId read that exact item; a bare title is resolved with its year', async () => {
         routes = [[has('/v1/catalog/imdb:tt1160419'), json(item('tt1160419', 'Dune', 'movie', {
             year: 2021, cast_or_credits: ['Denis Villeneuve (director)', 'Timothée Chalamet'] }))],
                   [has('/v1/resolve'), json({ item: item('tt0087182', 'Dune', 'movie', { year: 1984 }) })]];
-        const byId = await handlers['get-omdb-details'](null, { imdbId: 'tt1160419', title: 'Dune' });
+        const byId = await handlers['get-rating-details'](null, { imdbId: 'tt1160419', title: 'Dune' });
         assert.strictEqual(byId.data.year, '2021');
         assert.strictEqual(byId.data.director, 'Denis Villeneuve');
         assert.ok(!calls.some(c => c.url.includes('/v1/resolve')), 'no title guess when the id is known');
-        await handlers['get-omdb-details'](null, { title: 'Dune', year: '1984' });
+        await handlers['get-rating-details'](null, { title: 'Dune', year: '1984' });
         const resolveBody = calls.find(c => c.url.includes('/v1/resolve')).body;
         assert.strictEqual(resolveBody.name, 'Dune 1984');
     });

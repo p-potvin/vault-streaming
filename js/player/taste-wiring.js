@@ -1,5 +1,5 @@
 // taste-wiring.js: what vault-streaming tells the taste tracker (js/player/taste-tracker.js): the playing title
-// (movie:<tmdb> / tv:<tmdb>:<season>:<episode>), library saves and removals as explicit marks, favourite local files,
+// (movie:<catalog> / tv:<catalog>:<season>:<episode>), library saves and removals as explicit marks, favourite local files,
 // and why a playback ended (next / previous episode).
 (function () {
     const dirOf = (p) => String(p || '').replace(/[\\/][^\\/]*$/, '');
@@ -30,7 +30,7 @@
                  size_bytes: typeof itm.size === 'number' ? itm.size : null, attrs: { folder: dirOf(itm.path) }, context: 'folder' };
     }
 
-    // a TMDB card or details object (library entries) as a template item
+    // an online catalog card or details object (library entries) as a template item
     function titleItem(movie) {
         const type = movie.media_type || (movie.first_air_date ? 'tv' : 'movie');
         return { item_id: titleId(type, movie.id), kind: type === 'tv' ? 'series' : 'movie',

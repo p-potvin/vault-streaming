@@ -45,13 +45,13 @@ async function testAllFixes() {
     console.log('[Test 2] Watch History render result:', historyRenderResult);
     assert.equal(historyRenderResult.success, true, 'Watch History tab must render without error');
 
-    // 3. Test video playback through startTranscodePlayback with a real Comet stream
+    // 3. Test video playback through startTranscodePlayback with a real stream resolver stream
     console.log('\n[Test 3] Testing stream playback via startTranscodePlayback...');
-    const { COMET_STREAM_BASE } = require('../src/realdebrid/client');
-    const cometQueryUrl = `${COMET_STREAM_BASE}/stream/movie/tt6386748.json`;
-    const cometRes = await fetch(cometQueryUrl);
-    const cometData = await cometRes.json();
-    const targetStream = cometData.streams.find(s => s.url && s.name.includes('1080p')) || cometData.streams[0];
+    const { COMET_STREAM_BASE } = require('../src/debrid/client');
+    const resolverQueryUrl = `${COMET_STREAM_BASE}/stream/movie/tt6386748.json`;
+    const resolverRes = await fetch(resolverQueryUrl);
+    const resolverData = await resolverRes.json();
+    const targetStream = resolverData.streams.find(s => s.url && s.name.includes('1080p')) || resolverData.streams[0];
     console.log(`[Test 3] Stream selected: ${targetStream.name}`);
 
     const playbackResult = await page.evaluate(async (streamUrl) => {

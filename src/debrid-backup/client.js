@@ -1,21 +1,21 @@
-// src/deepbrid/client.js — Deepbrid (https://www.deepbrid.com/api-docs), the fallback when Real-Debrid fails.
+// src/debrid-backup/client.js — the backup debrid (https://www.deepbrid.com/api-docs), the fallback when the debrid service fails.
 //
 // Requests go through the proxy tunnel when one is configured, else directly (operator, Wed 18 Nov 2026: the tunnel
-// is not needed for Deepbrid for now). Real-Debrid's direct calls keep their tunnel-only rule.
+// is not needed for the backup debrid for now). The debrid service's direct calls keep their tunnel-only rule.
 //
 // API (v1, base https://www.deepbrid.com/api/v1, key as `Authorization: Bearer`; 250 requests/min premium):
 //   POST /generate/link   link=<hoster or torrent file link>  -> { error: 0, link, filename, size: "1.50 GB" }
 //   POST /torrents/add    magnet=<magnet>                      -> the torrent id (response shape undocumented)
 //   GET  /torrents/info?id=<id>  -> { status, progress, links: [...] }; links appear once status is "downloaded";
 //                                   final statuses: error, dead, magnet_error, virus
-// There is no instant-availability call: a magnet Deepbrid does not have is downloaded server-side, and is reported
+// There is no instant-availability call: a magnet the backup debrid does not have is downloaded server-side, and is reported
 // as "downloading" here after a short bounded wait.
 //
 // Key: DEEPBRID_API_TOKEN (.env) or the .access store (deepbrid_api_token.txt); never logged.
 
 const fs = require('fs');
 const path = require('path');
-const { makeProxiedRequest } = require('../realdebrid/proxy');
+const { makeProxiedRequest } = require('../debrid/proxy');
 
 const API = 'https://www.deepbrid.com/api/v1';
 const ACCESS_FILE = path.join(__dirname, '..', '..', '..', '.access', 'deepbrid_api_token.txt');
@@ -56,17 +56,17 @@ async function api(method, route, { form, proxy } = {}) {
     const res = await makeProxiedRequest(`${API}${route}`, opts, (proxy && String(proxy).trim()) || undefined);
     let data = null;
     try { data = await res.json(); } catch (_) { }
-    if (res.status === 429) throw new Error('Deepbrid rate limit reached (429)');
-    if (!res.ok) throw new Error((data && data.message) || `Deepbrid HTTP ${res.status}`);
+    if (res.status === 429) throw new Error('Backup debrid rate limit reached (429)');
+    if (!res.ok) throw new Error((data && data.message) || `Backup debrid HTTP ${res.status}`);
     return data;
 }
 
 /** A hoster / torrent-file link -> { success, download, filename, filesize }. One request. */
 async function unrestrictLink(link, proxy) {
-    if (!configured()) return { success: false, notConfigured: true, error: 'Deepbrid API key is not configured' };
+    if (!configured()) return { success: false, notConfigured: true, error: 'Backup debrid API key is not configured' };
     const d = await api('POST', '/generate/link', { form: { link }, proxy });
     if (!d || d.error !== 0 || !d.link) {
-        return { success: false, error: (d && d.message) || 'Deepbrid did not return a link' };
+        return { success: false, error: (d && d.message) || 'Backup debrid did not return a link' };
     }
     return { success: true, provider: 'deepbrid', download: d.link, filename: d.filename || null, filesize: parseSize(d.size) };
 }
@@ -99,36 +99,36 @@ function isVideo(filename) {
 }
 
 /**
- * A magnet -> { success, download, filename, filesize } when Deepbrid has it (cached), else { success: false,
- * downloading: true } once the bounded wait ends (Deepbrid keeps downloading it server-side).
+ * A magnet -> { success, download, filename, filesize } when the backup debrid has it (cached), else { success: false,
+ * downloading: true } once the bounded wait ends (the backup debrid keeps downloading it server-side).
  * `want` ({ season, episode }) picks that episode's file out of a season pack; no match is a failure, never another
  * episode. Without it the largest video file is used.
  * `torrentId` (from an earlier { downloading: true } answer) polls that torrent instead of adding the magnet again,
- * so a retry while Deepbrid downloads never submits it twice.
+ * so a retry while the backup debrid downloads never submits it twice.
  */
 function unrestrictMagnet(magnet, proxy, dedupKey, want = null, torrentId = null) {
     const ep = want && want.season != null && want.episode != null ? want : null;
     const key = `${(dedupKey || magnet || '').toLowerCase()}${ep ? `:${ep.season}:${ep.episode}` : ''}`;
     if (_inFlight.has(key)) return _inFlight.get(key);
     const job = (async () => {
-        if (!configured()) return { success: false, notConfigured: true, error: 'Deepbrid API key is not configured' };
+        if (!configured()) return { success: false, notConfigured: true, error: 'Backup debrid API key is not configured' };
         let id = torrentId ? String(torrentId) : null;
         if (!id) {
             const added = await api('POST', '/torrents/add', { form: { magnet }, proxy });
             id = torrentIdOf(added);
-            if (!id) return { success: false, error: (added && added.message) || 'Deepbrid did not return a torrent id' };
+            if (!id) return { success: false, error: (added && added.message) || 'Backup debrid did not return a torrent id' };
         }
         let info = null;
         for (let i = 0; i < POLL_ATTEMPTS; i++) {
             info = await api('GET', `/torrents/info?id=${encodeURIComponent(id)}`, { proxy });
             const status = info && info.status;
-            if (FINAL.has(status)) return { success: false, error: `Deepbrid torrent ${status}` };
+            if (FINAL.has(status)) return { success: false, error: `Backup debrid torrent ${status}` };
             if (status === 'downloaded' && Array.isArray(info.links) && info.links.length) break;
             await new Promise(r => setTimeout(r, POLL_INTERVAL_MS));
         }
         if (!info || info.status !== 'downloaded' || !Array.isArray(info.links) || !info.links.length) {
             return { success: false, downloading: true, torrentId: id, progress: (info && info.progress) || 0,
-                     error: 'Not cached on Deepbrid (it is downloading the torrent; try again later).' };
+                     error: 'Not cached on the backup debrid (it is downloading the torrent; try again later).' };
         }
         if (info.links.length === 1 && !ep) {
             const out = await unrestrictLink(info.links[0], proxy);
@@ -149,8 +149,8 @@ function unrestrictMagnet(magnet, proxy, dedupKey, want = null, torrentId = null
         }
         if (best) return { ...best, torrentId: id };
         return { success: false, torrentId: id,
-                 error: ep ? `Deepbrid: no file for S${String(ep.season).padStart(2, '0')}E${String(ep.episode).padStart(2, '0')} in this torrent`
-                           : 'Deepbrid: no video file in this torrent' };
+                 error: ep ? `Backup debrid: no file for S${String(ep.season).padStart(2, '0')}E${String(ep.episode).padStart(2, '0')} in this torrent`
+                           : 'Backup debrid: no video file in this torrent' };
     })().finally(() => _inFlight.delete(key));
     _inFlight.set(key, job);
     return job;

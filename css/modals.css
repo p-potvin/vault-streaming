@@ -63,11 +63,11 @@
   margin-right: 4.5px;
 }
 
-/* ===== Stream loading card (#rd-stream-dialog, js/streaming/loading-card.js) =====
+/* ===== Stream loading card (#stream-dialog, js/streaming/loading-card.js) =====
    Like the start-up splash (css/splash.css), smaller: a card over a light dim, the app still visible around it. The
    flow's own status block stays in the DOM (the card reads it) but is not shown; the ranked list opens below the card
    ("Choose source", or by itself when only CAM / 3D releases exist). */
-#rd-stream-backdrop {
+#stream-backdrop {
   display: none;
   position: fixed;
   inset: 0;
@@ -75,7 +75,7 @@
   z-index: 3300;
 }
 
-#rd-stream-dialog {
+#stream-dialog {
   z-index: 3350;
   width: 320px;
   max-height: 80vh;
@@ -87,27 +87,27 @@
   overflow: hidden;
 }
 
-#rd-stream-dialog.list-open {
+#stream-dialog.list-open {
   width: 540px;
 }
 
 /* opened while the player is open: the player's card shows the loading (series-controls.js, upNextLoading) */
-#rd-stream-dialog.in-player,
-#rd-stream-backdrop.in-player {
+#stream-dialog.in-player,
+#stream-backdrop.in-player {
   opacity: 0 !important;
   pointer-events: none !important;
 }
 
 /* shown over the player (the list): above #video-modal (10000) */
-#rd-stream-dialog.over-player { z-index: 10050; }
-#rd-stream-backdrop.over-player { z-index: 10040; }
+#stream-dialog.over-player { z-index: 10050; }
+#stream-backdrop.over-player { z-index: 10040; }
 
-#rd-stream-dialog > .modal-header-bar,
-#rd-stream-dialog #rd-loading-status {
+#stream-dialog > .modal-header-bar,
+#stream-dialog #stream-loading-status {
   display: none !important;
 }
 
-#rd-stream-dialog:not(.list-open) #rd-dialog-body {
+#stream-dialog:not(.list-open) #stream-dialog-body {
   display: none;
 }
 
@@ -244,24 +244,24 @@
 .sl-card.error .sl-status { color: var(--vault-signal-alert, #FF6B7A); }
 .sl-card.error .sl-logo { animation: none; opacity: 0.55; }
 
-#rd-dialog-body {
+#stream-dialog-body {
   overflow-y: auto;
   max-height: 50vh;
   padding: 0 16px 16px;
 }
 
-#rd-loading-status {
+#stream-loading-status {
   text-align: center;
   padding: 30px 0;
 }
 
-#rd-status-text {
+#stream-status-text {
   font-size: 13px;
   color: var(--vault-slate);
   margin-bottom: 12px;
 }
 
-#btn-rd-choose-manually {
+#btn-stream-choose-manually {
   display: none;
   margin: 16px auto 0;
   background: rgba(255, 255, 255, 0.06);
@@ -276,7 +276,7 @@
   transition: all 0.2s;
 }
 
-#rd-torrents-list {
+#stream-torrents-list {
   display: none;
   flex-direction: column;
   gap: 10px;
@@ -426,14 +426,6 @@
   line-height: 1.45;
   color: #ccc;
   font-family: var(--font-body);
-}
-
-.streaming-external-links-header {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  text-transform: uppercase;
-  color: var(--vault-slate);
-  font-weight: bold;
 }
 
 #movie-trailer-wrapper {
@@ -1676,7 +1668,7 @@
   font-size: 10px;
 }
 
-/* A language's OpenSubtitles results, under the language row */
+/* A language's subtitle source results, under the language row */
 #subtitle-search-results {
   max-height: 260px;
   overflow-y: auto;
@@ -1865,7 +1857,7 @@
   color: var(--vault-accent, #B07CFF);
 }
 
-/* ===== Source list: language badges and filter, the source playing (js/streaming/rd-flow.js, Tue 08 Dec 2026) ===== */
+/* ===== Source list: language badges and filter, the source playing (js/streaming/stream-flow.js, Tue 08 Dec 2026) ===== */
 .src-lang { display: inline-block; font-family: var(--font-mono); font-size: 8.5px; font-weight: 800; padding: 1px 5px; border-radius: 3px;
   letter-spacing: 0.04em; border: 1px solid var(--vault-border); color: var(--vault-slate); }
 .src-lang-fr { color: var(--vault-signal-sync); border-color: var(--vault-signal-sync); }
@@ -1880,14 +1872,14 @@
 .src-playing { position: absolute; top: 6px; right: 8px; font-family: var(--font-mono); font-size: 8px; font-weight: 800; padding: 2px 6px;
   border-radius: 3px; text-transform: uppercase; color: var(--vault-accent); border: 1px solid var(--vault-accent); }
 
-/* Personal ratings (js/ratings.js): the user's own score beside IMDb's, its star --vs-my-rating */
+/* Personal ratings (js/ratings.js): the user's own score beside the public one, its star --vs-my-rating */
 .my-rating-badge {
   background: rgba(0, 0, 0, 0.72); color: #fff; border: 1px solid var(--vs-my-rating);
   width: 28px; height: 28px; border-radius: 4px; display: flex; flex-direction: column; align-items: center;
   justify-content: center; font-size: 8.5px; font-weight: 800; line-height: 1.1; box-shadow: 0 2px 6px rgba(0,0,0,0.4);
 }
 .my-rating-badge svg { color: var(--vs-my-rating); }
-.tmdb-movie-card .card-badge-row .my-rating-badge { margin-left: 6px; margin-right: auto; }
+.catalog-movie-card .card-badge-row .my-rating-badge { margin-left: 6px; margin-right: auto; }
 .my-rating-badge.inline { display: inline-flex; flex-direction: row; gap: 3px; width: auto; height: auto; padding: 1.5px 5px; font-size: 9.5px; font-family: var(--font-mono); }
 .my-rating-slot:empty { display: none; }
 .btn-hover-rate, .my-rating-modal-btn {

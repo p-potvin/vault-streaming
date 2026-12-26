@@ -27,13 +27,13 @@ function getFullProbeMetadata(filePath) {
 }
 
 function registerMediaIpc(ipcMain) {
-    // RTX VSR Video Upscale (permanent enhancement → .thumbs folder)
+    // AI upscaling Video Upscale (permanent enhancement → .thumbs folder)
     ipcMain.handle('upscale-video', async (event, opts) => {
         const filePath = typeof opts === 'string' ? opts : (opts && opts.path);
         const quality = (typeof opts === 'object' && opts.quality) ? opts.quality : 'HIGH';
         const scale = (typeof opts === 'object' && opts.scale) ? opts.scale : '2';
         const chroma = (typeof opts === 'object' && opts.chroma) ? opts.chroma : 'yuv420p';
-        console.log('[media.ipc:upscale] RTX VSR requested for:', filePath, 'quality=', quality, 'scale=', scale);
+        console.log('[media.ipc:upscale] AI upscaling requested for:', filePath, 'quality=', quality, 'scale=', scale);
         if (typeof filePath !== 'string') {
             console.error('[media.ipc:upscale] Invalid filePath (not a string):', filePath);
             return { success: false, error: 'Invalid file path' };
@@ -68,14 +68,14 @@ function registerMediaIpc(ipcMain) {
         }
 
         const pythonPath = utils.getRobustPythonExe();
-        const scriptPath = utils.resolveScriptPath('rtx_vsr_stream.py');
+        const scriptPath = utils.resolveScriptPath('upscale_stream.py');
 
         if (!fs.existsSync(pythonPath)) {
             console.error('[media.ipc:upscale] Python interpreter not found:', pythonPath);
             return { success: false, error: 'Python interpreter not found (.venv missing)' };
         }
         if (!fs.existsSync(scriptPath)) {
-            console.error('[media.ipc:upscale] RTX VSR script not found:', scriptPath);
+            console.error('[media.ipc:upscale] AI upscaling script not found:', scriptPath);
             return { success: false, error: 'Enhancement script not found' };
         }
 
@@ -141,7 +141,7 @@ function registerMediaIpc(ipcMain) {
                     } catch (e) {}
                     resolve({ success: true, path: outputPath });
                 } else {
-                    resolve({ success: false, error: errorData.trim() || `RTX VSR exited with code ${code}` });
+                    resolve({ success: false, error: errorData.trim() || `AI upscaling exited with code ${code}` });
                 }
             });
         });
@@ -271,12 +271,12 @@ function registerMediaIpc(ipcMain) {
     });
 
     // "More like this" in the title modal: { catalogId?, mediaType, tmdbId?, imdbId?, language? } -> cards ([] on
-    // any failure); shaped by src/tmdb.js like every other catalog row
+    // any failure); shaped by src/catalog.js like every other catalog row
     ipcMain.handle('raggae-similar', async (_event, data) => {
         try {
             const { catalogId, mediaType, tmdbId, imdbId, language } = data || {};
             if (!catalogId && !tmdbId && !imdbId) return [];
-            return await require('../tmdb').similarCards({ catalogId, mediaType, tmdbId, imdbId, language });
+            return await require('../catalog').similarCards({ catalogId, mediaType, tmdbId, imdbId, language });
         } catch (err) {
             return [];
         }
@@ -306,7 +306,7 @@ function registerMediaIpc(ipcMain) {
             if (data && typeof data.sentence === 'string') return await askSentence(data.sentence, data.language);
             const { look, mediaType, yearMin, yearMax, genres, language } = data || {};
             const num = v => (Number.isInteger(v) ? v : undefined);
-            return await require('../tmdb').askCards({
+            return await require('../catalog').askCards({
                 look: typeof look === 'string' ? look.slice(0, 300) : '',
                 mediaType: mediaType === 'tv' ? 'tv' : 'movie',
                 yearMin: num(yearMin), yearMax: num(yearMax),
@@ -335,7 +335,7 @@ function registerMediaIpc(ipcMain) {
     let upscaleStreamEvent = null;
 
     ipcMain.handle('upscale-stream-start', async (event, { videoPath, startTime, quality, scale, bitrate, chroma }) => {
-        console.log('[media.ipc:upscale-stream] Starting RTX VSR real-time stream for:', videoPath, 'from time:', startTime);
+        console.log('[media.ipc:upscale-stream] Starting AI upscaling real-time stream for:', videoPath, 'from time:', startTime);
 
         // Kill any existing process
         if (upscaleStreamProcess) {
@@ -349,7 +349,7 @@ function registerMediaIpc(ipcMain) {
         }
 
         const pythonPath = utils.getRobustPythonExe();
-        const scriptPath = utils.resolveScriptPath('rtx_vsr_stream.py');
+        const scriptPath = utils.resolveScriptPath('upscale_stream.py');
 
         const args = [
             scriptPath,
@@ -393,7 +393,7 @@ function registerMediaIpc(ipcMain) {
                 width: srcW,
                 height: srcH,
                 fps: probe && probe.streams ? 30 : 0,
-                label: 'RTX VSR initializing…',
+                label: 'AI upscaling initializing…',
             });
 
             let frameCount = 0;
@@ -418,25 +418,25 @@ function registerMediaIpc(ipcMain) {
                 const lines = str.split(/\r?\n/);
                 for (const line of lines) {
                     if (line.trim()) {
-                        console.log(`[rtx-vsr] ${line.trim()}`);
+                        console.log(`[upscale] ${line.trim()}`);
                     }
                 }
                 // Report processing status based on frame count in stderr
                 const match = str.match(/Processed (\d+) frames/);
                 if (match) {
                     const frames = parseInt(match[1], 10);
-                    sendStatus('processing', { chunk: frames, label: `RTX VSR · ${frames} frames` });
+                    sendStatus('processing', { chunk: frames, label: `AI upscaling · ${frames} frames` });
                 }
             });
 
             proc.on('close', (code) => {
-                console.log(`[media.ipc:upscale-stream] RTX VSR stream exited with code ${code}`);
+                console.log(`[media.ipc:upscale-stream] AI upscaling stream exited with code ${code}`);
                 upscaleStreamProcess = null;
                 upscaleStreamEvent = null;
                 if (code === 0 || code === null) {
                     sendStatus('done');
                 } else {
-                    sendStatus('chunk-error', { error: stderrBuffer.trim() || `RTX VSR exited with code ${code}` });
+                    sendStatus('chunk-error', { error: stderrBuffer.trim() || `AI upscaling exited with code ${code}` });
                 }
             });
 
@@ -453,7 +453,7 @@ function registerMediaIpc(ipcMain) {
     });
 
     ipcMain.handle('upscale-stream-stop', async () => {
-        console.log('[media.ipc:upscale-stream] Stopping RTX VSR stream...');
+        console.log('[media.ipc:upscale-stream] Stopping AI upscaling stream...');
 
         if (upscaleStreamProcess) {
             try {
@@ -470,25 +470,25 @@ function registerMediaIpc(ipcMain) {
     });
 
     // ---------------------------------------------------------------------------
-    // YouTube direct stream extraction (replaces fragile iframe embedding)
+    // The video site direct stream extraction (replaces fragile iframe embedding)
     // Uses yt-dlp to get the actual video file URL, bypassing all embedding
     // restrictions, CORS issues, and error 152/150/101.
     // ---------------------------------------------------------------------------
     const ytUrlCache = new Map();
 
-    ipcMain.handle('extract-youtube-url', async (_event, videoId) => {
+    ipcMain.handle('extract-trailer-url', async (_event, videoId) => {
         if (!videoId || typeof videoId !== 'string') {
             return { success: false, error: 'Invalid video ID' };
         }
         if (ytUrlCache.has(videoId)) {
-            console.log(`[media.ipc:youtube] Returning cached stream URL for ${videoId}`);
+            console.log(`[media.ipc:trailer] Returning cached stream URL for ${videoId}`);
             return { success: true, url: ytUrlCache.get(videoId) };
         }
         const ytDlp = 'yt-dlp';
         const url = `https://www.youtube.com/watch?v=${videoId}`;
         // Request progressive combined formats (22 for 720p, 18 for 360p) for native <video> tag playback
         const args = ['--format', '22/18/best', '--no-playlist', '--no-warnings', '--no-check-certificates', '--extractor-args', 'youtube:player_client=android,web', '--get-url', url];
-        console.log(`[media.ipc:youtube] Extracting stream URL via yt-dlp for ${videoId}`);
+        console.log(`[media.ipc:trailer] Extracting stream URL via yt-dlp for ${videoId}`);
         return new Promise((resolve) => {
             const proc = child_process.spawn(ytDlp, args, {
                 windowsHide: true,
@@ -502,7 +502,7 @@ function registerMediaIpc(ipcMain) {
                 const lines = stdout.trim().split(/\r?\n/).filter(Boolean);
                 const streamUrl = lines[lines.length - 1];
                 if (code === 0 && streamUrl && streamUrl.startsWith('http')) {
-                    console.log(`[media.ipc:youtube] Extracted stream URL for ${videoId}`);
+                    console.log(`[media.ipc:trailer] Extracted stream URL for ${videoId}`);
                     if (ytUrlCache.size > 100) {
                         const firstKey = ytUrlCache.keys().next().value;
                         ytUrlCache.delete(firstKey);
@@ -510,12 +510,12 @@ function registerMediaIpc(ipcMain) {
                     ytUrlCache.set(videoId, streamUrl);
                     resolve({ success: true, url: streamUrl });
                 } else {
-                    console.warn(`[media.ipc:youtube] yt-dlp failed for ${videoId}:`, stderr.trim() || `exit ${code}`);
+                    console.warn(`[media.ipc:trailer] yt-dlp failed for ${videoId}:`, stderr.trim() || `exit ${code}`);
                     resolve({ success: false, error: stderr.trim() || `yt-dlp exited ${code}` });
                 }
             });
             proc.on('error', (err) => {
-                console.error(`[media.ipc:youtube] yt-dlp spawn error:`, err.message);
+                console.error(`[media.ipc:trailer] yt-dlp spawn error:`, err.message);
                 resolve({ success: false, error: err.message });
             });
         });
@@ -672,7 +672,7 @@ function registerMediaIpc(ipcMain) {
 }
 
 /** A whole "Describe it" sentence: its filters and words, films and series side by side when it names neither kind. */
-async function askSentence(sentence, language, askCards = require('../tmdb').askCards) {
+async function askSentence(sentence, language, askCards = require('../catalog').askCards) {
     const { parseAsk } = require('../../js/streaming/ask');
     const asked = parseAsk(String(sentence).slice(0, 300));
     const base = { look: asked.look, yearMin: asked.filters.yearMin, yearMax: asked.filters.yearMax,

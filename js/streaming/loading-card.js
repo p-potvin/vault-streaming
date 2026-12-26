@@ -1,8 +1,8 @@
-// js/streaming/loading-card.js — the stream loading card: what the stream flow (js/streaming/rd-flow.js) reports while it
+// js/streaming/loading-card.js — the stream loading card: what the stream flow (js/streaming/stream-flow.js) reports while it
 // finds and opens a source, shown like the start-up splash (logo, title, animated bar, one status line) in a small card
 // over a light dim, the app still visible around it.
 //
-// The flow keeps driving its own elements in #rd-stream-dialog (status text, spinner, the ranked list): this module
+// The flow keeps driving its own elements in #stream-dialog (status text, spinner, the ranked list): this module
 // only watches them. With the player open, the dialog stays invisible and the player's "Up next" card shows the same
 // status with a progress ring (js/player/series-controls.js, upNextLoading). "Choose source" opens the ranked list.
 
@@ -144,12 +144,12 @@
     }
 
     document.addEventListener('DOMContentLoaded', () => {
-        dialog = el('rd-stream-dialog');
-        backdrop = el('rd-stream-backdrop');
-        statusEl = el('rd-status-text');
-        loadingStatus = el('rd-loading-status');
-        list = el('rd-torrents-list');
-        chooseBtn = el('btn-rd-choose-manually');
+        dialog = el('stream-dialog');
+        backdrop = el('stream-backdrop');
+        statusEl = el('stream-status-text');
+        loadingStatus = el('stream-loading-status');
+        list = el('stream-torrents-list');
+        chooseBtn = el('btn-stream-choose-manually');
         card = dialog && dialog.querySelector('.sl-card');
         if (!dialog || !statusEl || !loadingStatus || !list || !card) return;
         card.querySelector('.sl-close').addEventListener('click', (e) => { e.stopPropagation(); cancel(); });

@@ -150,7 +150,7 @@ function buildSharedFromSettings(settings, base) {
     }
     shared.watchlist = nextWatchlist;
 
-    // Sync myRatings -> shared.ratings (preserve catalog_id-keyed entries if they don't map to a tmdb key)
+    // Sync myRatings -> shared.ratings (preserve catalog_id-keyed entries if they don't map to a catalog key)
     const myRatings = settings.myRatings && typeof settings.myRatings === 'object' ? settings.myRatings : {};
     const nextRatings = {};
     for (const [k, v] of Object.entries(shared.ratings)) {

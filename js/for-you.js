@@ -89,7 +89,7 @@
         const settings = root.appSettings || {};
         const history = await root.electronAPI.getWatchHistory({ limit: 100000 }).catch(() => null);
         return root.electronAPI.forYouRows({ ...tasteInput({ history: (history && history.items) || [], library: settings.library || [],
-            ratings: settings.myRatings || {} }), language: root.tmdbLanguage() });
+            ratings: settings.myRatings || {} }), language: root.catalogLanguage() });
     }
 
     /** Puts the rows in Discover's grid; false when there are none to show. */

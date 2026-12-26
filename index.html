@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- v2.40.1 -->
+<!-- v2.41.0 -->
 <html lang="en">
 
 <head>
@@ -46,20 +46,19 @@
   <script src="js/player/who-is-this.js" defer></script>
   <script src="js/progress.js" defer></script>
   <script src="js/streaming/ranking.js" defer></script>
-  <script src="js/streaming/badges.js" defer></script>
   <script src="js/streaming/trailer.js" defer></script>
   <script src="js/streaming/ask.js" defer></script>
   <script src="js/streaming/pages.js" defer></script>
   <script src="js/people.js" defer></script>
   <script src="js/streaming/title-page.js" defer></script>
   <script src="js/streaming/details-modal.js" defer></script>
-  <script src="js/streaming/rd-flow.js" defer></script>
+  <script src="js/streaming/stream-flow.js" defer></script>
   <script src="js/streaming/loading-card.js" defer></script>
   <script src="js/streaming/preload.js" defer></script>
   <script src="js/hover-card.js" defer></script>
   <script src="js/favorites.js" defer></script>
   <script src="js/history.js" defer></script>
-  <script src="js/tmdb.js" defer></script>
+  <script src="js/catalog.js" defer></script>
   <script src="js/navigation/tabs.js" defer></script>
   <script src="js/navigation/keybindings.js" defer></script>
   <script src="js/continue-watching.js" defer></script>
@@ -148,8 +147,8 @@
       </div>
     </div>
 
-    <!-- Persistent TMDB Browser Tab Container -->
-    <div id="tmdb-container" class="tmdb-container">
+    <!-- Persistent online catalog Browser Tab Container -->
+    <div id="catalog-container" class="catalog-container">
       <!-- Single-row compact toolbar: providers · search + toggle pill · advanced -->
       <div id="streaming-toolbar" class="streaming-toolbar">
         <div id="media-type-switch" class="media-type-switch" role="group" aria-label="Movies or Series">
@@ -165,10 +164,10 @@
           <button class="provider-btn provider-btn-prime" data-provider="119">Prime</button>
         </div>
         <div class="streaming-toolbar-right">
-          <div class="tmdb-search-wrapper">
-            <input type="text" id="tmdb-search-input" data-i18n-placeholder="searchMoviesPlaceholder" placeholder="Search Movies & TV…" class="tmdb-search-input">
+          <div class="catalog-search-wrapper">
+            <input type="text" id="catalog-search-input" data-i18n-placeholder="searchMoviesPlaceholder" placeholder="Search Movies & TV…" class="catalog-search-input">
           </div>
-          <button id="tmdb-search-btn" data-i18n="searchAction" class="tmdb-search-btn">Search</button>
+          <button id="catalog-search-btn" data-i18n="searchAction" class="catalog-search-btn">Search</button>
           <!-- The Ask bar (js/streaming/ask.js): a sentence becomes filters, the rest is searched by meaning in
                vault-raggae's catalog. A box of its own; the search beside it stays as it was. -->
           <div id="ask-wrapper" class="ask-wrapper" data-i18n-title="askTip"
@@ -183,7 +182,7 @@
               placeholder="Ask… “90s heist in Paris”" aria-label="Ask" autocomplete="off" spellcheck="false">
             <button id="ask-clear" class="ask-clear" type="button" aria-label="Clear" style="display:none;">×</button>
           </div>
-          <button id="tmdb-advanced-toggle" class="tmdb-advanced-toggle">
+          <button id="catalog-advanced-toggle" class="catalog-advanced-toggle">
             <span data-i18n="advancedFilters">Advanced</span>
             <svg id="advanced-chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor"
               stroke-width="2.5" class="advanced-chevron">
@@ -282,13 +281,13 @@
         <div class="continue-watching-list"></div>
       </section>
 
-      <div id="tmdb-results-grid" class="file-grid tmdb-grid tmdb-results-grid">
+      <div id="catalog-results-grid" class="file-grid catalog-grid catalog-results-grid">
         <!-- Trending movies displayed here -->
       </div>
       <!-- Load More Button Container -->
-      <div id="tmdb-load-more-container" class="tmdb-load-more-container">
-        <button id="tmdb-load-more-btn" class="tmdb-load-more-btn">
-          <span id="tmdb-load-more-text" data-i18n="loadMore">Load More</span>
+      <div id="catalog-load-more-container" class="catalog-load-more-container">
+        <button id="catalog-load-more-btn" class="catalog-load-more-btn">
+          <span id="catalog-load-more-text" data-i18n="loadMore">Load More</span>
         </button>
       </div>
     </div>
@@ -399,8 +398,8 @@
         </div>
 
         <div class="settings-toggle-row" data-i18n-title="settingTrailerSkipIntroHint"
-          title="KinoCheck trailers open with a short channel intro; start them at 0:03 instead.">
-          <span class="settings-toggle-label" data-i18n="settingTrailerSkipIntro">Skip KinoCheck Trailer Intro:</span>
+          title="Some trailers open with a short channel intro; start them at 0:03 instead.">
+          <span class="settings-toggle-label" data-i18n="settingTrailerSkipIntro">Skip Trailer Intro:</span>
           <input type="checkbox" id="settings-trailer-skip-intro" class="settings-checkbox" checked />
         </div>
 
@@ -417,7 +416,7 @@
 
 
       </div>
-      <!-- Column B: Streaming, Subtitles & RTX VSR -->
+      <!-- Column B: Streaming, Subtitles & AI upscaling -->
       <div class="settings-col">
         <div class="settings-sub-group">
           <span id="label-stream-heading" class="settings-sub-heading" data-i18n="streamHeading">Streaming Settings</span>
@@ -474,20 +473,20 @@
           </div>
 
           <div>
-            <label for="settings-opensubtitles-key" data-i18n="settingOpenSubtitlesKey" class="settings-label">OpenSubtitles API Key:</label>
-            <input type="password" id="settings-opensubtitles-key" data-i18n-placeholder="openSubtitlesPlaceholder" class="search-box settings-api-key-input"
-              placeholder="Paste OpenSubtitles API Key here..." />
+            <label for="settings-subtitle-source-key" data-i18n="settingSubtitleSourceKey" class="settings-label">Subtitles API Key:</label>
+            <input type="password" id="settings-subtitle-source-key" data-i18n-placeholder="subtitleSourcePlaceholder" class="search-box settings-api-key-input"
+              placeholder="Paste Subtitles API Key here..." />
           </div>
         </div>
 
         <div class="settings-toggle-row" data-i18n-title="settingUpscalingHint"
-          title="AI upscaling (RTX VSR) in the player. When off, the player's upscale button and these settings are hidden.">
-          <span class="settings-toggle-label" data-i18n="settingUpscaling">Upscaling (AI / RTX VSR):</span>
+          title="AI upscaling in the player. When off, the player's upscale button and these settings are hidden.">
+          <span class="settings-toggle-label" data-i18n="settingUpscaling">AI Upscaling:</span>
           <input type="checkbox" id="settings-upscaling" class="settings-checkbox" />
         </div>
 
         <div class="settings-vsr-group">
-          <span class="settings-sub-heading" data-i18n="vsrHeading">RTX VSR Settings</span>
+          <span class="settings-sub-heading" data-i18n="vsrHeading">AI Upscaling Settings</span>
 
           <div>
             <label for="settings-vsr-quality" class="settings-label" data-i18n="vsrQualityLabel">Quality Preset:</label>
@@ -549,8 +548,8 @@
   </div>
 
   <!-- Vault Streaming Dialog Backdrop -->
-  <div id="rd-stream-backdrop"></div>
-  <div id="rd-stream-dialog" class="vw-console-shell modal-base" role="dialog" aria-modal="true"
+  <div id="stream-backdrop"></div>
+  <div id="stream-dialog" class="vw-console-shell modal-base" role="dialog" aria-modal="true"
     aria-label="Vault Streaming Client">
     <!-- The loading card (js/streaming/loading-card.js): what the stream flow below reports, shown like the start-up
          splash. The flow's own status / list elements stay in the dialog (hidden) and drive it. -->
@@ -569,18 +568,18 @@
         <svg class="tab-icon modal-header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
           stroke-linecap="round" stroke-linejoin="round">
           <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
-        </svg><span id="rd-stream-title-text">Vault Streaming Client</span>
+        </svg><span id="stream-title-text">Vault Streaming Client</span>
       </div>
-      <button id="btn-close-rd" class="modal-close-btn"
-        onclick="document.getElementById('rd-stream-dialog').style.display = 'none'; const bd = document.getElementById('rd-stream-backdrop'); if(bd) bd.style.display = 'none';"><span
+      <button id="btn-close-stream" class="modal-close-btn"
+        onclick="document.getElementById('stream-dialog').style.display = 'none'; const bd = document.getElementById('stream-backdrop'); if(bd) bd.style.display = 'none';"><span
           data-icon="close"></span></button>
     </div>
 
-    <div id="rd-dialog-body">
-      <div id="rd-loading-status">
+    <div id="stream-dialog-body">
+      <div id="stream-loading-status">
         <div class="spinner" style="margin: 0 auto 12px;"></div>
-        <div id="rd-status-text">Searching movies...</div>
-        <button id="btn-rd-choose-manually" type="button" data-i18n="showAllSources">
+        <div id="stream-status-text">Searching movies...</div>
+        <button id="btn-stream-choose-manually" type="button" data-i18n="showAllSources">
           <svg class="tab-icon modal-header-icon-margin" viewBox="0 0 24 24" fill="none" stroke="currentColor"
             stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <line x1="8" y1="6" x2="21" y2="6" />
@@ -592,7 +591,7 @@
           </svg>Show All Sources
         </button>
       </div>
-      <div id="rd-torrents-list">
+      <div id="stream-torrents-list">
         <!-- Torrents will be injected here -->
       </div>
     </div>
@@ -659,7 +658,7 @@
         </div>
 
         <button type="button" id="btn-trailer-play" class="vw-more" hidden data-i18n="playTrailer">Play trailer</button>
-        <!-- Embed YouTube Trailer at bottom of Right Column, size-restricted -->
+        <!-- Embed video site Trailer at bottom of Right Column, size-restricted -->
         <div id="movie-trailer-wrapper">
           <button id="btn-trailer-mute"
             style="display:none; position:absolute; top:8px; right:8px; z-index:20; border:none; background:rgba(0,0,0,0.7); color:#fff; width:32px; height:32px; border-radius:50%; cursor:pointer; display:none; align-items:center; justify-content:center; transition:background 0.2s;"
@@ -935,7 +934,7 @@
                 <div id="subtitle-ai-fr-row"></div>
                 <div id="subtitle-tracks-list"></div>
                 <div class="subtitle-divider"></div>
-                <div class="subtitle-more-search-label" data-i18n="subSearchOpenSubtitles">Search OpenSubtitles</div>
+                <div class="subtitle-more-search-label" data-i18n="subSearchSubtitleSource">Search Subtitles Online</div>
                 <div id="subtitle-search-langs"></div>
                 <div id="subtitle-search-results"></div>
                 <div class="subtitle-divider"></div>
@@ -951,7 +950,7 @@
               </div>
             </div>
 
-            <button id="btn-upscale" data-i18n-title="tipUpscale" class="ctrl-btn-sm" title="RTX VSR Upscale" aria-label="Toggle AI Upscale">
+            <button id="btn-upscale" data-i18n-title="tipUpscale" class="ctrl-btn-sm" title="AI Upscaling" aria-label="Toggle AI Upscale">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
                 stroke-linejoin="round" style="width:16px; height:16px; display:block;">
                 <path d="M12 3l1.6 4.6L18 9l-4.4 1.4L12 15l-1.6-4.6L6 9l4.4-1.4z" fill="currentColor" stroke="none" />

@@ -1,21 +1,21 @@
-// src/realdebrid/candidates.js — turns Comet's raw stream list into the candidates worth showing and trying.
+// src/debrid/candidates.js — turns the stream resolver's raw stream list into the candidates worth showing and trying.
 //
-// Comet returns one entry per (torrent × debrid service) plus plain torrents it could not hand to any service and a
+// The stream resolver returns one entry per (torrent × debrid service) plus plain torrents it could not hand to any service and a
 // "Sync debrid account library" action per service. Measured on Game of Thrones S01E01 (Wed 18 Nov 2026): 71
 // entries, but only 24 distinct torrents, and the retry loop spent its 5 attempts on link-less torrents and the same
 // hash twice. This module removes what can never play and keeps one entry per torrent.
 const { detectDebridProvider } = require('../telemetry/debrid-stats');
 
-// Debrid services that are always left out (Thu 19 Nov 2026: TorBox is not paid for). A service whose subscription
-// lapsed is also found in each answer: Comet then lists a "[❌] <service>" entry ("No active subscription"), see
-// lapsedProviders. AllDebrid used to be hardcoded here; it is now used again as soon as Comet stops reporting it lapsed.
+// Debrid services that are always left out (Thu 19 Nov 2026: the debrid service is not paid for). A service whose subscription
+// lapsed is also found in each answer: the stream resolver then lists a "[❌] <service>" entry ("No active subscription"), see
+// lapsedProviders. The second debrid service used to be hardcoded here; it is now used again as soon as the stream resolver stops reporting it lapsed.
 const INACTIVE_PROVIDERS = new Set(['torbox']);
 
 /**
- * Whether a service's ⚡ means anything. Every service's ⚡ counts, Real-Debrid's included. v2.21.3 (Sat 12 Dec 2026)
- * treated every [RD⚡] as uncached: the releases Real-Debrid did have then lost their place at the head of the play
- * queue, the 8 tries went to releases it did not have (each answered with Comet's "downloading" video) and playback
- * fell through to Deepbrid, which has far fewer of them (Mon 14 Dec 2026). A false ⚡ is still caught where it
+ * Whether a service's ⚡ means anything. Every service's ⚡ counts, the debrid service's included. v2.21.3 (Sat 12 Dec 2026)
+ * treated every [RD⚡] as uncached: the releases the debrid service did have then lost their place at the head of the play
+ * queue, the 8 tries went to releases it did not have (each answered with the stream resolver's "downloading" video) and playback
+ * fell through to the backup debrid, which has far fewer of them (Mon 14 Dec 2026). A false ⚡ is still caught where it
  * matters: stream.js probes every link's size and moves on from a placeholder. Add a service here only if its ⚡ is
  * shown to be wrong for most entries again.
  */
@@ -24,18 +24,18 @@ function cacheFlagMeaningful(provider) {
     return !NO_CACHE_SIGNAL.has(provider);
 }
 
-/** Comet's "🔄 Comet Sync — Sync debrid account library now." action. It has a url, but it is not a stream. */
+/** The stream resolver's "🔄 the stream resolver Sync — Sync debrid account library now." action. It has a url, but it is not a stream. */
 function isSyncEntry(t) {
     const text = `${t.name || ''} ${t.desc || ''}`;
     return /🔄/.test(t.name || '') || /sync debrid account library/i.test(text);
 }
 
-/** Comet's "[❌] alldebrid — No active subscription" entry: a service error, not a stream. */
+/** The stream resolver's "[❌] alldebrid — No active subscription" entry: a service error, not a stream. */
 function isErrorEntry(t) {
     return /^\s*\[\s*❌/.test(t.name || '');
 }
 
-/** The services Comet reports lapsed in this answer ("[❌] alldebrid"), by detectDebridProvider name. */
+/** The services the stream resolver reports lapsed in this answer ("[❌] alldebrid"), by detectDebridProvider name. */
 function lapsedProviders(list) {
     const out = new Set();
     for (const t of list || []) {
@@ -53,9 +53,9 @@ function preference(t) {
 
 /**
  * Drop sync actions, service errors and inactive services, then keep one entry per torrent (by info hash; by name +
- * size when Comet gave no hash). Order is preserved by first appearance. When another service also has a link for the
- * same torrent, the kept entry carries it as `alt`: Real-Debrid refuses many releases (copyright block, Sat 12 Dec
- * 2026: every well-seeded release of tt8404614) that AllDebrid may still serve, and rd-flow.js tries `alt` then.
+ * size when the stream resolver gave no hash). Order is preserved by first appearance. When another service also has a link for the
+ * same torrent, the kept entry carries it as `alt`: the debrid service refuses many releases (copyright block, Sat 12 Dec
+ * 2026: every well-seeded release of tt8404614) that the second debrid service may still serve, and stream-flow.js tries `alt` then.
  */
 function filterAndDedupe(list) {
     const lapsed = lapsedProviders(list);

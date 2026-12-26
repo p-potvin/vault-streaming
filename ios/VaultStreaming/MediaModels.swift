@@ -600,7 +600,7 @@ public struct TorrentStream: Identifiable, Codable, Hashable {
     public let cached: Bool?
     public let url: String?
     public let fit: String?
-    /// The same release through another debrid service (src/realdebrid/candidates.js `alt`, e.g. AllDebrid): tried
+    /// The same release through another debrid service (src/debrid/candidates.js `alt`, e.g. AllDebrid): tried
     /// when Real-Debrid refuses it, as the desktop app does.
     public let alt: AltLink?
 

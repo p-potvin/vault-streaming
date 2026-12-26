@@ -66,7 +66,7 @@ const fact = (genre, decade, people = [], more = {}) => ({ genre, decade, langua
     // -- the settings' ratings and watchlist become marks, once ----------------------------------------------------------
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'taste-profile-'));
     th.open({ getPath: () => dir, getVersion: () => '0' }, 'vault-streaming');
-    const settings = { ratings: { 'movie:1': 9, 'tv:9': 3, bad: 4 }, library: [{ id: 5, media_type: 'movie', title: 'Five' }, { id: 'tt1', title: 'no tmdb id' }] };
+    const settings = { ratings: { 'movie:1': 9, 'tv:9': 3, bad: 4 }, library: [{ id: 5, media_type: 'movie', title: 'Five' }, { id: 'tt1', title: 'no catalog id' }] };
     assert.strictEqual(th.syncMarks(settings).changed, 3);
     assert.strictEqual(th.syncMarks(settings).changed, 0, 'a second pass records nothing');
     assert.strictEqual(th.syncMarks({}).changed, 0, 'settings that were not read clear nothing');

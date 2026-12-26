@@ -2,7 +2,7 @@
 // %APPDATA%\vault-streaming\logs\vault-streaming.log (the previous run kept as vault-streaming.1.log). The console
 // window is a poor place to read errors: selecting text there pauses the app's output (QuickEdit) and Ctrl+C ends it.
 //
-// Secrets never reach the file or the console: a Comet URL embeds the debrid API keys as a base64 config segment
+// Secrets never reach the file or the console: a stream resolver URL embeds the debrid API keys as a base64 config segment
 // (/eyJ…/), which is cut out of every line (redact()).
 
 const fs = require('fs');
@@ -11,13 +11,13 @@ const util = require('util');
 
 const MAX_BYTES = 20 * 1024 * 1024;   // a long session; rotated once at start-up
 
-/** A line without secrets: Comet configs (/eyJ…), api keys and tokens in query strings. */
+/** A line without secrets: the stream resolver configs (/eyJ…), api keys and tokens in query strings. */
 function redact(text) {
     return String(text)
-        // up to the Comet route that follows the config (a base64 config may itself contain "/"), else to the next "/"
+        // up to the stream resolver route that follows the config (a base64 config may itself contain "/"), else to the next "/"
         .replace(/\/eyJ[A-Za-z0-9_\-+=/]*?(?=\/(?:stream|playback|manifest|configure)\/)/g, '/<config>')
         .replace(/\/eyJ[A-Za-z0-9_\-+=]{16,}/g, '/<config>')
-        // a config cut by a stderr tail (no /eyJ left): any long base64 run right before a Comet route (Sun, 20 Dec
+        // a config cut by a stderr tail (no /eyJ left): any long base64 run right before a stream resolver route (Sun, 20 Dec
         // 2026: an audio probe failure logged one this way)
         .replace(/[A-Za-z0-9_\-+=/]{24,}(?=\/(?:stream|playback|manifest|configure)\/)/g, '<config>')
         .replace(/([?&](?:api_?key|apikey|token|access_token|key)=)[^&\s"']+/gi, '$1<redacted>');

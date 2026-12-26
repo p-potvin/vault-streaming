@@ -216,7 +216,7 @@ window.renderLibrary = async function (useCache = false) {
 
     filteredLibrary.forEach(movie => {
         const card = document.createElement('div');
-        card.className = 'file-card tmdb-movie-card in-library';
+        card.className = 'file-card catalog-movie-card in-library';
         card.style.cssText = 'cursor: pointer; background: var(--vault-warm-card); border: 1.5px solid var(--vault-console-gold); border-radius: 6px; box-shadow: 0 0 12px rgba(214, 164, 65, 0.35); position: relative;';
 
         card.addEventListener('click', async () => {
@@ -231,7 +231,7 @@ window.renderLibrary = async function (useCache = false) {
                     if (prog && prog.season && prog.episode && !prog.completed) {
                         const t = window.translations[window.currentLang === 'fr' ? 'fr' : 'en'] || {};
                         window.showToast(t.resumingStream || 'Resuming stream...', 'info');
-                        window.triggerRDStream(
+                        window.triggerStream(
                             movie.title || movie.name,
                             movie.id,
                             'tv',
@@ -245,12 +245,12 @@ window.renderLibrary = async function (useCache = false) {
                         window.showMediaDetails(movie);
                     }
                 } else {
-                    // Movie → auto-play the best fresh cached source via Comet/RD
+                    // Movie → auto-play the best fresh cached source via the stream resolver
                     const t = window.translations[window.currentLang === 'fr' ? 'fr' : 'en'] || {};
                     if (prog && !prog.completed && prog.positionSec > 0) {
                         window.showToast(t.resumingStream || 'Resuming stream...', 'info');
                     }
-                    window.triggerRDStream(
+                    window.triggerStream(
                         movie.title || movie.name,
                         movie.id,
                         'movie',
@@ -265,7 +265,7 @@ window.renderLibrary = async function (useCache = false) {
                 if (movie.media_type === 'tv') {
                     window.showMediaDetails(movie);
                 } else {
-                    window.triggerRDStream(movie.title || movie.name, movie.id, 'movie', null, null, { poster: movie.poster, year: movie.year });
+                    window.triggerStream(movie.title || movie.name, movie.id, 'movie', null, null, { poster: movie.poster, year: movie.year });
                 }
             }
         });

@@ -1,5 +1,5 @@
 // src/people.js — people pages: a person with their whole body of work, everyone who made a title, people search, and
-// the newest titles from the people the viewer follows. All of it from vault-raggae's cast catalog; TMDB is asked
+// the newest titles from the people the viewer follows. All of it from vault-raggae's cast catalog; the online catalog is asked
 // once per person, only for the biography and dates the catalog does not hold yet.
 //
 // The renderer side is js/people.js (person page, People tab) and js/streaming/title-page.js (a title's cast rail).
@@ -13,7 +13,7 @@ const PERSON_TTL_MS = 6 * 60 * 60 * 1000;
 const FOLLOWED_MAX = 60;           // people read for "new from people you follow"
 const CACHE_MAX = 300;
 
-const tmdb = () => require('./tmdb');   // required late: src/tmdb.js is loaded by the same callers
+const catalog = () => require('./catalog');   // required late: src/catalog.js is loaded by the same callers
 
 // ── roles ────────────────────────────────────────────────────────────────────
 const SELF_RE = /^(self|himself|herself|themselves|themself)\b/i;
@@ -70,20 +70,20 @@ async function cached(key, ttlMs, make) {
 }
 
 // ── one person ───────────────────────────────────────────────────────────────
-const tmdbIdOf = (person) => {
+const catalogIdOf = (person) => {
     const m = /^tmdb:(\d+)$/.exec(String((person && person.person_id) || ''));
     return m ? m[1] : ((person && person.xrefs && person.xrefs.tmdb) || null);
 };
 
-/** Biography and dates from TMDB (one request, kept): in the viewer's language, the English biography when that one
- *  is empty. null when TMDB did not answer. */
-async function tmdbPerson(id, language) {
+/** Biography and dates from the online catalog (one request, kept): in the viewer's language, the English biography when that one
+ *  is empty. null when the online catalog did not answer. */
+async function catalogPerson(id, language) {
     if (!id) return null;
-    const { fetchWithTimeout, tmdbHeaders } = tmdb()._internals;
-    return cached(`tmdb|${id}|${language}`, PERSON_TTL_MS, async () => {
+    const { fetchWithTimeout, catalogHeaders } = catalog()._internals;
+    return cached(`catalog|${id}|${language}`, PERSON_TTL_MS, async () => {
         try {
             const res = await fetchWithTimeout(`https://api.themoviedb.org/3/person/${id}?language=${encodeURIComponent(language)}&append_to_response=translations`,
-                { headers: tmdbHeaders() }, 8000);
+                { headers: catalogHeaders() }, 8000);
             if (!res.ok) return null;
             const p = await res.json();
             const english = (((p.translations && p.translations.translations) || []).find(t => t.iso_639_1 === 'en') || {}).data;
@@ -93,7 +93,7 @@ async function tmdbPerson(id, language) {
                 profile: p.profile_path ? `https://image.tmdb.org/t/p/h632${p.profile_path}` : null,
             };
         } catch (e) {
-            console.warn('[people] TMDB person lookup failed:', e.message);
+            console.warn('[people] person lookup failed:', e.message);
             return null;
         }
     });
@@ -127,7 +127,7 @@ function personCard(p) {
 /** Works as cards (rating, votes, overview from the catalog items; the credit's own title, year and poster when the
  *  gateway has no item), the best known ones in the viewer's language. */
 async function workCards(works, language) {
-    const { catalogToCard, localizeCards } = tmdb()._internals;
+    const { catalogToCard, localizeCards } = catalog()._internals;
     const items = await raggae.getItems(works.map(w => w.catalog_id));
     const byId = new Map((items || []).map(it => [it.catalog_id, it]));
     const cards = works.map(w => ({ ...catalogToCard(byId.get(w.catalog_id) || w, language), roles: w.roles }));
@@ -151,11 +151,11 @@ async function personPage({ id, name, language = 'en-US' } = {}) {
     }
     if (!person) return { success: false, error: raggae.isOffline() ? 'catalog unavailable' : 'person not found' };
 
-    const tmdbId = tmdbIdOf(person);
+    const tmdbId = catalogIdOf(person);
     const needsMore = !person.biography || !/^en/i.test(language) || !person.birthday;
     const [works, extra] = await Promise.all([
         workCards(mergeCredits(person.credits), language),
-        needsMore ? tmdbPerson(tmdbId, language) : null,
+        needsMore ? catalogPerson(tmdbId, language) : null,
     ]);
     const x = extra || {};
     return {
@@ -197,7 +197,7 @@ function crewByRole(people) {
 async function titlePeople({ catalogId, mediaType = 'movie', tmdbId, imdbId } = {}) {
     let cid = catalogId || null;
     if (!cid) {
-        const item = await tmdb().findCatalogItem(imdbId || tmdbId, mediaType === 'tv' ? 'tv' : 'movie', false);
+        const item = await catalog().findCatalogItem(imdbId || tmdbId, mediaType === 'tv' ? 'tv' : 'movie', false);
         cid = item && item.catalog_id;
     }
     if (!cid) return { success: false, error: 'not in the catalog', cast: [], crew: [] };
@@ -215,11 +215,11 @@ async function titlePeople({ catalogId, mediaType = 'movie', tmdbId, imdbId } = 
     };
 }
 
-/** A title the cast catalog has not read yet (a new release): the credits kept with the catalog item itself, TMDB's
+/** A title the cast catalog has not read yet (a new release): the credits kept with the catalog item itself, the online catalog's
  *  when it has them, else the item's "Name (director)" / "Name as Role" list. Same shape as titlePeople. */
 async function storedCredits(catalogId, mediaType) {
     const none = { success: false, error: 'no credits', cast: [], crew: [] };
-    const item = await tmdb().findCatalogItem(catalogId, mediaType === 'tv' ? 'tv' : 'movie', true);
+    const item = await catalog().findCatalogItem(catalogId, mediaType === 'tv' ? 'tv' : 'movie', true);
     if (!item) return none;
     const stored = item.raw_enrichment && item.raw_enrichment.tmdb && item.raw_enrichment.tmdb.credits;
     const photo = p => (p.profile_path ? `https://image.tmdb.org/t/p/h632${p.profile_path}` : null);

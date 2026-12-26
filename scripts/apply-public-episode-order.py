@@ -1,7 +1,7 @@
 """Re-index a TV series' seasons and episodes in vault-raggae using the local IMDb dump.
 
-Reads title.episode.tsv.gz, title.basics.tsv.gz, and title.ratings.tsv.gz locally (zero TMDB API calls),
-matches IMDb episodes to any already-cached TMDB episode metadata (overview, still_path, air_date,
+Reads title.episode.tsv.gz, title.basics.tsv.gz, and title.ratings.tsv.gz locally (zero online catalog API calls),
+matches IMDb episodes to any already-cached online catalog episode metadata (overview, still_path, air_date,
 crew, guest_stars, etc.) by normalized title, and locks the resulting order with order_locked="imdb".
 """
 
@@ -21,7 +21,7 @@ NON_ALNUM_RE = re.compile(r"[^a-z0-9]+")
 
 
 def normalize_title(title: str) -> str:
-    """Normalize episode title for fuzzy matching between IMDb and TMDB."""
+    """Normalize episode title for fuzzy matching between IMDb and the online catalog."""
     s = (title or "").strip()
     s = PART_SUFFIX_RE.sub("", s)
     s = s.replace("s***", "shit").replace("S***", "shit")
@@ -107,8 +107,8 @@ def http_json(url: str, method: str = "GET", body: dict | None = None) -> dict:
         return json.loads(resp.read().decode("utf-8"))
 
 
-def index_cached_tmdb_episodes(en_blob: dict) -> tuple[dict[str, list[dict]], list[dict]]:
-    """Index all cached TMDB episodes from season_details (>= 1) for matching."""
+def index_cached_catalog_episodes(en_blob: dict) -> tuple[dict[str, list[dict]], list[dict]]:
+    """Index all cached online catalog episodes from season_details (>= 1) for matching."""
     by_norm: dict[str, list[dict]] = {}
     all_eps: list[dict] = []
     sd = en_blob.get("season_details") or {}
@@ -137,7 +137,7 @@ def pick_best_candidate(cands: list[dict], imdb_ep: dict, used_ids: set[int]) ->
     return avail[0]
 
 
-def match_tmdb_episode(imdb_ep: dict, by_norm: dict[str, list[dict]], all_eps: list[dict], used_ids: set[int]) -> dict | None:
+def match_catalog_episode(imdb_ep: dict, by_norm: dict[str, list[dict]], all_eps: list[dict], used_ids: set[int]) -> dict | None:
     norm = normalize_title(imdb_ep["title"])
     if norm and norm in by_norm:
         cand = pick_best_candidate(by_norm[norm], imdb_ep, used_ids)
@@ -165,7 +165,7 @@ def match_tmdb_episode(imdb_ep: dict, by_norm: dict[str, list[dict]], all_eps: l
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--imdb-id", required=True, help="Series IMDb ID (e.g. tt0397306)")
+    ap.add_argument("--imdb-id", required=True, help="Series imdbId (e.g. tt0397306)")
     ap.add_argument("--films-dir", type=Path, default=Path(r"G:\Catalogs\Sources\films"))
     ap.add_argument("--raggae-url", default="http://127.0.0.1:8750")
     ap.add_argument("--dry-run", action="store_true")
@@ -179,9 +179,9 @@ def main() -> None:
         raise SystemExit(f"No episodes found for {imdb_id} in {args.films_dir}")
 
     item = http_json(f"{args.raggae_url}/v1/catalog/{catalog_id}?raw=true")
-    tmdb_raw = dict((item.get("raw_enrichment") or {}).get("tmdb") or {})
-    en_blob = dict(tmdb_raw.get("en-US") or {})
-    by_norm, all_eps = index_cached_tmdb_episodes(en_blob)
+    catalog_raw = dict((item.get("raw_enrichment") or {}).get("tmdb") or {})
+    en_blob = dict(catalog_raw.get("en-US") or {})
+    by_norm, all_eps = index_cached_catalog_episodes(en_blob)
 
     now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
     used_ids: set[int] = set()
@@ -205,7 +205,7 @@ def main() -> None:
         built_eps: list[dict] = []
         for iep in eps:
             total_eps += 1
-            t_ep = match_tmdb_episode(iep, by_norm, all_eps, used_ids)
+            t_ep = match_catalog_episode(iep, by_norm, all_eps, used_ids)
             if t_ep:
                 matched_count += 1
                 ep_obj = dict(t_ep)
@@ -253,13 +253,13 @@ def main() -> None:
             "episodes": built_eps,
         }
 
-    # Clear stale higher season_details keys so _merge does not leave old TMDB seasons behind
+    # Clear stale higher season_details keys so _merge does not leave old online catalog seasons behind
     for old_k in old_sd:
         if str(old_k).isdigit() and int(old_k) >= 1 and int(old_k) not in imdb_seasons:
             new_sd[str(old_k)] = None
 
     print(f"Series: {item.get('title')} ({catalog_id})")
-    print(f"IMDb seasons: {len(imdb_seasons)}, total episodes: {total_eps}, matched TMDB metadata: {matched_count}/{total_eps} ({(matched_count / total_eps * 100):.1f}%)")
+    print(f"IMDb seasons: {len(imdb_seasons)}, total episodes: {total_eps}, matched the online catalog metadata: {matched_count}/{total_eps} ({(matched_count / total_eps * 100):.1f}%)")
     for sn, eps in sorted(imdb_seasons.items()):
         print(f"  S{sn:02d}: {len(eps):2d} eps | E01={eps[0]['title']} ({eps[0]['year']})")
     if unmatched:
@@ -279,15 +279,15 @@ def main() -> None:
     en_updated["order_locked"] = "imdb"
     en_updated["fetched_at"] = now_iso
 
-    updated_tmdb = {"en-US": en_updated}
-    if isinstance(tmdb_raw.get("fr-FR"), dict):
-        fr_updated = dict(tmdb_raw["fr-FR"])
+    updated_catalog = {"en-US": en_updated}
+    if isinstance(catalog_raw.get("fr-FR"), dict):
+        fr_updated = dict(catalog_raw["fr-FR"])
         fr_updated["seasons"] = new_seasons_summary
         fr_updated["number_of_seasons"] = len(imdb_seasons)
         fr_updated["number_of_episodes"] = total_eps
         fr_updated["order_locked"] = "imdb"
         fr_updated["fetched_at"] = now_iso
-        updated_tmdb["fr-FR"] = fr_updated
+        updated_catalog["fr-FR"] = fr_updated
 
     payload = {
         "items": [{
@@ -295,7 +295,7 @@ def main() -> None:
             "category": "tv",
             "title": item.get("title") or "Untitled",
             "source": "imdb",
-            "raw_enrichment": {"tmdb": updated_tmdb},
+            "raw_enrichment": {"tmdb": updated_catalog},
         }]
     }
     res = http_json(f"{args.raggae_url}/v1/catalog/ingest", method="POST", body=payload)

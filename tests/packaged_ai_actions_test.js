@@ -17,7 +17,7 @@ const scripts = [
     'enhance_video.py',
     'live_subtitles.py',
     'benchmark_asr.py',
-    'rtx_vsr_stream.py'
+    'upscale_stream.py'
 ];
 
 for (const script of scripts) {
