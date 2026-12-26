@@ -32,7 +32,7 @@ window.showMediaDetails = async function(movie, startAtTime = 0, { trailerMuted 
     _openPeople = null;
 
     _currentModalTvId = movie.id;
-    const resolvedTitle = movie.title || movie.name || 'Unknown Title';
+    const resolvedTitle = movie.title || movie.name || 'Unknown title';
     _currentModalTitle = resolvedTitle;
     _currentModalMediaType = movie.media_type;
     window._persistedTrailerTime = startAtTime;
@@ -45,7 +45,7 @@ window.showMediaDetails = async function(movie, startAtTime = 0, { trailerMuted 
     _renderPills(movie);
     _renderPeople(movie);
     _trailerButton(false);
-    el('streaming-details-rating').innerHTML = `${window.icons.star('', 'width:13px;height:13px;vertical-align:middle;')} ${window.escapeHtml(String(movie.rating || '—'))}`;
+    el('streaming-details-rating').innerHTML = `${window.icons.starFilled('', 'width:13px;height:13px;vertical-align:middle;')} ${window.escapeHtml(String(movie.rating || '—'))}`;
     el('streaming-details-overview').textContent = movie.overview || '';
     const btnMyRating = el('streaming-details-myrating');
     const myRatingHost = el('streaming-details-myrating-host');
@@ -94,8 +94,8 @@ window.showMediaDetails = async function(movie, startAtTime = 0, { trailerMuted 
         btnLib.innerHTML = isCurrentlySaved 
             ? `${minusSvg}<span>${tr('removeFromWatchlist', 'Remove from Watchlist')}</span>` 
             : `${plusSvg}<span>${tr('addToWatchlist', 'Add to Watchlist')}</span>`;
-        btnLib.style.background = isCurrentlySaved ? 'rgba(245,185,41,0.15)' : 'rgba(255,255,255,0.06)';
-        btnLib.style.borderColor = isCurrentlySaved ? 'var(--vault-gold)' : 'var(--vault-border)';
+        btnLib.style.background = isCurrentlySaved ? 'var(--vwr-violet-soft)' : 'var(--vwr-raised)';
+        btnLib.style.borderColor = isCurrentlySaved ? 'var(--vwr-violet)' : 'var(--vwr-line)';
         
         btnLib.onclick = () => {
             window.appSettings.library = window.appSettings.library || [];
@@ -113,12 +113,12 @@ window.showMediaDetails = async function(movie, startAtTime = 0, { trailerMuted 
             // Jump animation
             btnLib.style.transition = 'transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275), background 0.2s, border-color 0.2s';
             btnLib.style.transform = 'scale(1.1)';
-            btnLib.style.background = 'rgba(245,185,41,0.3)';
-            btnLib.style.borderColor = 'var(--vault-gold)';
+            btnLib.style.background = 'var(--vwr-violet-soft)';
+            btnLib.style.borderColor = 'var(--vwr-violet)';
             setTimeout(() => {
                 btnLib.style.transform = 'scale(1)';
-                btnLib.style.background = added ? 'rgba(245,185,41,0.15)' : 'rgba(255,255,255,0.06)';
-                btnLib.style.borderColor = added ? 'var(--vault-gold)' : 'var(--vault-border)';
+                btnLib.style.background = added ? 'var(--vwr-violet-soft)' : 'var(--vwr-raised)';
+                btnLib.style.borderColor = added ? 'var(--vwr-violet)' : 'var(--vwr-line)';
                 btnLib.innerHTML = added 
                     ? `${minusSvg}<span>${tr('removeFromWatchlist', 'Remove from Watchlist')}</span>` 
                     : `${plusSvg}<span>${tr('addToWatchlist', 'Add to Watchlist')}</span>`;
@@ -143,11 +143,11 @@ window.showMediaDetails = async function(movie, startAtTime = 0, { trailerMuted 
                     if (card.innerHTML.includes(movie.poster)) {
                         if (added) {
                             card.classList.add('in-library');
-                            card.style.border = '1.5px solid var(--vault-console-gold)';
-                            card.style.boxShadow = '0 0 12px rgba(214, 164, 65, 0.35)';
+                            card.style.border = '1.5px solid var(--vwr-violet)';
+                            card.style.boxShadow = 'none';
                         } else {
                             card.classList.remove('in-library');
-                            card.style.border = '1px solid var(--vault-border)';
+                            card.style.border = '1px solid var(--vwr-line)';
                             card.style.boxShadow = 'none';
                         }
                     }
@@ -507,9 +507,9 @@ async function _setupTVModal(movie) {
         
         btnFollow.innerHTML = isFollowed
             ? `${minusSvg}<span>${window.currentLang === 'fr' ? 'Ne plus suivre' : 'Unfollow Show'}</span>`
-            : `${plusSvg}<span>${window.currentLang === 'fr' ? 'Suivre la série' : 'Follow Show'}</span>`;
-        btnFollow.style.background = isFollowed ? 'rgba(245,185,41,0.15)' : 'rgba(255,255,255,0.06)';
-        btnFollow.style.borderColor = isFollowed ? 'var(--vault-gold)' : 'var(--vault-border)';
+            : `${plusSvg}<span>${window.currentLang === 'fr' ? 'Suivre la série' : 'Follow show'}</span>`;
+        btnFollow.style.background = isFollowed ? 'var(--vwr-violet-soft)' : 'var(--vwr-raised)';
+        btnFollow.style.borderColor = isFollowed ? 'var(--vwr-violet)' : 'var(--vwr-line)';
         
         btnFollow.onclick = () => {
             window.appSettings.followedShows = window.appSettings.followedShows || [];
@@ -527,15 +527,15 @@ async function _setupTVModal(movie) {
             // Jump animation
             btnFollow.style.transition = 'transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275), background 0.2s, border-color 0.2s';
             btnFollow.style.transform = 'scale(1.1)';
-            btnFollow.style.background = 'rgba(245,185,41,0.3)';
-            btnFollow.style.borderColor = 'var(--vault-gold)';
+            btnFollow.style.background = 'var(--vwr-violet-soft)';
+            btnFollow.style.borderColor = 'var(--vwr-violet)';
             setTimeout(() => {
                 btnFollow.style.transform = 'scale(1)';
-                btnFollow.style.background = followed ? 'rgba(245,185,41,0.15)' : 'rgba(255,255,255,0.06)';
-                btnFollow.style.borderColor = followed ? 'var(--vault-gold)' : 'var(--vault-border)';
+                btnFollow.style.background = followed ? 'var(--vwr-violet-soft)' : 'var(--vwr-raised)';
+                btnFollow.style.borderColor = followed ? 'var(--vwr-violet)' : 'var(--vwr-line)';
                 btnFollow.innerHTML = followed
                     ? `${minusSvg}<span>${window.currentLang === 'fr' ? 'Ne plus suivre' : 'Unfollow Show'}</span>`
-                    : `${plusSvg}<span>${window.currentLang === 'fr' ? 'Suivre la série' : 'Follow Show'}</span>`;
+                    : `${plusSvg}<span>${window.currentLang === 'fr' ? 'Suivre la série' : 'Follow show'}</span>`;
             }, 200);
 
             window.electronAPI.saveSettings(window.appSettings);
@@ -559,7 +559,7 @@ async function _setupTVModal(movie) {
     _renderResumeRow(movie.id);
 
     seasonSelect.innerHTML = '<option value="">Loading seasons...</option>';
-    episodesList.innerHTML = '<tr><td colspan="3" style="text-align:center; color:var(--vault-slate); padding:20px;">Loading...</td></tr>';
+    episodesList.innerHTML = '<tr><td colspan="3" style="text-align:center; color:var(--vwr-muted); padding:20px;">Loading...</td></tr>';
 
     try {
         const tvRes = await window.electronAPI.getCatalogTV({ id: movie.id, language: window.catalogLanguage() });
@@ -579,7 +579,7 @@ async function _setupTVModal(movie) {
         const seasons = (tvData.seasons || []).filter(s => s.season_number > 0 && s.episode_count > 0);
         if (seasons.length === 0) {
             seasonSelect.innerHTML = '<option value="">No seasons available</option>';
-            episodesList.innerHTML = '<tr><td colspan="3" style="text-align:center;color:var(--vault-slate);padding:16px;">No episodes found.</td></tr>';
+            episodesList.innerHTML = '<tr><td colspan="3" style="text-align:center;color:var(--vwr-muted);padding:16px;">No episodes found.</td></tr>';
             return;
         }
 
@@ -617,7 +617,7 @@ async function _setupTVModal(movie) {
         seasonSelect.onchange = async () => {
             const selectedSeason = parseInt(seasonSelect.value, 10);
             if (!isNaN(selectedSeason)) {
-                episodesList.innerHTML = '<tr><td colspan="3" style="text-align:center;color:var(--vault-slate);padding:16px;"><div class="spinner" style="margin:0 auto;"></div></td></tr>';
+                episodesList.innerHTML = '<tr><td colspan="3" style="text-align:center;color:var(--vwr-muted);padding:16px;"><div class="spinner" style="margin:0 auto;"></div></td></tr>';
                 await _loadSeasonEpisodes(movie.id, selectedSeason);
             }
         };
@@ -625,7 +625,7 @@ async function _setupTVModal(movie) {
     } catch (e) {
         console.error('[streaming] Failed to set up TV modal:', e);
         seasonSelect.innerHTML = '<option value="">Error loading seasons</option>';
-        episodesList.innerHTML = `<tr><td colspan="3" style="text-align:center;color:var(--vault-signal-alert,#FF6B7A);padding:16px;">${window.escapeHtml(e.message)}</td></tr>`;
+        episodesList.innerHTML = `<tr><td colspan="3" style="text-align:center;color:var(--vwr-danger);padding:16px;">${window.escapeHtml(e.message)}</td></tr>`;
     }
 }
 
@@ -835,13 +835,13 @@ async function _loadSeasonEpisodes(tvId, seasonNumber) {
         const seasonRes = await window.electronAPI.getCatalogTVSeason({ id: tvId, seasonNumber, language: window.catalogLanguage() });
         if (loadToken !== _seasonLoadToken) return;   // another season (or show) was asked for meanwhile
         if (!seasonRes || !seasonRes.success || !seasonRes.data) {
-            episodesList.innerHTML = '<tr><td colspan="3" style="text-align:center;color:var(--vault-slate);padding:16px;">No episodes found.</td></tr>';
+            episodesList.innerHTML = '<tr><td colspan="3" style="text-align:center;color:var(--vwr-muted);padding:16px;">No episodes found.</td></tr>';
             return;
         }
 
         const episodes = seasonRes.data.episodes || [];
         if (episodes.length === 0) {
-            episodesList.innerHTML = '<tr><td colspan="3" style="text-align:center;color:var(--vault-slate);padding:16px;">No episodes in this season.</td></tr>';
+            episodesList.innerHTML = '<tr><td colspan="3" style="text-align:center;color:var(--vwr-muted);padding:16px;">No episodes in this season.</td></tr>';
             return;
         }
 
@@ -850,7 +850,7 @@ async function _loadSeasonEpisodes(tvId, seasonNumber) {
         episodesList.innerHTML = episodes.map(ep => {
             const num = ep.episode_number;
             const title = window.escapeHtml(ep.name || `${tr('factEpisode', 'Episode')} ${num}`);
-            const rating = ep.vote_average ? `${window.icons.star('', 'width:10px;height:10px;vertical-align:middle;')} ${ep.vote_average.toFixed(1)}` : '';
+            const rating = ep.vote_average ? `${window.icons.starFilled('', 'width:12px;height:12px;vertical-align:middle;')} ${ep.vote_average.toFixed(1)}` : '';
             const prog = _showProgress.get(_epKey(seasonNumber, num));
             const pct = prog && prog.durationSec > 0 ? Math.min(100, Math.round((prog.positionSec / prog.durationSec) * 100)) : 0;
             let state = '';
@@ -884,7 +884,7 @@ async function _loadSeasonEpisodes(tvId, seasonNumber) {
 
     } catch (e) {
         console.error('[streaming] Failed to load season episodes:', e);
-        episodesList.innerHTML = `<tr><td colspan="3" style="text-align:center;color:var(--vault-signal-alert,#FF6B7A);padding:16px;">${window.escapeHtml(e.message)}</td></tr>`;
+        episodesList.innerHTML = `<tr><td colspan="3" style="text-align:center;color:var(--vwr-danger);padding:16px;">${window.escapeHtml(e.message)}</td></tr>`;
     }
 }
 

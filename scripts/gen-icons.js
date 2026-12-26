@@ -1,77 +1,40 @@
-// scripts/gen-icons.js — port the redesign-v2 SVG icon set into the vanilla
-// `window.icons` string format used by this app.
+// scripts/gen-icons.js: the app's icons, taken from the VaultWares Redesign set.
 //
-// Source:  redesignv2/vw-icons.jsx  (99 `IconXxx(props)` React components)
-// Output:  js/icons.v2.js           (`window.iconsV2` + additive backfill of
-//                                     `window.icons` for names not already defined)
+// Source:  vaultwares-themes/vaultwares-redesign/icons/svg/*.svg (24 x 24, 1.5 px line)
+// Output:  js/icons.js  (window.icons: name -> (cls, style) => '<svg ...>')
 //
-// Usage: node scripts/gen-icons.js [srcJsx] [outFile]
-// Re-run whenever the redesign icon set changes.
+// Usage: node scripts/gen-icons.js
+// Re-run after bumping vaultwares-themes, or after adding a name below.
 
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 
-const SRC = process.argv[2] || path.join(os.homedir(), 'Desktop', 'redesignv2', 'vw-icons.jsx');
-const OUT = process.argv[3] || path.join(__dirname, '..', 'js', 'icons.v2.js');
+const DIR = path.join(__dirname, '..', 'vaultwares-themes', 'vaultwares-redesign', 'icons', 'svg');
+const OUT = path.join(__dirname, '..', 'js', 'icons.js');
 
-const src = fs.readFileSync(SRC, 'utf8');
+// The names the app calls -> the set's own. Every icon of the set also goes by its own name in camelCase.
+const ALIAS = {
+  success: 'check-circle', error: 'alert-circle', alert: 'alert-triangle', checkmark: 'check', lightning: 'zap',
+  movie: 'film', filmRoll: 'film', library: 'bookmark', pip: 'picture-in-picture', magic: 'wand', discover: 'grid',
+  volumeOff: 'volume-mute', people: 'users',
+};
+const COLOR = { success: 'var(--vwr-success)', error: 'var(--vwr-danger)' };
 
-// function IconName(props) { return <svg ...> CHILDREN </svg>; }
-// (also tolerates a <VWIcon ...> wrapper, just in case)
-const re = /function\s+(Icon[A-Za-z0-9]+)\s*\(props\)\s*\{\s*return\s*<(?:svg|VWIcon)\b[^>]*>([\s\S]*?)<\/(?:svg|VWIcon)>\s*;?\s*\}/g;
-
-function toName(icon) {
-  const n = icon.replace(/^Icon/, '');
-  return n.charAt(0).toLowerCase() + n.slice(1);
-}
-
-function cleanChildren(s) {
-  return s
-    .replace(/strokeWidth=/g, 'stroke-width=')
-    .replace(/strokeLinecap=/g, 'stroke-linecap=')
-    .replace(/strokeLinejoin=/g, 'stroke-linejoin=')
-    .replace(/strokeDasharray=/g, 'stroke-dasharray=')
-    .replace(/strokeMiterlimit=/g, 'stroke-miterlimit=')
-    .replace(/fillRule=/g, 'fill-rule=')
-    .replace(/clipRule=/g, 'clip-rule=')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
+const camel = (n) => n.replace(/-(\w)/g, (_, c) => c.toUpperCase());
+const inner = (n) => fs.readFileSync(path.join(DIR, `${n}.svg`), 'utf8').match(/<svg[^>]*>([\s\S]*)<\/svg>/)[1].trim();
 
 const icons = {};
-let m;
-let dynamic = 0;
-while ((m = re.exec(src)) !== null) {
-  const name = toName(m[1]);
-  const kids = cleanChildren(m[2]);
-  if (kids.includes('{')) { console.warn('WARN dynamic content skipped in', name); dynamic++; continue; }
-  icons[name] = kids;
-}
+for (const f of fs.readdirSync(DIR).filter((f) => f.endsWith('.svg')).sort()) icons[camel(f.slice(0, -4))] = inner(f.slice(0, -4));
+for (const [name, from] of Object.entries(ALIAS)) icons[name] = inner(from);
 
-const names = Object.keys(icons).sort();
-let out = `// js/icons.v2.js — AUTO-GENERATED from redesignv2/vw-icons.jsx by scripts/gen-icons.js
-// VaultWares Revisited icon set (full redesign-v2). DO NOT EDIT BY HAND — regenerate.
-// Each fn returns an inline SVG string; viewBox 0 0 24 24, stroke 1.5 currentColor,
-// round caps/joins (the redesign "signature gap" style).
-window.iconsV2 = {
-`;
-for (const name of names) {
-  out += '  ' + name + ": (cls = '', style = '') => `<svg class=\"${cls}\" style=\"${style}\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">" + icons[name] + '</svg>`,\n';
-}
-out += `};
+const line = (name) => {
+  const size = COLOR[name] ? ' width="16" height="16"' : '';
+  return `  ${name}: (cls = '', style = '') => \`<svg class="\${cls}" style="\${style}"${size} viewBox="0 0 24 24" fill="none" stroke="${COLOR[name] || 'currentColor'}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>\`,\n`;
+};
 
-// Additively backfill window.icons with any redesign icon whose name is not
-// already defined — this preserves the hand-tuned originals that existing
-// callers depend on, while making the full redesign set available.
-(function () {
-  if (typeof window === 'undefined') return;
-  window.icons = window.icons || {};
-  for (const k of Object.keys(window.iconsV2)) {
-    if (!(k in window.icons)) window.icons[k] = window.iconsV2[k];
-  }
-})();
-`;
-
-fs.writeFileSync(OUT, out, 'utf8');
-console.log('Wrote ' + OUT + ' with ' + names.length + ' icons' + (dynamic ? (' (' + dynamic + ' skipped)') : ''));
+fs.writeFileSync(OUT, `// js/icons.js: GENERATED by scripts/gen-icons.js from the VaultWares Redesign icons, do not edit by hand.
+// Each function returns an inline SVG; it takes the colour of the text around it.
+window.icons = {
+${Object.keys(icons).sort().map(line).join('')}};
+`);
+console.log(`Wrote ${OUT} with ${Object.keys(icons).length} icons`);

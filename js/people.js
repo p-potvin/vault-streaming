@@ -85,7 +85,7 @@
         const rated = movie.rating && movie.rating !== '—';
         const year = movie.year && movie.year !== '—' ? movie.year : tr('workUndated', 'Announced');
         b.innerHTML = `<span class="work-poster thumbnail-container"><img alt="" loading="lazy" src="${esc(movie.poster || PLACEHOLDER)}" onerror="this.onerror=null;this.src='${PLACEHOLDER}'">${
-            rated ? `<span class="work-rating">${window.icons.star('', 'width:10px;height:10px;', 'currentColor', 'currentColor')} ${esc(movie.rating)}</span>` : ''}${
+            rated ? `<span class="work-rating">${window.icons.starFilled('', 'width:12px;height:12px;')} ${esc(movie.rating)}</span>` : ''}${
             saved ? `<span class="work-saved" title="${esc(tr('inWatchlist', 'In your watchlist'))}">${icon('checkmark', 'width:11px;height:11px;')}</span>` : ''}</span>
             <span class="work-title">${esc(movie.title)}</span>
             <span class="work-meta">${esc(year)} · ${esc(movie.media_type === 'tv' ? tr('kindSeries', 'Series') : tr('kindMovie', 'Movie'))}</span>

@@ -4,7 +4,7 @@ Read this first every session; update it before you stop. Keep it under about 20
 `docs/state/SESSIONS.md` (newest first) or a dated file under `docs/state/`. Hard rules are in `AGENTS.md`.
 
 Owner: agents
-Last updated: Sat, 26 Dec 2026 06:10 (Claude Opus 5.6: neutral names, saved posters, 2.41.0)
+Last updated: Sat, 26 Dec 2026 12:30 (Claude Opus 5.6: the VaultWares Redesign, 2.42.0)
 
 ## Mandate
 
@@ -15,7 +15,7 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## Live now
 
-- **Web server on Clopeux-Desktop**: 2.40.0 since Thu, 24 Dec 2026 18:17 (page and OMDb season ratings checked there).
+- **Web server on Clopeux-Desktop**: 2.41.0 since Sat, 26 Dec 2026.
 - **Desktop installer** 2.40.1 built there on Sat, 26 Dec 2026, signed, not installed:
   `dist\vault-streaming-setup-2.40.1.exe`. Each `npm run dist` takes the next third number (`package.json` is not
   rewritten) and removes the installers before it (`scripts/build-installer.cjs`).
@@ -38,6 +38,13 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 - None.
 
 ## Lately (older ones: `docs/state/SESSIONS.md`)
+
+- **2.42.0** (branch `claude/redesign`, Sat, 26 Dec 2026): **the app wears the VaultWares Redesign** (michael's choice, Sat,
+  26 Dec 2026; rules in `DESIGN.md`). `css/index.css` loads `vaultwares-themes/vaultwares-redesign/redesign.css`; the
+  `--vault-*`, `--vt-*` and `--console-*` names are gone, colours come from `--vwr-*` only. The player's base rules moved from
+  the old theme into `css/player.css`. `js/icons.js` is generated from the theme's icons (`js/icons.v2.js` removed).
+  Labels are in normal case, provider pills are plain chips, public ratings are gold, the page no longer asks Google for fonts.
+  **Not changed:** the native iPhone app (`ios/VaultStreaming/Theme.swift`); its web screens follow the server.
 
 - **2.41.0** (branch `claude/neutral-terms-and-ui`, Sat, 26 Dec 2026 06:10): **no outside service is named in the app any more** (michael, Sat,
   26 Dec 2026): screens, logs, file names, functions, ids and channels say Catalog, Trailer, Ratings, Debrid, Backup debrid,

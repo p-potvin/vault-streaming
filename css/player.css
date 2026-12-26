@@ -1,3 +1,150 @@
+/* Base look of the player: bars, buttons, menus. The rest of this file adjusts it. */
+/* Redesigned Video Modal Controls Overlay */
+#video-modal {
+  background: var(--vwr-bg) !important;
+  border: 1px solid var(--vwr-line) !important;
+  box-shadow: var(--vwr-shadow) !important;
+  font-family: var(--vwr-font-text) !important;
+}
+
+#player-topbar {
+  background: var(--vwr-surface) !important;
+  border-bottom: 1px solid var(--vwr-line) !important;
+  padding: 8px 16px !important;
+}
+
+.player-title {
+  color: var(--vwr-muted) !important;
+  font-family: var(--vwr-font-text) !important;
+  font-size: 12px !important;
+}
+
+#custom-controls {
+  background: var(--vwr-surface) !important;
+  border-top: 1px solid var(--vwr-line) !important;
+  padding: 12px 16px !important;
+  font-family: var(--vwr-font-text) !important;
+}
+
+/* Control Buttons Redesign */
+.ctrl-btn,
+.ctrl-btn-sm {
+  background: var(--vwr-bg) !important;
+  border: 1px solid var(--vwr-line) !important;
+  color: var(--vwr-muted) !important;
+  border-radius: var(--vwr-radius-control) !important;
+  padding: 6px 10px !important;
+  font-family: var(--vwr-font-text) !important;
+  transition: all 0.15s ease-in-out !important;
+  cursor: pointer !important;
+}
+
+.ctrl-btn:hover,
+.ctrl-btn-sm:hover {
+  background: var(--vwr-raised) !important;
+  color: var(--vwr-title) !important;
+  border-color: var(--vwr-hover) !important;
+}
+
+.ctrl-btn:active,
+.ctrl-btn-sm:active {
+  transform: scale(0.95) !important;
+}
+
+/* Highlighted or Toggle Active Button states */
+.ctrl-btn.active,
+.ctrl-btn-sm.active {
+  border-color: var(--vwr-violet) !important;
+  color: var(--vwr-title) !important;
+  background: var(--vwr-raised) !important;
+}
+
+/* Volume control & sliders */
+.volume-slider-wrapper {
+  background: var(--vwr-surface) !important;
+  border: 1px solid var(--vwr-line) !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4) !important;
+}
+
+#volume-slider {
+  accent-color: var(--vwr-violet) !important;
+}
+
+/* Timeline & Progress Deck */
+#seek-bg {
+  background: var(--vwr-raised) !important;
+  height: 6px !important;
+  border-radius: var(--vwr-radius-control) !important;
+  overflow: hidden !important;
+}
+
+#seek-fill {
+  background: var(--vwr-violet) !important;
+  transition: background 0.15s !important;
+}
+
+#seek-area:hover #seek-bg {
+  background: var(--vwr-hover) !important;
+}
+
+/* Autoplay Switches Redesign */
+#autoplay-toggle-switch {
+  background-color: var(--vwr-raised) !important;
+  border: 1px solid var(--vwr-line) !important;
+  width: 38px !important;
+  height: 20px !important;
+}
+
+#autoplay-toggle-switch.active {
+  background-color: var(--vwr-violet) !important;
+  border-color: var(--vwr-violet) !important;
+}
+
+#autoplay-toggle-knob {
+  background-color: var(--vwr-text) !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4) !important;
+  width: 14px !important;
+  height: 14px !important;
+  top: 2px !important;
+  left: 2px !important;
+}
+
+#autoplay-toggle-switch.active #autoplay-toggle-knob {
+  transform: translateX(18px) !important;
+}
+
+/* Speed and CC Subtitle Dropdown Panels */
+#speed-menu,
+#subtitles-menu {
+  background: var(--vwr-surface) !important;
+  border: 1px solid var(--vwr-line) !important;
+  box-shadow: var(--vwr-shadow) !important;
+  border-radius: var(--vwr-radius-control) !important;
+  color: var(--vwr-muted) !important;
+}
+
+.speed-option,
+.subtitle-option,
+.subtitle-option-upload {
+  color: var(--vwr-muted) !important;
+  font-family: var(--vwr-font-text) !important;
+  font-size: 12px !important;
+}
+
+.speed-option:hover,
+.subtitle-option:hover,
+.subtitle-option-upload:hover {
+  background: var(--vwr-bg) !important;
+  color: var(--vwr-title) !important;
+}
+
+.speed-option.active,
+.subtitle-option.active {
+  color: var(--vwr-violet) !important;
+  font-weight: 600 !important;
+  background: var(--vwr-violet-soft) !important;
+}
+
 /* Video Player Modal */
 /* Idle state: 2s without mouse movement -> hide custom controls + cursor
    while the player is visible. JS sets body.player-idle. */
@@ -26,7 +173,7 @@ body.player-idle #video-modal .video-wrapper * {
   left: 0;
   right: 0;
   bottom: 0;
-  background: var(--vt-primary);
+  background: var(--vwr-bg);
   z-index: 10000;
   align-items: center;
   justify-content: center;
@@ -45,18 +192,17 @@ body.player-idle #video-modal .video-wrapper * {
   justify-content: space-between;
   padding: 0 12px;
   height: 44px;
-  background: linear-gradient(rgba(0, 0, 0, 0.7), transparent);
+  background: linear-gradient(var(--vwr-media-scrim), transparent);
   pointer-events: none;
   opacity: 0;
   transition: opacity 0.3s ease;
 }
 
 #player-topbar .player-title {
-  font-family: var(--font-display);
-  font-size: 13px;
+  font-family: var(--vwr-font-text);
+  font-size: 14px;
   font-weight: 500;
-  color: #fff;
-  letter-spacing: 0.04em;
+  color: var(--vwr-title);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -73,19 +219,19 @@ body.player-idle #video-modal .video-wrapper * {
 .player-corner-btn {
   background: none;
   border: none;
-  color: rgba(255, 255, 255, 0.75);
+  color: var(--vwr-text);
   cursor: pointer;
   font-size: 18px;
   padding: 6px 8px;
-  border-radius: 4px;
+  border-radius: var(--vwr-radius-control);
   line-height: 1;
   transition: color 0.2s, background 0.2s;
   transform: none !important;
 }
 
 .player-corner-btn:hover {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.12);
+  color: var(--vwr-title);
+  background: var(--vwr-raised);
   box-shadow: none;
 }
 
@@ -129,7 +275,7 @@ body.player-idle #video-modal .video-wrapper * {
   left: 0;
   width: 100%;
   padding: 16px 20px;
-  background: linear-gradient(transparent, rgba(7, 8, 10, 0.95));
+  background: linear-gradient(transparent, var(--vwr-surface));
   opacity: 0;
   transition: opacity 0.3s ease;
   display: flex;
@@ -171,9 +317,9 @@ body.player-idle #video-modal .video-wrapper * {
 }
 
 .seek-time-lbl {
-  font-size: 11px;
-  font-family: var(--vault-font-mono), monospace;
-  color: rgba(255, 255, 255, 0.8);
+  font-size: 12px;
+  font-family: var(--vwr-font-text);
+  color: var(--vwr-text);
   font-variant-numeric: tabular-nums;
   min-width: 7ch;   /* "0:00:00": the seek bar keeps its width */
   text-align: center;
@@ -250,16 +396,16 @@ body.titlebar-hovered #video-modal #player-topbar {
 .speed-option:hover,
 .subtitle-option:hover,
 .subtitle-option-upload:hover {
-  background: var(--vault-hover) !important;
-  color: var(--vault-accent) !important;
+  background: var(--vwr-raised) !important;
+  color: var(--vwr-violet) !important;
 }
 
 /* Center loading screen */
 .spinner {
   width: 48px;
   height: 48px;
-  border: 2px solid var(--vault-border);
-  border-top: 2px solid var(--vault-accent);
+  border: 2px solid var(--vwr-line);
+  border-top: 2px solid var(--vwr-violet);
   border-radius: 50%;
   animation: spin 1s cubic-bezier(0.5, 0, 0.5, 1) infinite;
   margin-bottom: 24px;
@@ -286,11 +432,10 @@ body.titlebar-hovered #video-modal #player-topbar {
   right: 0;
   bottom: 0;
   font-size: 14px;
-  font-family: var(--font-body);
+  font-family: var(--vwr-font-text);
   font-weight: 400;
-  letter-spacing: 0.05em;
-  color: var(--vault-gold-muted);
-  background: var(--vt-primary);
+  color: var(--vwr-violet);
+  background: var(--vwr-bg);
   z-index: 100;
 }
 
@@ -302,9 +447,9 @@ body.titlebar-hovered #video-modal #player-topbar {
   left: auto;
   width: 400px;
   height: 225px;
-  background: var(--vt-surface-alt);
-  border: 1px solid var(--vault-border);
-  box-shadow: 0 15px 45px rgba(0, 0, 0, 0.85);
+  background: var(--vwr-raised);
+  border: 1px solid var(--vwr-line);
+  box-shadow: var(--vwr-shadow);
   border-radius: 0;
   z-index: 9999;
   cursor: pointer;
@@ -316,7 +461,7 @@ body.titlebar-hovered #video-modal #player-topbar {
   left: 0;
   width: 100%;
   height: 100%;
-  background: rgba(7, 8, 10, 0.5);
+  background: color-mix(in srgb, var(--vwr-media) 50%, transparent);
   display: none;
   align-items: center;
   justify-content: center;
@@ -334,9 +479,9 @@ body.titlebar-hovered #video-modal #player-topbar {
   padding: 0;
   flex: 0 0 auto;
   pointer-events: auto;
-  background: rgba(15, 17, 23, 0.85);
-  border: 1px solid var(--vault-border);
-  color: #fff;
+  background: var(--vwr-media-scrim);
+  border: 1px solid var(--vwr-line);
+  color: var(--vwr-title);
   font-size: 14px;
   width: 36px;
   height: 36px;
@@ -350,9 +495,9 @@ body.titlebar-hovered #video-modal #player-topbar {
 }
 
 .pip-ctrl-btn:hover {
-  background: var(--vault-accent);
-  color: #000;
-  border-color: var(--vault-accent);
+  background: var(--vs-act);
+  color: var(--vwr-on-violet);
+  border-color: var(--vwr-violet);
   transform: scale(1.1);
 }
 
@@ -396,9 +541,9 @@ body.titlebar-hovered #video-modal #player-topbar {
 #seek-time-row {
   display: flex;
   justify-content: space-between;
-  color: rgba(255, 255, 255, 0.6);
-  font-size: 10px;
-  font-family: var(--font-body);
+  color: var(--vwr-muted);
+  font-size: 12px;
+  font-family: var(--vwr-font-text);
   padding: 2px 2px 0;
   pointer-events: none;
   user-select: none;
@@ -407,18 +552,18 @@ body.titlebar-hovered #video-modal #player-topbar {
 /* Customizable HTML5 Video Subtitles */
 video::cue {
   font-size: var(--sub-font-size, 20px);
-  font-family: var(--font-body), sans-serif;
-  background-color: rgba(0, 0, 0, 0.75);
-  color: #ffffff;
+  font-family: var(--vwr-font-text), sans-serif;
+  background-color: var(--vwr-media-scrim);
+  color: var(--vwr-title);
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
-  border-radius: 4px;
+  border-radius: var(--vwr-radius-control);
 }
 
 /* Shrink subtitles in Picture-in-Picture: the mini player is a fraction of the
    size, so the full-size cue font is oversized. The variable cascades from the
    modal down to the <video> and is picked up by ::cue. */
 #video-modal.minimized {
-  --sub-font-size: 11px;
+  --sub-font-size: 12px;
 }
 
 /* player control icon size */
@@ -429,45 +574,44 @@ video::cue {
   font-size: 26px;
   cursor: pointer;
   padding: 6px 10px;
-  border-radius: 4px;
+  border-radius: var(--vwr-radius-control);
   line-height: 1;
   transition: color 0.2s, background 0.2s;
   transform: none !important;
 }
 
 .ctrl-btn:hover {
-  color: var(--vault-accent);
-  background: rgba(255, 255, 255, 0.08);
+  color: var(--vwr-violet);
+  background: var(--vwr-raised);
   box-shadow: none;
 }
 
 .ctrl-btn-sm {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  color: rgba(255, 255, 255, 0.85);
+  background: color-mix(in srgb, var(--vwr-raised) 50%, transparent);
+  border: 1px solid var(--vwr-line);
+  color: var(--vwr-text);
   font-size: 14px;
   cursor: pointer;
   padding: 5px 10px;
-  border-radius: 4px;
+  border-radius: var(--vwr-radius-control);
   line-height: 1;
-  font-family: var(--font-body);
+  font-family: var(--vwr-font-text);
   font-weight: 600;
-  letter-spacing: 0.04em;
   transition: color 0.2s, background 0.2s, border-color 0.2s;
   transform: none !important;
 }
 
 .ctrl-btn-sm:hover {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.15);
-  border-color: rgba(255, 255, 255, 0.3);
+  color: var(--vwr-title);
+  background: var(--vwr-hover);
+  border-color: var(--vwr-line-strong);
   box-shadow: none;
 }
 
 .ctrl-btn-sm.active {
-  color: var(--vault-accent);
-  border-color: var(--vault-accent);
-  background: rgba(116, 177, 190, 0.1);
+  color: var(--vwr-violet);
+  border-color: var(--vwr-violet);
+  background: var(--vwr-violet-soft);
 }
 
 /* ── Hand-off from the source-search dialog to the player ──────────────────
@@ -483,13 +627,11 @@ video::cue {
   align-items: center;
   justify-content: center;
   gap: 14px;
-  background: #000;
+  background: var(--vwr-media);
   z-index: 5;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--vault-slate, #a394cc);
+  font-family: var(--vwr-font-text);
+  font-size: 12px;
+  color: var(--vwr-muted);
 }
 
 #video-modal.preparing #player-preparing { display: flex; }
@@ -497,8 +639,8 @@ video::cue {
 .player-preparing-spinner {
   width: 34px;
   height: 34px;
-  border: 2px solid rgba(255, 255, 255, 0.15);
-  border-top-color: var(--vault-accent);
+  border: 2px solid var(--vwr-line);
+  border-top-color: var(--vwr-violet);
   border-radius: 50%;
   animation: vw-preparing-spin 0.9s linear infinite;
 }
@@ -521,11 +663,9 @@ video::cue {
 }
 
 #btn-episodes .ctrl-btn-label {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  font-family: var(--vwr-font-text);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 /* prev / next hover preview */
@@ -537,10 +677,10 @@ video::cue {
   width: 240px;
   flex-direction: column;
   overflow: hidden;
-  border-radius: 6px;
-  border: 1px solid var(--vault-accent);
-  background: var(--vault-console-bg);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  border-radius: var(--vwr-radius-control);
+  border: 1px solid var(--vwr-violet);
+  background: var(--vwr-bg);
+  box-shadow: var(--vwr-shadow);
   pointer-events: none;
 }
 
@@ -555,26 +695,24 @@ video::cue {
 
 .series-nav-preview .snp-label,
 #up-next-card .unc-kicker {
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--vault-accent);
+  font-family: var(--vwr-font-text);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--vwr-violet);
 }
 
 .series-nav-preview .snp-title,
 #up-next-card .unc-title {
-  font-size: 12.5px;
-  font-weight: 700;
-  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--vwr-title);
   margin-top: 2px;
 }
 
 .series-nav-preview .snp-meta,
 #up-next-card .unc-meta {
-  font-size: 10px;
-  color: rgba(255, 255, 255, 0.6);
+  font-size: 12px;
+  color: var(--vwr-muted);
   margin-top: 2px;
 }
 
@@ -589,11 +727,11 @@ video::cue {
   display: flex;
   width: min(460px, calc(100% - 40px));
   overflow: hidden;
-  border-radius: 8px;
-  border: 1px solid var(--vault-border);
-  background: color-mix(in srgb, var(--vault-console-bg) 92%, transparent);
+  border-radius: var(--vwr-radius-card);
+  border: 1px solid var(--vwr-line);
+  background: color-mix(in srgb, var(--vwr-bg) 92%, transparent);
   backdrop-filter: blur(8px);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
+  box-shadow: var(--vwr-shadow);
   opacity: 0;
   transform: translateX(16px);
   pointer-events: none;
@@ -613,8 +751,8 @@ video::cue {
   object-fit: cover;
   align-self: center;
   margin: 10px 0 10px 10px;
-  border-radius: 5px;
-  background: #111;
+  border-radius: var(--vwr-radius-control);
+  background: var(--vwr-media);
 }
 
 #up-next-card .unc-body {
@@ -626,9 +764,9 @@ video::cue {
 }
 
 #up-next-card .unc-overview {
-  font-size: 10.5px;
+  font-size: 12px;
   line-height: 1.4;
-  color: rgba(255, 255, 255, 0.72);
+  color: var(--vwr-text);
   margin-top: 4px;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -646,15 +784,14 @@ video::cue {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: var(--vault-accent);
-  color: var(--vt-primary);
+  background: var(--vs-act);
+  color: var(--vwr-on-violet);
   border: none;
-  border-radius: 4px;
+  border-radius: var(--vwr-radius-control);
   padding: 6px 12px;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  font-weight: 800;
-  text-transform: uppercase;
+  font-family: var(--vwr-font-text);
+  font-size: 12px;
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -662,10 +799,10 @@ video::cue {
   padding: 0;   /* the app's button padding left no room: the icon shrank to nothing */
   flex-shrink: 0;
   width: 28px;
-  border: 1px solid var(--vault-border);
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.06);
-  color: #fff;
+  border: 1px solid var(--vwr-line);
+  border-radius: var(--vwr-radius-control);
+  background: var(--vwr-raised);
+  color: var(--vwr-title);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -681,20 +818,19 @@ video::cue {
 #up-next-card.unc-loading { align-items: center; }
 #up-next-card.unc-loading .unc-body { padding-right: 4px; }
 #up-next-card.unc-loading .unc-still { width: 150px; }
-#up-next-card .unc-status { font-size: 11px; color: rgba(255, 255, 255, 0.85); margin-top: 4px; }
-#up-next-card .unc-detail { font-size: 10px; color: rgba(255, 255, 255, 0.55); margin-top: 2px; overflow-wrap: anywhere; }
+#up-next-card .unc-status { font-size: 12px; color: var(--vwr-text); margin-top: 4px; }
+#up-next-card .unc-detail { font-size: 12px; color: var(--vwr-muted); margin-top: 2px; overflow-wrap: anywhere; }
 #up-next-card .unc-detail:empty { display: none; }
 #up-next-card .unc-choose {
   margin-top: 6px;
   padding: 0;
   background: none;
   border: none;
-  color: var(--vault-accent);
-  font-family: var(--font-sans);
-  font-size: 10.5px;
+  color: var(--vwr-violet);
+  font-family: var(--vwr-font-text);
+  font-size: 12px;
   font-weight: 600;
   text-transform: none;
-  letter-spacing: 0;
   text-decoration: underline dotted;
   text-underline-offset: 3px;
 }
@@ -706,16 +842,16 @@ video::cue {
 }
 #up-next-card .unc-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
 #up-next-card .unc-ring circle { fill: none; stroke-width: 3; }
-#up-next-card .unc-ring-track { stroke: rgba(255, 255, 255, 0.12); }
+#up-next-card .unc-ring-track { stroke: var(--vwr-muted); }
 #up-next-card .unc-ring-fill {
-  stroke: var(--vault-accent);
+  stroke: var(--vwr-violet);
   stroke-linecap: round;
   stroke-dasharray: 25 100;
   transition: stroke-dasharray 0.4s ease;
 }
 #up-next-card .unc-ring:not(.determinate) svg { animation: vw-preparing-spin 0.9s linear infinite; }
 #up-next-card.error .unc-ring { display: none; }
-#up-next-card.error .unc-status { color: var(--vault-signal-alert, #FF6B7A); }
+#up-next-card.error .unc-status { color: var(--vwr-danger); }
 #up-next-card .unc-cancel {
   position: absolute;
   top: 6px;
@@ -728,10 +864,10 @@ video::cue {
   justify-content: center;
   background: transparent;
   border: none;
-  color: rgba(255, 255, 255, 0.6);
+  color: var(--vwr-muted);
   cursor: pointer;
 }
-#up-next-card .unc-cancel:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
+#up-next-card .unc-cancel:hover { color: var(--vwr-title); background: var(--vwr-raised); }
 #up-next-card .unc-cancel svg { flex-shrink: 0; }
 
 /* Episodes panel: a drawer on the right, from the very top of the app down to the player's control bar. Fixed, not
@@ -746,7 +882,7 @@ body.episodes-panel-open .titlebar { -webkit-app-region: no-drag; }
   position: absolute;
   inset: 0;   /* bottom: the control bar's height, set by js/player/series-controls.js */
   z-index: 201;
-  background: rgba(0, 0, 0, 0.35);
+  background: color-mix(in srgb, var(--vwr-media) 35%, transparent);
   opacity: 0;
   visibility: hidden;
   transition: opacity 0.25s ease, visibility 0.25s;
@@ -764,9 +900,9 @@ body.episodes-panel-open #episodes-shade { opacity: 1; visibility: visible; }
   width: min(380px, 85%);
   display: flex;
   flex-direction: column;
-  background: color-mix(in srgb, var(--vault-console-bg) 94%, transparent);
+  background: color-mix(in srgb, var(--vwr-bg) 94%, transparent);
   backdrop-filter: blur(10px);
-  border-left: 1px solid var(--vault-border);
+  border-left: 1px solid var(--vwr-line);
   transform: translateX(100%);
   visibility: hidden;
   transition: transform 0.25s ease, visibility 0.25s;
@@ -787,17 +923,17 @@ body.episodes-panel-open #episodes-shade { opacity: 1; visibility: visible; }
   align-items: center;
   padding: 12px;
   padding-top: calc(12px + env(titlebar-area-height, 0px));   /* under the window's own buttons */
-  border-bottom: 1px solid var(--vault-border);
+  border-bottom: 1px solid var(--vwr-line);
 }
 
 #episodes-panel .ep-panel-season {
   flex: 1;
-  background: var(--vt-primary);
-  color: var(--vault-text);
-  border: 1px solid var(--vault-border);
-  border-radius: 4px;
+  background: var(--vwr-bg);
+  color: var(--vwr-text);
+  border: 1px solid var(--vwr-line);
+  border-radius: var(--vwr-radius-control);
   padding: 6px 8px;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 #episodes-panel .ep-panel-close {
@@ -805,10 +941,10 @@ body.episodes-panel-open #episodes-shade { opacity: 1; visibility: visible; }
   flex-shrink: 0;
   width: 30px;
   height: 30px;
-  border: 1px solid var(--vault-border);
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.06);
-  color: #fff;
+  border: 1px solid var(--vwr-line);
+  border-radius: var(--vwr-radius-control);
+  background: var(--vwr-raised);
+  color: var(--vwr-title);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -825,15 +961,15 @@ body.episodes-panel-open #episodes-shade { opacity: 1; visibility: visible; }
 #episodes-panel .ep-panel-empty {
   padding: 20px;
   text-align: center;
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.6);
+  font-size: 13px;
+  color: var(--vwr-muted);
 }
 
 #episodes-panel .ep-panel-row {
   padding: 6px;
   border: 1px solid transparent;
-  border-radius: 6px;
-  color: #fff;
+  border-radius: var(--vwr-radius-control);
+  color: var(--vwr-title);
 }
 
 #episodes-panel .ep-panel-play {
@@ -849,11 +985,11 @@ body.episodes-panel-open #episodes-shade { opacity: 1; visibility: visible; }
   cursor: pointer;
 }
 
-#episodes-panel .ep-panel-row:hover { background: rgba(255, 255, 255, 0.06); }
+#episodes-panel .ep-panel-row:hover { background: var(--vwr-raised); }
 
 #episodes-panel .ep-panel-row.current {
-  border-color: var(--vault-accent);
-  background: color-mix(in srgb, var(--vault-accent) 12%, transparent);
+  border-color: var(--vwr-violet);
+  background: color-mix(in srgb, var(--vwr-violet) 12%, transparent);
 }
 #episodes-panel .ep-panel-row.current .ep-panel-play { cursor: default; }
 
@@ -862,9 +998,9 @@ body.episodes-panel-open #episodes-shade { opacity: 1; visibility: visible; }
   width: 120px;
   flex-shrink: 0;
   aspect-ratio: 16 / 9;
-  border-radius: 4px;
+  border-radius: var(--vwr-radius-control);
   overflow: hidden;
-  background: #111;
+  background: var(--vwr-media);
 }
 
 #episodes-panel .ep-panel-thumb img {
@@ -880,16 +1016,16 @@ body.episodes-panel-open #episodes-shade { opacity: 1; visibility: visible; }
   right: 0;
   bottom: 0;
   height: 3px;
-  background: rgba(255, 255, 255, 0.25);
+  background: var(--vwr-hover);
 }
 
 #episodes-panel .ep-panel-bar > span {
   display: block;
   height: 100%;
-  background: var(--vault-accent);
+  background: var(--vs-act);
 }
 
-#episodes-panel .ep-panel-row.watched .ep-panel-bar > span { background: var(--vault-signal-online); }
+#episodes-panel .ep-panel-row.watched .ep-panel-bar > span { background: var(--vwr-success); }
 
 #episodes-panel .ep-panel-text {
   flex: 1;
@@ -900,23 +1036,21 @@ body.episodes-panel-open #episodes-shade { opacity: 1; visibility: visible; }
 }
 
 #episodes-panel .ep-panel-num {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 700;
-  color: var(--vault-accent);
+  font-family: var(--vwr-font-text);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--vwr-violet);
 }
 
-#episodes-panel .ep-panel-check { color: var(--vault-signal-online); }
+#episodes-panel .ep-panel-check { color: var(--vwr-success); }
 
 #episodes-panel .ep-panel-now {
   margin-left: 4px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: #fff;
+  color: var(--vwr-title);
 }
 
 #episodes-panel .ep-panel-name {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -924,8 +1058,8 @@ body.episodes-panel-open #episodes-shade { opacity: 1; visibility: visible; }
 }
 
 #episodes-panel .ep-panel-meta {
-  font-size: 10px;
-  color: rgba(255, 255, 255, 0.55);
+  font-size: 12px;
+  color: var(--vwr-muted);
 }
 
 #episodes-panel .ep-panel-ratings {
@@ -936,10 +1070,10 @@ body.episodes-panel-open #episodes-shade { opacity: 1; visibility: visible; }
 }
 
 #episodes-panel .ep-panel-public {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  font-weight: 700;
-  color: var(--vault-accent);
+  font-family: var(--vwr-font-text);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--vwr-violet);
 }
 
 #episodes-panel .ep-panel-overview {
@@ -948,13 +1082,12 @@ body.episodes-panel-open #episodes-shade { opacity: 1; visibility: visible; }
   -webkit-line-clamp: 2;
   overflow: hidden;
   margin: 6px 0 0;
-  font-family: var(--font-body);
-  font-size: 11px;
+  font-family: var(--vwr-font-text);
+  font-size: 12px;
   font-weight: 400;
   line-height: 1.45;
-  letter-spacing: normal;
   text-transform: none;
-  color: rgba(255, 255, 255, 0.75);
+  color: var(--vwr-text);
 }
 #episodes-panel .ep-panel-row.expanded .ep-panel-overview { display: block; }
 
@@ -963,11 +1096,10 @@ body.episodes-panel-open #episodes-shade { opacity: 1; visibility: visible; }
   border: none;
   background: transparent;
   box-shadow: none;
-  font-family: var(--font-body);
-  font-size: 11px;
+  font-family: var(--vwr-font-text);
+  font-size: 12px;
   text-transform: none;
-  letter-spacing: normal;
-  color: var(--vault-accent);
+  color: var(--vwr-violet);
   cursor: pointer;
 }
 #episodes-panel .ep-panel-more:hover { text-decoration: underline; }
@@ -978,5 +1110,5 @@ body.episodes-panel-open #episodes-shade { opacity: 1; visibility: visible; }
   #episodes-panel .ep-panel-more { min-height: 36px; }
   #episodes-panel .ep-panel-rate { height: 36px; padding: 0 12px; }
   #episodes-panel .my-rating-pick,
-  #episodes-panel .my-rating-clear { min-width: 36px; height: 36px; font-size: 13px; }
+  #episodes-panel .my-rating-clear { min-width: 36px; height: 36px; font-size: 14px; }
 }

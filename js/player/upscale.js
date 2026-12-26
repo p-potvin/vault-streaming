@@ -49,7 +49,7 @@ function upscaleSetStatus(txt, color) {
         : '';
     const safe = window.escapeHtml ? window.escapeHtml(String(txt)) : String(txt);
     badge.innerHTML = arrow + safe;
-    badge.style.background = color || 'rgba(0,0,0,0.65)';
+    badge.style.background = color || 'var(--vwr-media-scrim)';
 }
 
 async function startUpscaleMode() {
@@ -68,10 +68,10 @@ async function startUpscaleMode() {
     if (!badge) {
         badge = document.createElement('div');
         badge.id = 'upscale-badge';
-        badge.style.cssText = 'position:absolute;top:52px;left:12px;z-index:210;padding:3px 8px;border-radius:4px;font-size:10px;font-family:var(--font-body);font-weight:700;letter-spacing:0.06em;color:#fff;pointer-events:none;background:rgba(0,0,0,0.65);';
+        badge.style.cssText = 'position:absolute;top:52px;left:12px;z-index:210;padding:3px 8px;border-radius:var(--vwr-radius-control);font-size:12px;font-family:var(--vwr-font-text);font-weight:600;color:var(--vwr-title);pointer-events:none;background:var(--vwr-media-scrim);';
         el('video-modal').appendChild(badge);
     }
-    upscaleSetStatus('AI upscaling  ·  initializing…', '#1a1a2e');
+    upscaleSetStatus('AI upscaling  ·  initializing…', 'var(--vwr-surface)');
 
     let rawPath = decodeURIComponent(upscaleOrigSrc.replace(/^file:\/\/\//, '').replace(/\//g, '\\'));
     rawPath = rawPath.replace(/^([A-Za-z])%3A/, '$1:');
@@ -81,9 +81,9 @@ async function startUpscaleMode() {
 
     window.electronAPI.onUpscaleStatus(({ type, chunk, chunkStart, fps, width, height, duration, error }) => {
         if (type === 'init') {
-            upscaleSetStatus(`AI upscaling  ·  ${width}×${height} → ${width*2}×${height*2}  ·  buffering…`, '#0d1117');
+            upscaleSetStatus(`AI upscaling  ·  ${width}×${height} → ${width*2}×${height*2}  ·  buffering…`, 'var(--vwr-surface)');
         } else if (type === 'processing') {
-            upscaleSetStatus(`AI upscaling  ·  ${chunk} frames  ·  buffering…`, '#0d1117');
+            upscaleSetStatus(`AI upscaling  ·  ${chunk} frames  ·  buffering…`, 'var(--vwr-surface)');
         } else if (type === 'done') {
             // "done" with zero chunks means the encoder produced nothing (e.g.
             // AI upscaling SDK unavailable). endOfStream() here would throw the
@@ -115,7 +115,7 @@ async function startUpscaleMode() {
 
     window.electronAPI.onUpscaleChunk(({ chunk, buffer }) => {
         upscaleChunkCount++;
-        upscaleSetStatus(`AI upscaling  ·  buf ${upscaleChunkCount} chunk(s)`, '#0d3349');
+        upscaleSetStatus(`AI upscaling  ·  buf ${upscaleChunkCount} chunk(s)`, 'var(--vwr-surface)');
         const ab = buffer instanceof ArrayBuffer ? buffer : buffer.buffer || Buffer.from(buffer).buffer;
         upscaleQueue.push(ab);
         upscaleFlushQueue();

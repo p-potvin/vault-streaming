@@ -34,14 +34,14 @@ window.renderFavorites = async function (useCache = false) {
     }
 
     if (cleaned.length === 0) {
-        const starIcon = window.icons ? window.icons.star('', 'width: 48px; height: 48px; margin-bottom: 12px; display: inline-block;', 'none', 'var(--vault-gold)') : '';
+        const starIcon = window.icons ? window.icons.star('', 'width: 48px; height: 48px; margin-bottom: 12px; display: inline-block; color: var(--vwr-violet);') : '';
         grid.innerHTML = `
             <div class="empty-state">
                ${starIcon}
-               <h3 style="color:#fff; font-family:var(--font-mono); font-size:15px; margin-bottom:8px; font-weight:700;">
-                   ${t.noFavoritesYet || 'No Favorites Yet'}
+               <h3 style="color:var(--vwr-title); font-size: 18px; margin-bottom:8px; ">
+                   ${t.noFavoritesYet || 'No favorites yet'}
                </h3>
-               <p style="color:var(--vault-slate); font-family:var(--font-body); font-size:12px; max-width:320px; margin:0 auto;">
+               <p style="color:var(--vwr-muted); font-family:var(--vwr-font-text); font-size:13px; max-width:320px; margin:0 auto;">
                    ${t.noFavoritesYetDesc || 'Click the star icon on any video or image in your Vault to save it here.'}
                </p>
             </div>`;
@@ -51,7 +51,7 @@ window.renderFavorites = async function (useCache = false) {
     }
 
     if (!useCache || !window.favoriteLocalItems) {
-        grid.innerHTML = `<div style="grid-column:1/-1; text-align:center; color:var(--vault-slate); padding:40px 0;"><div class="spinner" style="margin:0 auto 12px;"></div>${t.loadingFavorites || 'Loading favorites...'}</div>`;
+        grid.innerHTML = `<div style="grid-column:1/-1; text-align:center; color:var(--vwr-muted); padding:40px 0;"><div class="spinner" style="margin:0 auto 12px;"></div>${t.loadingFavorites || 'Loading favorites...'}</div>`;
         let scanned = [];
         try {
             scanned = (await window.electronAPI.scanSpecificFiles(cleaned)) || [];
@@ -103,7 +103,7 @@ window.renderFavorites = async function (useCache = false) {
     let noticeHtml = '';
     if (window._favoritesMissingCount > 0) {
         const n = window._favoritesMissingCount;
-        noticeHtml = `<div style="grid-column:1/-1; padding:8px 12px; margin-bottom:8px; background:rgba(245,185,41,0.08); border:1px solid var(--vault-gold); border-radius:4px; font-size:11px; color:var(--vault-gold); font-family:var(--font-mono);">${n} missing favorite${n === 1 ? '' : 's'} pruned (file${n === 1 ? '' : 's'} moved or deleted).</div>`;
+        noticeHtml = `<div style="grid-column:1/-1; padding:8px 12px; margin-bottom:8px; background:var(--vwr-violet-soft); border:1px solid var(--vwr-violet); border-radius:var(--vwr-radius-control); font-size:12px; color:var(--vwr-violet); font-family:var(--vwr-font-text);">${n} missing favorite${n === 1 ? '' : 's'} pruned (file${n === 1 ? '' : 's'} moved or deleted).</div>`;
         window._favoritesMissingCount = 0;
     }
 
@@ -112,10 +112,10 @@ window.renderFavorites = async function (useCache = false) {
         grid.innerHTML = `${noticeHtml}
             <div class="empty-state">
                ${searchIcon}
-               <h3 style="color:#fff; font-family:var(--font-mono); font-size:15px; margin-bottom:8px; font-weight:700;">
+               <h3 style="color:var(--vwr-title); font-size: 18px; margin-bottom:8px; ">
                    ${t.noItemsFound || 'No items found'}
                </h3>
-               <p style="color:var(--vault-slate); font-family:var(--font-body); font-size:12px; max-width:320px; margin:0 auto;">
+               <p style="color:var(--vwr-muted); font-family:var(--vwr-font-text); font-size:13px; max-width:320px; margin:0 auto;">
                    ${t.adjustFiltersFavorites || 'Adjust your search filters.'}
                </p>
             </div>`;
@@ -142,14 +142,14 @@ window.renderLibrary = async function (useCache = false) {
     const t = window.translations[window.currentLang === 'fr' ? 'fr' : 'en'] || {};
 
     if (!hasLibrary) {
-        const libIcon = window.icons ? window.icons.library('', 'width: 48px; height: 48px; margin-bottom: 12px; display: inline-block; stroke: var(--vault-gold);') : '';
+        const libIcon = window.icons ? window.icons.library('', 'width: 48px; height: 48px; margin-bottom: 12px; display: inline-block; stroke: var(--vwr-violet);') : '';
         grid.innerHTML = `
             <div class="empty-state">
                ${libIcon}
-               <h3 style="color: #fff; font-family: var(--font-mono); font-size: 15px; margin-bottom: 8px; font-weight: 700;">
-                   ${t.libraryEmpty || 'Your Library is Empty'}
+               <h3 style="color: var(--vwr-title); font-size: 18px; margin-bottom: 8px; ">
+                   ${t.libraryEmpty || 'Your library is empty'}
                </h3>
-               <p style="color: var(--vault-slate); font-family: var(--font-body); font-size: 12px; max-width: 320px; margin: 0 auto;">
+               <p style="color: var(--vwr-muted); font-family: var(--vwr-font-text); font-size: 13px; max-width: 320px; margin: 0 auto;">
                    ${t.libraryEmptyDesc || 'Add films or series to your library from the Movies/Series tab.'}
                </p>
             </div>
@@ -203,10 +203,10 @@ window.renderLibrary = async function (useCache = false) {
         grid.innerHTML = `
             <div class="empty-state">
                ${searchIcon}
-               <h3 style="color: #fff; font-family: var(--font-mono); font-size: 15px; margin-bottom: 8px; font-weight: 700;">
+               <h3 style="color: var(--vwr-title); font-size: 18px; margin-bottom: 8px; ">
                    ${t.noItemsFound || 'No items found'}
                </h3>
-               <p style="color: var(--vault-slate); font-family: var(--font-body); font-size: 12px; max-width: 320px; margin: 0 auto;">
+               <p style="color: var(--vwr-muted); font-family: var(--vwr-font-text); font-size: 13px; max-width: 320px; margin: 0 auto;">
                    ${t.adjustFiltersFavorites || 'Adjust your search filters.'}
                </p>
             </div>
@@ -217,7 +217,7 @@ window.renderLibrary = async function (useCache = false) {
     filteredLibrary.forEach(movie => {
         const card = document.createElement('div');
         card.className = 'file-card catalog-movie-card in-library';
-        card.style.cssText = 'cursor: pointer; background: var(--vault-warm-card); border: 1.5px solid var(--vault-console-gold); border-radius: 6px; box-shadow: 0 0 12px rgba(214, 164, 65, 0.35); position: relative;';
+        card.style.cssText = 'cursor: pointer; background: var(--vwr-surface); border: 1.5px solid var(--vwr-violet); border-radius: var(--vwr-radius-control); box-shadow: none; position: relative;';
 
         card.addEventListener('click', async () => {
             try {
@@ -275,22 +275,22 @@ window.renderLibrary = async function (useCache = false) {
         const movieSvg = window.icons ? window.icons.movie('', 'width:11px; height:11px; display:inline-block;') : '';
 
         card.innerHTML = `
-            <div class="thumbnail-container" style="position:relative; background:#111; width: 100%; border-top-left-radius: 5px; border-top-right-radius: 5px; overflow: hidden;">
-               <button onclick="event.stopPropagation(); window.showMediaDetails(${JSON.stringify(movie).replace(/"/g, '&quot;')})" style="position: absolute; top: 8px; left: 8px; border: none; background: rgba(0,0,0,0.8); color: var(--vault-gold); font-family: var(--font-mono); font-size: 10px; font-weight: 800; padding: 4px 6.5px; border-radius: 4px; cursor: pointer; display: flex; align-items: center; justify-content: center; z-index: 10; border: 1px solid var(--vault-gold); transition: all 0.2s;" title="${isTV ? t.browseSeasons : t.streamMovie}">
+            <div class="thumbnail-container" style="position:relative; background:var(--vwr-media); width: 100%; border-top-left-radius: 5px; border-top-right-radius: 5px; overflow: hidden;">
+               <button onclick="event.stopPropagation(); window.showMediaDetails(${JSON.stringify(movie).replace(/"/g, '&quot;')})" style="position: absolute; top: 8px; left: 8px; border: none; background: var(--vwr-media-scrim); color: var(--vwr-violet); font-family: var(--vwr-font-text); font-size: 12px; font-weight: 600; padding: 4px 6.5px; border-radius: var(--vwr-radius-control); cursor: pointer; display: flex; align-items: center; justify-content: center; z-index: 10; border: 1px solid var(--vwr-violet); transition: all 0.2s;" title="${isTV ? t.browseSeasons : t.streamMovie}">
                   ${isTV ? tvSvg : movieSvg}
                </button>
                <img class="thumbnail" src="${movie.poster}" alt="${window.escapeHtml(movie.title || movie.name)}" style="object-fit: cover; width:100%; height:100%; transition: opacity 0.25s ease;" onerror="this.src='data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMCIgaGVpZ2h0PSIyMCIgdmlld0JveD0iMCAwIDI0IDI0Ij48cmVjdCB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIGZpbGw9IiMxMTEiIHJ4PSIyIiByeT0iMiIvPjxyZWN0IHg9IjgiIHk9IjgiIHdpZHRoPSI4IiBoZWlnaHQ9IjgiIGZpbGw9IiM5OTkiIHJ4PSIyIiByeT0iMiIvPjwvc3ZnPg==';" />
             </div>
             <div class="filename-container" style="padding:12px; text-align:left;">
                <div class="card-badge-row">
-                  <div class="size-badge" style="background:var(--vault-accent); color:var(--vt-primary); font-weight:800; position:absolute; bottom: 8px; left: 8px; width: 28px; height: 28px; border-radius: 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 8.5px; line-height: 1.1; padding: 0; box-shadow: 0 2px 6px rgba(0,0,0,0.4); text-align: center;">
-                  <span>${window.icons ? window.icons.star('', 'width:10px;height:10px;', 'currentColor', 'currentColor') : '*'}</span>
-                  <span style="margin-top:-1px;">${movie.rating || '0.0'}</span>
+                  <div class="size-badge vs-score">
+                      <span>${window.icons ? window.icons.starFilled('', 'width:12px;height:12px;') : '*'}</span>
+                      <span>${movie.rating || '0.0'}</span>
                   </div>
                </div>
-               <div style="font-weight:700; font-size:13px; color:#fff; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:var(--font-mono);">${window.escapeHtml(movie.title || movie.name)}</div>
-               <div style="font-size:10px; color:var(--vault-slate); margin-top:2px; font-weight:500;">${movie.year || ''} • ${window.escapeHtml(movie.genres || '')}</div>
-               <div style="font-size:11px; color:#bbb; margin-top:6px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; line-height:1.4; font-family:var(--font-body);">${window.escapeHtml(movie.overview || '')}</div>
+               <div style="font-weight:600; font-size:14px; color:var(--vwr-title); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:var(--vwr-font-text);">${window.escapeHtml(movie.title || movie.name)}</div>
+               <div style="font-size:12px; color:var(--vwr-muted); margin-top:2px; font-weight:500;">${movie.year || ''} • ${window.escapeHtml(movie.genres || '')}</div>
+               <div style="font-size:12px; color:var(--vwr-text); margin-top:6px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; line-height:1.4; font-family:var(--vwr-font-text);">${window.escapeHtml(movie.overview || '')}</div>
             </div>
         `;
         card.setAttribute('data-id', String(movie.id));
@@ -321,8 +321,8 @@ window.toggleLibrarySave = function (movie) {
  */
 window.handleCardLibToggle = function (btn, movie) {
     const added = window.toggleLibrarySave(movie);
-    btn.style.background = added ? 'var(--vault-gold)' : 'rgba(0,0,0,0.8)';
-    btn.style.color = added ? 'var(--vt-primary)' : 'var(--vault-gold)';
+    btn.style.background = added ? 'var(--vwr-violet)' : 'var(--vwr-media-scrim)';
+    btn.style.color = added ? 'var(--vwr-on-violet)' : 'var(--vwr-violet)';
     const t = window.translations[window.currentLang === 'fr' ? 'fr' : 'en'] || {};
     if (window.showToast) window.showToast(added ? (t.addedToLibrary || 'Added to Library') : (t.removedFromLibrary || 'Removed from Library'), 'success');
 };
@@ -387,8 +387,8 @@ window.toggleFavorite = function (filePath, btnEl) {
         if (cardPath === targetPath) {
             const svg = c.querySelector('.star-svg');
             if (svg) {
-                svg.setAttribute('fill', isNowStarred ? '#E5A93B' : 'none');
-                svg.setAttribute('stroke', isNowStarred ? '#E5A93B' : '#ffffff');
+                svg.setAttribute('fill', isNowStarred ? 'var(--vwr-violet)' : 'none');
+                svg.setAttribute('stroke', isNowStarred ? 'var(--vwr-violet)' : 'var(--vwr-title)');
                 svg.style.transform = 'scale(1.3)';
                 setTimeout(() => { svg.style.transform = 'scale(1.0)'; }, 200);
             }

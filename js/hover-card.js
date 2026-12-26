@@ -116,7 +116,7 @@ window.showPremiumHoverCard = function(card, movie) {
         popup = document.createElement('div');
         popup.id = 'premium-hover-card';
         popup.className = 'premium-hover-popup vw-console-shell';
-        popup.style.cssText = 'display:none; position:fixed; z-index:9999; border-radius:8px; overflow:hidden; border:1.5px solid var(--vault-accent); background: var(--vault-console-bg); pointer-events:auto; box-shadow: 0 10px 30px rgba(0,0,0,0.5);';
+        popup.style.cssText = 'display:none; position:fixed; z-index:9999; border-radius:var(--vwr-radius-card); overflow:hidden; border:1.5px solid var(--vwr-violet); background: var(--vwr-bg); pointer-events:auto; box-shadow: var(--vwr-shadow);';
         document.body.appendChild(popup);
         
         popup.addEventListener('mouseenter', () => {
@@ -166,7 +166,7 @@ window.showPremiumHoverCard = function(card, movie) {
     
     const t = window.translations[window.currentLang === 'fr' ? 'fr' : 'en'] || {};
     const isTV = movie.media_type === 'tv';
-    const title = movie.title || movie.name || 'Unknown Title';
+    const title = movie.title || movie.name || 'Unknown title';
     const rating = movie.rating || movie.vote_average || '0.0';
     const overview = movie.overview || t.noDesc || 'No description available.';
     const year = movie.year || (movie.release_date ? movie.release_date.substring(0,4) : (movie.first_air_date ? movie.first_air_date.substring(0,4) : ''));
@@ -174,44 +174,44 @@ window.showPremiumHoverCard = function(card, movie) {
     
     const isSaved = (window.appSettings.library || []).some(item => item.id === movie.id && item.media_type === movie.media_type);
     const libraryIcon = isSaved ? 
-        (window.icons ? window.icons.checkmark('', 'width:14px; height:14px; stroke:var(--vault-gold);') : '') : 
+        (window.icons ? window.icons.checkmark('', 'width:14px; height:14px; stroke:var(--vwr-violet);') : '') : 
         (window.icons ? window.icons.plus('', 'width:14px; height:14px;') : '');
         
     popup.innerHTML = `
-      <div class="media-container" style="position:relative; width:100%; height:180px; background:#111; overflow:hidden;">
+      <div class="media-container" style="position:relative; width:100%; height:180px; background:var(--vwr-media); overflow:hidden;">
         <img class="poster" src="${movie.poster}" alt="${window.escapeHtml(title)}" style="width:100%; height:100%; object-fit:cover; transition:opacity 0.3s;" />
-        <div class="premium-trailer-loading-spinner" style="display:none; position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); z-index:10; pointer-events:none; background:rgba(0,0,0,0.5); border-radius:50%; padding:8px;">
-            <svg class="spinner-inline" viewBox="0 0 24 24" fill="none" stroke="var(--vault-accent, #B07CFF)" stroke-width="3" style="width:20px; height:20px; animation: spin 1s linear infinite;"><circle cx="12" cy="12" r="10" stroke-dasharray="35 35"></circle></svg>
+        <div class="premium-trailer-loading-spinner" style="display:none; position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); z-index:10; pointer-events:none; background:var(--vwr-media-scrim); border-radius:50%; padding:8px;">
+            <span class="spinner"></span>
         </div>
         <div class="trailer-iframe-container" style="position:absolute; top:0; left:0; width:100%; height:100%; opacity:0; transition:opacity 0.5s; pointer-events:none;"></div>
-        <button class="btn-hover-playpause" title="Play / pause preview" style="position:absolute; bottom:8px; right:8px; z-index:12; width:30px; height:30px; border-radius:50%; border:none; background:rgba(0,0,0,0.6); color:#fff; cursor:pointer; display:flex; align-items:center; justify-content:center; padding:0; backdrop-filter:blur(4px); transition:background 0.15s;">
-          <svg class="pp-icon" viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+        <button class="btn-hover-playpause" title="Play / pause preview" style="position:absolute; bottom:8px; right:8px; z-index:12; width:30px; height:30px; border-radius:50%; border:none; background:var(--vwr-media-scrim); color:var(--vwr-title); cursor:pointer; display:flex; align-items:center; justify-content:center; padding:0; backdrop-filter:blur(4px); transition:background 0.15s;">
+          <span class="pp-icon" style="display:flex;"></span>
         </button>
-        <button class="btn-hover-mute" title="Mute / unmute preview" style="position:absolute; bottom:8px; right:44px; z-index:12; width:30px; height:30px; border-radius:50%; border:none; background:rgba(0,0,0,0.6); color:#fff; cursor:pointer; display:flex; align-items:center; justify-content:center; padding:0; backdrop-filter:blur(4px); transition:background 0.15s;">
-          <svg class="mute-icon" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" stroke="currentColor"></svg>
+        <button class="btn-hover-mute" title="Mute / unmute preview" style="position:absolute; bottom:8px; right:44px; z-index:12; width:30px; height:30px; border-radius:50%; border:none; background:var(--vwr-media-scrim); color:var(--vwr-title); cursor:pointer; display:flex; align-items:center; justify-content:center; padding:0; backdrop-filter:blur(4px); transition:background 0.15s;">
+          <span class="mute-icon" style="display:flex;"></span>
         </button>
       </div>
-      <div class="details-container" style="padding:14px; background:linear-gradient(180deg, rgba(20,18,30,0.95), rgba(11,8,19,0.99)); color:#fff; text-align:left; border-top:1px solid rgba(255,255,255,0.06); font-family: var(--font-sans);">
+      <div class="details-container" style="padding:14px; background:linear-gradient(180deg, var(--vwr-surface), var(--vwr-surface)); color:var(--vwr-title); text-align:left; border-top:1px solid var(--vwr-line); font-family: var(--vwr-font-text);">
         <div class="title-row" style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-          <span class="title" style="font-weight:700; font-size:14px; color:#fff; font-family:var(--font-mono); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1;">${window.escapeHtml(title)}</span>
-          <span class="rating-badge" style="background:var(--vault-accent); color:var(--vt-primary); font-weight:800; font-size:9.5px; padding:1.5px 5px; border-radius:4px; font-family:var(--font-mono); white-space:nowrap;">${window.icons.star('', 'width:9px;height:9px;vertical-align:middle;', 'currentColor', 'currentColor')} ${rating}</span>
+          <span class="title" style="font-weight:600; font-size:14px; color:var(--vwr-title); font-family:var(--vwr-font-text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1;">${window.escapeHtml(title)}</span>
+          <span class="rating-badge vs-score">${window.icons.starFilled('', 'width:12px;height:12px;')} ${rating}</span>
           <span class="my-rating-slot">${window.MyRatings ? window.MyRatings.cardBadgeHtml(movie).replace('my-rating-badge', 'my-rating-badge inline') : ''}</span>
         </div>
-        <div class="meta-row" style="font-size:10px; color:var(--vault-slate); margin-top:2px; font-weight:600; text-transform:uppercase;">${year} • ${window.escapeHtml(genres)}</div>
-        <p class="overview" style="font-size:11px; color:#bbb; margin-top:6px; line-height:1.4; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; font-family:var(--font-body); height:46px; margin-bottom:0;">${window.escapeHtml(overview)}</p>
+        <div class="meta-row" style="font-size:12px; color:var(--vwr-muted); margin-top:2px; font-weight:600;">${year} • ${window.escapeHtml(genres)}</div>
+        <p class="overview" style="font-size:12px; color:var(--vwr-text); margin-top:6px; line-height:1.4; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; font-family:var(--vwr-font-text); height:46px; margin-bottom:0;">${window.escapeHtml(overview)}</p>
         
         <div class="actions-row" style="display:flex; gap:6px; margin-top:10px; align-items:center;">
-          <button class="btn-hover-play" style="flex:1; background:var(--vault-accent); color:var(--vt-primary); border:none; padding:6px 10px; border-radius:4px; font-size:10.5px; font-weight:800; text-transform:uppercase; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:4px; transition:all 0.2s;">
+          <button class="btn-hover-play" style="flex:1; background:var(--vs-act); color:var(--vwr-on-violet); border:none; padding:6px 10px; border-radius:var(--vwr-radius-control); font-size:12px; font-weight:600; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:4px; transition:all 0.2s;">
             ${window.icons ? window.icons.play('', 'width:10px; height:10px; fill:currentColor;') : ''}
             <span class="btn-text-play">${t.streamUpper || 'STREAM'}</span>
           </button>
-          <button class="btn-hover-library" style="background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.12); color:#fff; width:28px; height:28px; border-radius:4px; cursor:pointer; display:flex; align-items:center; justify-content:center; transition:all 0.2s; padding:0;" title="${isSaved ? (t.removeFromWatchlist || 'Remove from Watchlist') : (t.addToWatchlist || 'Add to Watchlist')}">
+          <button class="btn-hover-library" style="background:var(--vwr-raised); border:1px solid var(--vwr-line); color:var(--vwr-title); width:28px; height:28px; border-radius:var(--vwr-radius-control); cursor:pointer; display:flex; align-items:center; justify-content:center; transition:all 0.2s; padding:0;" title="${isSaved ? (t.removeFromWatchlist || 'Remove from Watchlist') : (t.addToWatchlist || 'Add to Watchlist')}">
             ${libraryIcon}
           </button>
           <button class="btn-hover-rate" title="${window.escapeHtml(window.MyRatings ? window.MyRatings.label(movie) : '')}">
             ${window.MyRatings ? window.MyRatings.buttonHtml(movie) : ''}
           </button>
-          <button class="btn-hover-details" style="background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.12); color:#fff; width:28px; height:28px; border-radius:4px; cursor:pointer; display:flex; align-items:center; justify-content:center; transition:all 0.2s; padding:0;" title="${t.moreDetails || 'More Details'}">
+          <button class="btn-hover-details" style="background:var(--vwr-raised); border:1px solid var(--vwr-line); color:var(--vwr-title); width:28px; height:28px; border-radius:var(--vwr-radius-control); cursor:pointer; display:flex; align-items:center; justify-content:center; transition:all 0.2s; padding:0;" title="${t.moreDetails || 'More Details'}">
             ${window.icons ? window.icons.info('', 'width:12px; height:12px;') : ''}
           </button>
         </div>
@@ -264,17 +264,17 @@ window.showPremiumHoverCard = function(card, movie) {
                 const isSavedNow = window.appSettings.library.some(item => item.id === movie.id && item.media_type === movie.media_type);
                 if (isSavedNow) {
                     c.className = 'file-card catalog-movie-card in-library';
-                    c.style.cssText = 'cursor: pointer; background: var(--vault-warm-card); border: 1.5px solid var(--vault-console-gold); border-radius: 6px; box-shadow: 0 0 12px rgba(214, 164, 65, 0.35); position: relative;';
+                    c.style.cssText = 'cursor: pointer; background: var(--vwr-surface); border: 1.5px solid var(--vwr-violet); border-radius: var(--vwr-radius-control); box-shadow: none; position: relative;';
                 } else {
                     c.className = 'file-card catalog-movie-card';
-                    c.style.cssText = 'cursor: pointer; background: var(--vault-warm-card); border: 1px solid var(--vault-border); border-radius: 6px; position: relative;';
+                    c.style.cssText = 'cursor: pointer; background: var(--vwr-surface); border: 1px solid var(--vwr-line); border-radius: var(--vwr-radius-control); position: relative;';
                 }
             }
         });
         
         const isSavedNow = window.appSettings.library.some(item => item.id === movie.id && item.media_type === movie.media_type);
         btnLib.innerHTML = isSavedNow ? 
-            (window.icons ? window.icons.checkmark('', 'width:14px; height:14px; stroke:var(--vault-gold);') : '') : 
+            (window.icons ? window.icons.checkmark('', 'width:14px; height:14px; stroke:var(--vwr-violet);') : '') : 
             (window.icons ? window.icons.plus('', 'width:14px; height:14px;') : '');
         btnLib.title = isSavedNow ? (t.removeFromWatchlist || 'Remove from Watchlist') : (t.addToWatchlist || 'Add to Watchlist');
     });
@@ -342,9 +342,7 @@ window.showPremiumHoverCard = function(card, movie) {
     const setPPIcon = (playing) => {
         const ic = btnPP && btnPP.querySelector('.pp-icon');
         if (!ic) return;
-        ic.innerHTML = playing
-            ? '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>'   // pause
-            : '<path d="M8 5v14l11-7z"/>';                                                              // play
+        ic.innerHTML = window.icons[playing ? 'pause' : 'play']('', 'width:16px;height:16px;');
     };
     setPPIcon(!window.premiumHoverState.paused);
     if (btnPP) {
@@ -366,13 +364,10 @@ window.showPremiumHoverCard = function(card, movie) {
 
     // Mute/unmute toggle for the hover trailer preview, next to play/pause.
     const btnMute = popup.querySelector('.btn-hover-mute');
-    const SPEAKER = '<path d="M3 9v6h4l5 5V4L7 9H3z"/>';
     const setMuteIcon = (muted) => {
         const ic = btnMute && btnMute.querySelector('.mute-icon');
         if (!ic) return;
-        ic.innerHTML = muted
-            ? SPEAKER + '<line x1="16" y1="9" x2="22" y2="15" stroke-width="2"/><line x1="22" y1="9" x2="16" y2="15" stroke-width="2"/>'
-            : SPEAKER + '<path d="M16 8a5 5 0 0 1 0 8" fill="none" stroke-width="2"/>';
+        ic.innerHTML = window.icons[muted ? 'volumeMute' : 'volume']('', 'width:16px;height:16px;');
         btnMute.title = muted ? 'Unmute preview' : 'Mute preview';
     };
     // Initial icon reflects the "Mute Trailers by Default" setting.
@@ -437,7 +432,7 @@ async function loadHoverTrailer(popup, movie, title, year) {
     if (directUrl) {
         window.stopAllTrailerPreviews(); // clear any straggler before attaching
         const vid = document.createElement('video');
-        vid.style.cssText = 'width:100%; height:100%; border:none; background:#000; display:block; transform:scale(1.02); pointer-events:none;';
+        vid.style.cssText = 'width:100%; height:100%; border:none; background:var(--vwr-media); display:block; transform:scale(1.02); pointer-events:none;';
         vid.src = directUrl;
         // Trailers play at 80% (−20%) by default; muted entirely if the user opted in.
         const _muteTrailers = !!(window.appSettings && window.appSettings.muteTrailers);

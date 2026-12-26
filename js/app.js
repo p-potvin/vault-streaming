@@ -230,7 +230,7 @@ async function initApp() {
                     if (!overlay) {
                         overlay = document.createElement('div');
                         overlay.className = 'webm-loading-overlay';
-                        overlay.innerHTML = `<div class="spinner-small"></div><div class="webm-percent" style="margin-top:4px; font-size:10px;">0%</div>`;
+                        overlay.innerHTML = `<div class="spinner-small"></div><div class="webm-percent" style="margin-top:4px; font-size:12px;">0%</div>`;
                         const thumbCont = card.querySelector('.thumbnail-container');
                         if (thumbCont) thumbCont.appendChild(overlay);
                     }

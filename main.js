@@ -239,7 +239,7 @@ function createWindow() {
         },
         autoHideMenuBar: true,
         titleBarStyle: 'hidden',
-        titleBarOverlay: { color: '#2f3241', symbolColor: '#B07CFF' }
+        titleBarOverlay: { color: '#251d3a', symbolColor: '#c6bae8' }
     });
     mainWindow.maximize();
 

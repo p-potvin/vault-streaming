@@ -120,7 +120,7 @@ async function playLastSource(requestNum, movieTitle, epLabel, statusText) {
         chooseBtn.style.display = 'block';
         chooseBtn.onclick = () => window.findOtherSources();
     }
-    statusText.innerHTML = `${window.icons ? window.icons.lightning('tab-icon spinner-inline', 'width:13px; height:13px; display:inline-block; vertical-align:middle; color:var(--vault-accent); margin-right:4px;') : ''} ${window.currentLang === 'fr' ? 'Ouverture de la dernière source' : 'Opening the last source'}:<br><strong>${window.escapeHtml(`${movieTitle}${epLabel}`)}</strong><br><span style="font-size:10px; color:var(--vault-slate);">${window.escapeHtml(`${src.quality || ''} ${src.desc || ''}`)}</span>`;
+    statusText.innerHTML = `${window.icons ? window.icons.lightning('tab-icon spinner-inline', 'width:13px; height:13px; display:inline-block; vertical-align:middle; color:var(--vwr-violet); margin-right:4px;') : ''} ${window.currentLang === 'fr' ? 'Ouverture de la dernière source' : 'Opening the last source'}:<br><strong>${window.escapeHtml(`${movieTitle}${epLabel}`)}</strong><br><span style="font-size:12px; color:var(--vwr-muted);">${window.escapeHtml(`${src.quality || ''} ${src.desc || ''}`)}</span>`;
     let r = null;
     try {
         r = await window.electronAPI.streamDebridTorrent({ url: src.url, hash: src.hash, name: src.name, cached: false });
@@ -194,9 +194,9 @@ window.triggerStream = async function(movieTitle, tmdbId = null, mediaType = 'mo
         // The debrid service through the stream resolver, with the backup debrid as the fallback, so naming a
         // single provider here would be inaccurate.
         if (streamingMode === 'usenet-only') {
-            titleTextEl.textContent = 'Usenet Streaming';
+            titleTextEl.textContent = 'Usenet streaming';
         } else if (streamingMode === 'hybrid') {
-            titleTextEl.textContent = 'Hybrid Streaming';
+            titleTextEl.textContent = 'Hybrid streaming';
         } else {
             titleTextEl.textContent = 'VaultWares Streaming';
         }
@@ -206,11 +206,11 @@ window.triggerStream = async function(movieTitle, tmdbId = null, mediaType = 'mo
     const epLabel = isTV && season != null ? ` S${String(season).padStart(2,'0')}E${String(episode || 1).padStart(2,'0')}` : '';
 
     if (streamingMode === 'usenet-only') {
-        statusText.innerHTML = `${window.icons ? window.icons.search('tab-icon spinner-inline', 'width:13px; height:13px; display:inline-block; vertical-align:middle; color:var(--vault-accent); margin-right:4px;') : ''} Scraping Usenet index for:<br><strong>${window.escapeHtml(movieTitle)}${epLabel}</strong>...`;
+        statusText.innerHTML = `${window.icons ? window.icons.search('tab-icon spinner-inline', 'width:13px; height:13px; display:inline-block; vertical-align:middle; color:var(--vwr-violet); margin-right:4px;') : ''} Scraping Usenet index for:<br><strong>${window.escapeHtml(movieTitle)}${epLabel}</strong>...`;
     } else if (streamingMode === 'hybrid') {
-        statusText.innerHTML = `${window.icons ? window.icons.search('tab-icon spinner-inline', 'width:13px; height:13px; display:inline-block; vertical-align:middle; color:var(--vault-accent); margin-right:4px;') : ''} Scraping Torrents & Usenet for:<br><strong>${window.escapeHtml(movieTitle)}${epLabel}</strong>...`;
+        statusText.innerHTML = `${window.icons ? window.icons.search('tab-icon spinner-inline', 'width:13px; height:13px; display:inline-block; vertical-align:middle; color:var(--vwr-violet); margin-right:4px;') : ''} Scraping Torrents & Usenet for:<br><strong>${window.escapeHtml(movieTitle)}${epLabel}</strong>...`;
     } else {
-        statusText.innerHTML = `${window.icons ? window.icons.search('tab-icon spinner-inline', 'width:13px; height:13px; display:inline-block; vertical-align:middle; color:var(--vault-accent); margin-right:4px;') : ''} ${window.escapeHtml(tr('statusQueryingResolver', 'Looking for ready streams:'))}<br><strong>${window.escapeHtml(movieTitle)}${epLabel}</strong>...`;
+        statusText.innerHTML = `${window.icons ? window.icons.search('tab-icon spinner-inline', 'width:13px; height:13px; display:inline-block; vertical-align:middle; color:var(--vwr-violet); margin-right:4px;') : ''} ${window.escapeHtml(tr('statusQueryingResolver', 'Looking for ready streams:'))}<br><strong>${window.escapeHtml(movieTitle)}${epLabel}</strong>...`;
     }
 
     const preferredQuality = getPreferredQuality();
@@ -358,7 +358,7 @@ window.triggerStream = async function(movieTitle, tmdbId = null, mediaType = 'mo
 
         if (torrents.length === 0) {
             loadingStatus.querySelector('.spinner').style.display = 'none';
-            statusText.innerHTML = `${window.icons ? window.icons.close('tab-icon', 'width:13px; height:13px; display:inline-block; vertical-align:middle; margin-right:4px; stroke:var(--vault-signal-alert);') : ''} ${window.escapeHtml(tr('statusNoSources', 'No media sources found for:'))}<br><strong>${window.escapeHtml(movieTitle)}${epLabel}</strong>.`;
+            statusText.innerHTML = `${window.icons ? window.icons.close('tab-icon', 'width:13px; height:13px; display:inline-block; vertical-align:middle; margin-right:4px; stroke:var(--vwr-danger);') : ''} ${window.escapeHtml(tr('statusNoSources', 'No media sources found for:'))}<br><strong>${window.escapeHtml(movieTitle)}${epLabel}</strong>.`;
             return;
         }
 
@@ -397,10 +397,10 @@ window.triggerStream = async function(movieTitle, tmdbId = null, mediaType = 'mo
 
         // Header
         const header = document.createElement('div');
-        header.style.cssText = 'font-weight:700; font-size:12px; color:#fff; margin-bottom:6px; font-family:var(--font-mono); display:flex; justify-content:space-between; align-items:center;';
+        header.style.cssText = 'font-weight:600; font-size:13px; color:var(--vwr-title); margin-bottom:6px; font-family:var(--vwr-font-text); display:flex; justify-content:space-between; align-items:center;';
         header.innerHTML = `
             <span>${window.escapeHtml(tr('srcAvailableFor', 'Available streams for'))} "<em>${window.escapeHtml(title)}${epLabel}</em>"</span>
-            <span style="font-size:9.5px; color:var(--vault-slate); font-weight:500;">
+            <span style="font-size:12px; color:var(--vwr-muted); font-weight:500;">
                 ${window.escapeHtml(tr('srcRanked', 'Ranked'))}: ${preferredQuality} · ${preferredLang.toUpperCase()}
             </span>`;
         torrentsList.appendChild(header);
@@ -434,46 +434,46 @@ window.triggerStream = async function(movieTitle, tmdbId = null, mediaType = 'mo
         ranked.forEach((t, idx) => {
             const btn = document.createElement('button');
             btn.className = 'ctrl-btn-sm';
-            btn.style.cssText = 'background:var(--vault-warm-card,#252535); border:1px solid var(--vault-border); border-radius:6px; padding:12px; color:var(--vault-text); font-family:var(--font-sans); text-align:left; cursor:pointer; display:flex; flex-direction:column; gap:4px; transition:all 0.2s; width:100%; position:relative;';
+            btn.style.cssText = 'background:var(--vwr-surface); border:1px solid var(--vwr-line); border-radius:var(--vwr-radius-control); padding:12px; color:var(--vwr-text); font-family:var(--vwr-font-text); text-align:left; cursor:pointer; display:flex; flex-direction:column; gap:4px; transition:all 0.2s; width:100%; position:relative;';
 
             btn.dataset.langs = groupsOf.get(t).join(' ');
             const isPlaying = !!(playingHash && t.hash && t.hash === playingHash);
             // Best match badge on first result (the source playing, when "Other sources" was asked from the player)
             const isBest = idx === 0 && !isPlaying;
             btn.innerHTML = `
-                ${isBest ? `<span style="position:absolute; top:6px; right:8px; background:var(--vault-accent); color:var(--vt-primary); font-size:8px; font-weight:800; padding:2px 6px; border-radius:3px; font-family:var(--font-mono); text-transform:uppercase;">${window.escapeHtml(tr('srcBestMatch', 'Best Match'))}</span>` : ''}
+                ${isBest ? `<span style="position:absolute; top:6px; right:8px; background:var(--vs-act); color:var(--vwr-on-violet); font-size:12px; font-weight:600; padding:2px 6px; border-radius:var(--vwr-radius-control); font-family:var(--vwr-font-text);">${window.escapeHtml(tr('srcBestMatch', 'Best match'))}</span>` : ''}
                 ${isPlaying ? `<span class="src-playing">● ${window.escapeHtml(tr('srcNowPlaying', 'Now playing'))}</span>` : ''}
-                <div style="display:flex; justify-content:space-between; align-items:center; width:100%; padding-right:${isBest || isPlaying ? '80px' : '0'};">
-                    <strong style="color:var(--vault-accent); font-family:var(--font-mono); font-size:11px; display:inline-flex; align-items:center; gap:6px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; width:100%; padding-right:${isBest || isPlaying ? '96px' : '0'};">
+                    <strong style="color:var(--vwr-violet); font-family:var(--vwr-font-text); font-size:12px; display:inline-flex; align-items:center; gap:6px;">
                         ${t.isUsenet 
-                            ? `<span title="Usenet NZB" style="display:inline-flex; align-items:center; gap:4px; background:rgba(168,85,247,0.15); color:#c084fc; font-size:8.5px; font-weight:800; padding:2px 5px; border-radius:3px; font-family:var(--font-mono); text-transform:uppercase; border:1px solid rgba(168,85,247,0.3);"><svg viewBox="0 0 24 24" width="10" height="10" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block; vertical-align:middle; margin-top:-1px;"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg> NZB</span>` 
-                            : `<span title="Torrent" style="display:inline-flex; align-items:center; gap:4px; background:rgba(59,130,246,0.15); color:#60a5fa; font-size:8.5px; font-weight:800; padding:2px 5px; border-radius:3px; font-family:var(--font-mono); text-transform:uppercase; border:1px solid rgba(59,130,246,0.3);"><svg viewBox="0 0 24 24" width="10" height="10" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block; vertical-align:middle; margin-top:-1px;"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg> P2P</span>`
+                            ? `<span title="Usenet NZB" style="display:inline-flex; align-items:center; gap:4px; background:var(--vwr-violet-soft); color:var(--vwr-violet); font-size:12px; font-weight:600; padding:2px 5px; border-radius:var(--vwr-radius-control); font-family:var(--vwr-font-text); border:1px solid var(--vwr-violet);">${window.icons.package('', 'width:14px;height:14px;')} NZB</span>` 
+                            : `<span title="Torrent" style="display:inline-flex; align-items:center; gap:4px; background:var(--vwr-violet-soft); color:var(--vwr-info); font-size:12px; font-weight:600; padding:2px 5px; border-radius:var(--vwr-radius-control); font-family:var(--vwr-font-text); border:1px solid var(--vwr-violet);">${window.icons.share('', 'width:14px;height:14px;')} P2P</span>`
                         }
                         ${window.escapeHtml(t.quality)} ${langBadges(t)}
-                        <span style="color:var(--vault-slate); font-weight:400; font-size:9.5px;">(${window.escapeHtml(t.type.substring(0, 30).toUpperCase())})</span>
+                        <span style="color:var(--vwr-muted); font-weight:400; font-size:12px;">(${window.escapeHtml(t.type.substring(0, 30).toUpperCase())})</span>
                     </strong>
-                    <span style="font-size:9.5px; color:var(--vault-slate); font-weight:600; display:inline-flex; align-items:center; gap:3.5px;">${window.icons ? window.icons.folder('', 'width:10px; height:10px; display:inline-block; vertical-align:middle;') : ''} ${window.escapeHtml(t.size)}</span>
+                    <span style="font-size:12px; color:var(--vwr-muted); font-weight:600; display:inline-flex; align-items:center; gap:3.5px;">${window.icons ? window.icons.folder('', 'width:10px; height:10px; display:inline-block; vertical-align:middle;') : ''} ${window.escapeHtml(t.size)}</span>
                 </div>
-                <div style="font-size:10px; color:#eee; text-align:left; margin:2px 0; font-weight:500; font-family:var(--font-sans); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:100%;">${window.escapeHtml(t.desc || '')}</div>
-                <div style="display:flex; gap:15px; font-size:9.5px; color:var(--vault-slate); margin-top:2px;">
+                <div style="font-size:12px; color:var(--vwr-text); text-align:left; margin:2px 0; font-weight:500; font-family:var(--vwr-font-text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:100%;">${window.escapeHtml(t.desc || '')}</div>
+                <div style="display:flex; gap:15px; font-size:12px; color:var(--vwr-muted); margin-top:2px;">
                     ${t.isUsenet ? `
                     <span style="display:inline-flex; align-items:center; gap:4.5px;">
-                        <span style="display:inline-block; width:5.5px; height:5.5px; border-radius:50%; background:${t.health === 'healthy' ? 'var(--vault-signal-online, #6BE675)' : (t.health === 'unhealthy' ? 'var(--vault-signal-alert, #FF6B7A)' : 'var(--vault-slate, #888)')};"></span>
+                        <span style="display:inline-block; width:5.5px; height:5.5px; border-radius:50%; background:${t.health === 'healthy' ? 'var(--vwr-success)' : (t.health === 'unhealthy' ? 'var(--vwr-danger)' : 'var(--vwr-muted)')};"></span>
                         Health: ${t.health ? t.health.toUpperCase() : 'UNKNOWN'} ${t.completionPercent ? '(' + t.completionPercent + '%)' : ''}
                     </span>
                     ` : `
-                    <span style="display:inline-flex; align-items:center; gap:4.5px;"><span style="display:inline-block; width:5.5px; height:5.5px; border-radius:50%; background:var(--vault-signal-online, #6BE675); box-shadow: 0 0 5px var(--vault-signal-online);"></span> Seeds: ${t.seeds}</span>
-                    <span style="display:inline-flex; align-items:center; gap:4.5px;"><span style="display:inline-block; width:5.5px; height:5.5px; border-radius:50%; background:var(--vault-signal-alert, #FF6B7A); box-shadow: 0 0 5px var(--vault-signal-alert);"></span> Peers: ${t.peers}</span>
+                    <span style="display:inline-flex; align-items:center; gap:4.5px;"><span style="display:inline-block; width:5.5px; height:5.5px; border-radius:50%; background:var(--vwr-success); box-shadow: 0 0 5px var(--vwr-success);"></span> Seeds: ${t.seeds}</span>
+                    <span style="display:inline-flex; align-items:center; gap:4.5px;"><span style="display:inline-block; width:5.5px; height:5.5px; border-radius:50%; background:var(--vwr-danger); box-shadow: 0 0 5px var(--vwr-danger);"></span> Peers: ${t.peers}</span>
                     `}
                 </div>`;
 
             btn.addEventListener('mouseenter', () => {
-                btn.style.borderColor = 'var(--vault-gold)';
-                btn.style.background = 'rgba(245,185,41,0.05)';
+                btn.style.borderColor = 'var(--vwr-violet)';
+                btn.style.background = 'var(--vwr-violet-soft)';
             });
             btn.addEventListener('mouseleave', () => {
-                btn.style.borderColor = 'var(--vault-border)';
-                btn.style.background = 'var(--vault-warm-card,#252535)';
+                btn.style.borderColor = 'var(--vwr-line)';
+                btn.style.background = 'var(--vwr-surface)';
             });
             
             if (t.isUsenet) {
@@ -495,7 +495,7 @@ window.triggerStream = async function(movieTitle, tmdbId = null, mediaType = 'mo
         }
 
         // ── Auto-start the best result (filtering out CAM/3D/promo releases) ──
-        statusText.innerHTML = `${window.icons ? window.icons.lightning('tab-icon spinner-inline', 'width:13px; height:13px; display:inline-block; vertical-align:middle; color:var(--vault-accent); margin-right:4px;') : ''} ${window.escapeHtml(tr('statusAutoSelecting', 'Auto-selecting the best {q} stream...').replace('{q}', `${preferredQuality}${preferredLang !== 'en' ? ' ' + preferredLang.toUpperCase() : ''}`))}`;
+        statusText.innerHTML = `${window.icons ? window.icons.lightning('tab-icon spinner-inline', 'width:13px; height:13px; display:inline-block; vertical-align:middle; color:var(--vwr-violet); margin-right:4px;') : ''} ${window.escapeHtml(tr('statusAutoSelecting', 'Auto-selecting the best {q} stream...').replace('{q}', `${preferredQuality}${preferredLang !== 'en' ? ' ' + preferredLang.toUpperCase() : ''}`))}`;
         await new Promise(r => setTimeout(r, 400));
         if (currentRequestNum !== _torrentRequestCounter) return;
         
@@ -510,8 +510,8 @@ window.triggerStream = async function(movieTitle, tmdbId = null, mediaType = 'mo
             if (chooseManuallyBtn) chooseManuallyBtn.style.display = 'none';
             
             const warningBanner = document.createElement('div');
-            warningBanner.style.cssText = 'background: rgba(255, 107, 122, 0.15); border: 1px solid var(--vault-signal-alert, #FF6B7A); border-radius: 6px; padding: 10px 12px; margin-bottom: 10px; color: #fff; font-size: 11px; display: flex; align-items: center; gap: 8px; font-family: var(--font-sans);';
-            warningBanner.innerHTML = `${window.icons ? window.icons.alert('', 'width:16px; height:16px; stroke:var(--vault-signal-alert, #FF6B7A); flex-shrink:0;') : ''} <span><strong>Notice:</strong> Only CAM / low-quality or 3D releases were found. Auto-play disabled — select a stream manually below if you wish to proceed.</span>`;
+            warningBanner.style.cssText = 'background: var(--vwr-danger-soft); border: 1px solid var(--vwr-danger); border-radius: var(--vwr-radius-control); padding: 10px 12px; margin-bottom: 10px; color: var(--vwr-title); font-size: 12px; display: flex; align-items: center; gap: 8px; font-family: var(--vwr-font-text);';
+            warningBanner.innerHTML = `${window.icons ? window.icons.alert('', 'width:16px; height:16px; stroke:var(--vwr-danger); flex-shrink:0;') : ''} <span><strong>Notice:</strong> Only CAM / low-quality or 3D releases were found. Auto-play disabled — select a stream manually below if you wish to proceed.</span>`;
             torrentsList.insertBefore(warningBanner, torrentsList.firstChild);
             return;
         }
@@ -535,7 +535,7 @@ window.startUsenetStreamFlow = async function(usenetItem, movieTitle, index = 0)
     torrentsList.style.display = 'none';
     loadingStatus.style.display = 'block';
     loadingStatus.querySelector('.spinner').style.display = 'block';
-    statusText.innerHTML = `${window.icons ? window.icons.lightning('tab-icon', 'width:13px; height:13px; display:inline-block; vertical-align:middle; color:var(--vault-accent); margin-right:4px;') : ''} Verifying Usenet stream completion & health...<br><span style="font-size:10px; color:var(--vault-slate);">Checking message segments on NNTP provider</span>`;
+    statusText.innerHTML = `${window.icons ? window.icons.lightning('tab-icon', 'width:13px; height:13px; display:inline-block; vertical-align:middle; color:var(--vwr-violet); margin-right:4px;') : ''} Verifying Usenet stream completion & health...<br><span style="font-size:12px; color:var(--vwr-muted);">Checking message segments on NNTP provider</span>`;
 
     const chooseManuallyBtn = el('btn-stream-choose-manually');
     if (chooseManuallyBtn) {
@@ -576,7 +576,7 @@ window.startUsenetStreamFlow = async function(usenetItem, movieTitle, index = 0)
             }
 
             if (attempt > 0) {
-                statusText.innerHTML = `${window.icons ? window.icons.lightning('tab-icon', 'width:13px; height:13px; display:inline-block; vertical-align:middle; color:var(--vault-accent); margin-right:4px;') : ''} Verifying Usenet stream completion & health...<br><span style="font-size:10px; color:var(--vault-slate);">Attempt ${attempt + 1}/${maxAttempts}: ${currentItem.quality} ${currentItem.desc || ''}</span>`;
+                statusText.innerHTML = `${window.icons ? window.icons.lightning('tab-icon', 'width:13px; height:13px; display:inline-block; vertical-align:middle; color:var(--vwr-violet); margin-right:4px;') : ''} Verifying Usenet stream completion & health...<br><span style="font-size:12px; color:var(--vwr-muted);">Attempt ${attempt + 1}/${maxAttempts}: ${currentItem.quality} ${currentItem.desc || ''}</span>`;
             }
 
             // 1. Verify health and password
@@ -602,7 +602,7 @@ window.startUsenetStreamFlow = async function(usenetItem, movieTitle, index = 0)
             currentItem.completionPercent = healthResult.completionPercent;
 
             // 2. Add to WebDAV bridge and stream
-            statusText.innerHTML = `${window.icons ? window.icons.lightning('tab-icon', 'width:13px; height:13px; display:inline-block; vertical-align:middle; color:var(--vault-accent); margin-right:4px;') : ''} Initiating WebDAV stream mount...<br><span style="font-size:10px; color:var(--vault-slate);">Adding NZB and resolving largest video file</span>`;
+            statusText.innerHTML = `${window.icons ? window.icons.lightning('tab-icon', 'width:13px; height:13px; display:inline-block; vertical-align:middle; color:var(--vwr-violet); margin-right:4px;') : ''} Initiating WebDAV stream mount...<br><span style="font-size:12px; color:var(--vwr-muted);">Adding NZB and resolving largest video file</span>`;
 
             const streamResult = await window.electronAPI.streamUsenetNzb({
                 downloadUrl: currentItem.downloadUrl,
@@ -623,16 +623,16 @@ window.startUsenetStreamFlow = async function(usenetItem, movieTitle, index = 0)
 
                     statusText.innerHTML = `
                         <div style="text-align: center; width: 100%;">
-                            <span style="font-size: 13px; font-weight: 700; color: var(--vault-accent, #F5B929); display: block; margin-bottom: 8px;">${window.icons ? window.icons.cloud('', 'width:14px; height:14px; display:inline-block; vertical-align:middle; color:var(--vault-accent); margin-right:4px;') : ''} Downloading NZB via the Usenet bridge...</span>
-                            <div style="width: 100%; height: 8px; background: rgba(255,255,255,0.1); border-radius: 4px; overflow: hidden; margin: 12px 0;">
-                                <div style="width: ${progress}%; height: 100%; background: linear-gradient(90deg, var(--vault-accent, #F5B929), #FF6B7A); border-radius: 4px; transition: width 0.4s ease;"></div>
+                            <span style="font-size: 14px; font-weight: 600; color: var(--vwr-violet); display: block; margin-bottom: 8px;">${window.icons ? window.icons.cloud('', 'width:14px; height:14px; display:inline-block; vertical-align:middle; color:var(--vwr-violet); margin-right:4px;') : ''} Downloading NZB via the Usenet bridge...</span>
+                            <div style="width: 100%; height: 8px; background: var(--vwr-raised); border-radius: var(--vwr-radius-control); overflow: hidden; margin: 12px 0;">
+                                <div style="width: ${progress}%; height: 100%; background: linear-gradient(100deg, transparent, var(--vwr-violet-from), var(--vwr-violet-to), transparent); border-radius: var(--vwr-radius-control); transition: width 0.4s ease;"></div>
                             </div>
-                            <div style="display: flex; justify-content: space-between; font-size: 11px; color: #fff; margin-bottom: 6px; font-family: var(--font-mono);">
+                            <div style="display: flex; justify-content: space-between; font-size: 12px; color: var(--vwr-title); margin-bottom: 6px; font-family: var(--vwr-font-text);">
                                 <span>Progress: <strong>${progress}%</strong></span>
                                 <span>Speed: <strong>${formatSpeed(speed)}</strong></span>
                             </div>
-                            <div style="font-size: 10.5px; color: var(--vault-slate); text-align: left; border-top: 1px solid rgba(255,255,255,0.05); padding-top: 6px; margin-top: 6px;">
-                                Status: <strong style="color: #fff; text-transform: uppercase;">${status.replace('_', ' ')}</strong>
+                            <div style="font-size: 12px; color: var(--vwr-muted); text-align: left; border-top: 1px solid var(--vwr-line); padding-top: 6px; margin-top: 6px;">
+                                Status: <strong style="color: var(--vwr-title);">${status.replace('_', ' ')}</strong>
                             </div>
                         </div>
                     `;
@@ -666,7 +666,7 @@ window.startUsenetStreamFlow = async function(usenetItem, movieTitle, index = 0)
                             speed = poll.speed || 0;
 
                             if (status === 'downloaded') {
-                                statusText.innerHTML = `${window.icons ? window.icons.lightning('tab-icon', 'width:13px; height:13px; display:inline-block; vertical-align:middle; color:var(--vault-accent); margin-right:4px;') : ''} <span style="color:var(--vault-accent);">Download finished!</span> Extracting and mounting WebDAV stream...`;
+                                statusText.innerHTML = `${window.icons ? window.icons.lightning('tab-icon', 'width:13px; height:13px; display:inline-block; vertical-align:middle; color:var(--vwr-violet); margin-right:4px;') : ''} <span style="color:var(--vwr-violet);">Download finished!</span> Extracting and mounting WebDAV stream...`;
                                 
                                 const finalRes = await window.electronAPI.finalizeUsenetStream({
                                     nzoId: nzoId,
@@ -718,11 +718,11 @@ window.startUsenetStreamFlow = async function(usenetItem, movieTitle, index = 0)
 
         if (!successfulStream) {
             loadingStatus.querySelector('.spinner').style.display = 'none';
-            statusText.innerHTML = `${window.icons ? window.icons.close('', 'width:13px; height:13px; display:inline-block; vertical-align:middle; margin-right:4px; stroke:var(--vault-signal-alert);') : ''} Usenet Stream Error:<br><strong style="color:var(--vault-signal-alert, #FF6B7A); font-size:11px; display: block; margin-top: 6px; line-height: 1.4;">${window.escapeHtml(lastError || 'No healthy Usenet streams found')}</strong>`;
+            statusText.innerHTML = `${window.icons ? window.icons.close('', 'width:13px; height:13px; display:inline-block; vertical-align:middle; margin-right:4px; stroke:var(--vwr-danger);') : ''} Usenet Stream Error:<br><strong style="color:var(--vwr-danger); font-size:12px; display: block; margin-top: 6px; line-height: 1.4;">${window.escapeHtml(lastError || 'No healthy Usenet streams found')}</strong>`;
 
             const retryBtn = document.createElement('button');
             retryBtn.innerText = window.currentLang === 'fr' ? 'Retour aux Flux' : 'Back to Streams';
-            retryBtn.style.cssText = 'margin-top: 15px; background: var(--vault-accent); color: var(--vt-primary); border: none; padding: 6px 16px; border-radius: 4px; cursor: pointer; font-weight: bold; font-size: 11px;';
+            retryBtn.style.cssText = 'margin-top: 15px; background: var(--vs-act); color: var(--vwr-on-violet); border: none; padding: 6px 16px; border-radius: var(--vwr-radius-control); cursor: pointer; font-weight: bold; font-size: 12px;';
             retryBtn.addEventListener('click', () => {
                 loadingStatus.style.display = 'none';
                 torrentsList.style.display = 'flex';
@@ -745,11 +745,11 @@ window.startUsenetStreamFlow = async function(usenetItem, movieTitle, index = 0)
     } catch (e) {
         console.error('Usenet streaming workflow failed:', e);
         loadingStatus.querySelector('.spinner').style.display = 'none';
-        statusText.innerHTML = `${window.icons ? window.icons.close('', 'width:13px; height:13px; display:inline-block; vertical-align:middle; margin-right:4px; stroke:var(--vault-signal-alert);') : ''} Usenet Workflow Error:<br><strong style="color:var(--vault-signal-alert, #FF6B7A); font-size:11px; display: block; margin-top: 6px; line-height: 1.4;">${window.escapeHtml(e.message || e)}</strong>`;
+        statusText.innerHTML = `${window.icons ? window.icons.close('', 'width:13px; height:13px; display:inline-block; vertical-align:middle; margin-right:4px; stroke:var(--vwr-danger);') : ''} Usenet Workflow Error:<br><strong style="color:var(--vwr-danger); font-size:12px; display: block; margin-top: 6px; line-height: 1.4;">${window.escapeHtml(e.message || e)}</strong>`;
 
         const retryBtn = document.createElement('button');
         retryBtn.innerText = window.currentLang === 'fr' ? 'Retour aux Flux' : 'Back to Streams';
-        retryBtn.style.cssText = 'margin-top: 15px; background: var(--vault-accent); color: var(--vt-primary); border: none; padding: 6px 16px; border-radius: 4px; cursor: pointer; font-weight: bold; font-size: 11px;';
+        retryBtn.style.cssText = 'margin-top: 15px; background: var(--vs-act); color: var(--vwr-on-violet); border: none; padding: 6px 16px; border-radius: var(--vwr-radius-control); cursor: pointer; font-weight: bold; font-size: 12px;';
         retryBtn.addEventListener('click', () => {
             loadingStatus.style.display = 'none';
             torrentsList.style.display = 'flex';
@@ -764,7 +764,7 @@ window.startDebridFlow = async function(torrent, movieTitle, index = 0) {
     const statusText = el('stream-status-text');
     const torrentsList = el('stream-torrents-list');
     const fr = window.currentLang === 'fr';
-    const boltIcon = window.icons ? window.icons.lightning('tab-icon', 'width:13px; height:13px; display:inline-block; vertical-align:middle; color:var(--vault-accent); margin-right:4px;') : '';
+    const boltIcon = window.icons ? window.icons.lightning('tab-icon', 'width:13px; height:13px; display:inline-block; vertical-align:middle; color:var(--vwr-violet); margin-right:4px;') : '';
 
     // Record the committed quality so the quality picker can mark "now playing".
     if (torrent && typeof window.qualityLabelOf === 'function') {
@@ -774,7 +774,7 @@ window.startDebridFlow = async function(torrent, movieTitle, index = 0) {
     torrentsList.style.display = 'none';
     loadingStatus.style.display = 'block';
     loadingStatus.querySelector('.spinner').style.display = 'block';
-    statusText.innerHTML = `${boltIcon} ${fr ? 'Préparation du flux debrid…' : 'Preparing the debrid stream…'}<br><span style="font-size:10px; color:var(--vault-slate);">${fr ? 'Vérification de la disponibilité' : 'Checking availability'}</span>`;
+    statusText.innerHTML = `${boltIcon} ${fr ? 'Préparation du flux debrid…' : 'Preparing the debrid stream…'}<br><span style="font-size:12px; color:var(--vwr-muted);">${fr ? 'Vérification de la disponibilité' : 'Checking availability'}</span>`;
 
     const chooseManuallyBtn = el('btn-stream-choose-manually');
     if (chooseManuallyBtn) {
@@ -822,7 +822,7 @@ window.startDebridFlow = async function(torrent, movieTitle, index = 0) {
     const tryBackupDebrid = async (src) => {
         if (!src || backupDebridTried || !window.electronAPI.streamBackupDebrid) return null;
         backupDebridTried = true;
-        statusText.innerHTML = `${boltIcon} ${fr ? 'Essai avec le debrid de secours…' : 'Trying the backup debrid…'}<br><span style="font-size:10px; color:var(--vault-slate);">${window.escapeHtml(`${src.quality || ''} ${src.desc || ''}`)}</span>`;
+        statusText.innerHTML = `${boltIcon} ${fr ? 'Essai avec le debrid de secours…' : 'Trying the backup debrid…'}<br><span style="font-size:12px; color:var(--vwr-muted);">${window.escapeHtml(`${src.quality || ''} ${src.desc || ''}`)}</span>`;
         return askBackupDebrid(src);
     };
 
@@ -847,7 +847,7 @@ window.startDebridFlow = async function(torrent, movieTitle, index = 0) {
             }
             const current = queue[i];
             tried++;
-            statusText.innerHTML = `${boltIcon} ${fr ? 'Ouverture du flux debrid…' : 'Opening the debrid stream…'}<br><span style="font-size:10px; color:var(--vault-slate);">${fr ? 'Source' : 'Source'} ${i + 1}/${queue.length}${current.isDebridCached ? ' ⚡' : ''}: ${window.escapeHtml(`${current.quality || ''} ${current.desc || ''}`)}</span>`;
+            statusText.innerHTML = `${boltIcon} ${fr ? 'Ouverture du flux debrid…' : 'Opening the debrid stream…'}<br><span style="font-size:12px; color:var(--vwr-muted);">${fr ? 'Source' : 'Source'} ${i + 1}/${queue.length}${current.isDebridCached ? ' ⚡' : ''}: ${window.escapeHtml(`${current.quality || ''} ${current.desc || ''}`)}</span>`;
 
             let r = await window.electronAPI.streamDebridTorrent({
                 magnet: current.magnet,
@@ -902,7 +902,7 @@ window.startDebridFlow = async function(torrent, movieTitle, index = 0) {
             const who = [waitFor.length ? (fr ? 'Le service debrid' : 'The debrid service') : '', backupDebridDownloading ? (fr ? 'le debrid de secours' : 'the backup debrid') : ''].filter(Boolean).join(' + ');
             const pct = backupDebridDownloading && backupDebridDownloading.progress ? ` · backup debrid ${Math.round(backupDebridDownloading.progress)} %` : '';
             for (let left = Math.round(wait.intervalMs / 1000); left > 0; left--) {
-                statusText.innerHTML = `${boltIcon} ${window.escapeHtml(fr ? `${who} télécharge cet épisode…` : `${who} is downloading this…`)}<br><span style="font-size:10px; color:var(--vault-slate);">${window.escapeHtml(fr
+                statusText.innerHTML = `${boltIcon} ${window.escapeHtml(fr ? `${who} télécharge cet épisode…` : `${who} is downloading this…`)}<br><span style="font-size:12px; color:var(--vwr-muted);">${window.escapeHtml(fr
                     ? `Nouvel essai dans ${left} s (${round}/${wait.rounds})${pct} — ou choisissez un flux manuellement`
                     : `Checking again in ${left} s (${round}/${wait.rounds})${pct} — or pick a stream manually`)}</span>`;
                 await new Promise(r => setTimeout(r, 1000));
@@ -962,11 +962,11 @@ window.startDebridFlow = async function(torrent, movieTitle, index = 0) {
                     : `Tried ${tried} source(s); ${placeholders} not available on the debrid service yet. Select a stream manually or try again later.`;
             }
 
-            statusText.innerHTML = `${window.icons ? window.icons.close('', 'width:13px; height:13px; display:inline-block; vertical-align:middle; margin-right:4px; stroke:var(--vault-signal-alert);') : ''} ${fr ? 'Erreur de flux' : 'Stream error'}:<br><strong style="color:var(--vault-signal-alert, #FF6B7A); font-size:11px; display: block; margin-top: 6px; line-height: 1.4;">${window.escapeHtml(errMsg)}</strong>`;
+            statusText.innerHTML = `${window.icons ? window.icons.close('', 'width:13px; height:13px; display:inline-block; vertical-align:middle; margin-right:4px; stroke:var(--vwr-danger);') : ''} ${fr ? 'Erreur de flux' : 'Stream error'}:<br><strong style="color:var(--vwr-danger); font-size:12px; display: block; margin-top: 6px; line-height: 1.4;">${window.escapeHtml(errMsg)}</strong>`;
 
             const retryBtn = document.createElement('button');
             retryBtn.innerText = fr ? 'Retour aux Flux' : 'Back to Streams';
-            retryBtn.style.cssText = 'margin-top: 15px; background: var(--vault-accent); color: var(--vt-primary); border: none; padding: 6px 16px; border-radius: 4px; cursor: pointer; font-weight: bold; font-size: 11px;';
+            retryBtn.style.cssText = 'margin-top: 15px; background: var(--vs-act); color: var(--vwr-on-violet); border: none; padding: 6px 16px; border-radius: var(--vwr-radius-control); cursor: pointer; font-weight: bold; font-size: 12px;';
             retryBtn.addEventListener('click', () => {
                 loadingStatus.style.display = 'none';
                 torrentsList.style.display = 'flex';
@@ -1017,11 +1017,11 @@ window.startDebridFlow = async function(torrent, movieTitle, index = 0) {
     } catch (e) {
         console.error('debrid streaming workflow failed:', e);
         loadingStatus.querySelector('.spinner').style.display = 'none';
-        statusText.innerHTML = `${window.icons ? window.icons.close('', 'width:13px; height:13px; display:inline-block; vertical-align:middle; margin-right:4px; stroke:var(--vault-signal-alert);') : ''} ${fr ? 'Erreur de flux' : 'Stream error'}:<br><strong style="color:var(--vault-signal-alert, #FF6B7A); font-size:11px; display: block; margin-top: 6px; line-height: 1.4;">${window.escapeHtml(e.message || e)}</strong>`;
+        statusText.innerHTML = `${window.icons ? window.icons.close('', 'width:13px; height:13px; display:inline-block; vertical-align:middle; margin-right:4px; stroke:var(--vwr-danger);') : ''} ${fr ? 'Erreur de flux' : 'Stream error'}:<br><strong style="color:var(--vwr-danger); font-size:12px; display: block; margin-top: 6px; line-height: 1.4;">${window.escapeHtml(e.message || e)}</strong>`;
 
         const retryBtn = document.createElement('button');
         retryBtn.innerText = fr ? 'Retour aux Flux' : 'Back to Streams';
-        retryBtn.style.cssText = 'margin-top: 15px; background: var(--vault-accent); color: var(--vt-primary); border: none; padding: 6px 16px; border-radius: 4px; cursor: pointer; font-weight: bold; font-size: 11px;';
+        retryBtn.style.cssText = 'margin-top: 15px; background: var(--vs-act); color: var(--vwr-on-violet); border: none; padding: 6px 16px; border-radius: var(--vwr-radius-control); cursor: pointer; font-weight: bold; font-size: 12px;';
         retryBtn.addEventListener('click', () => {
             loadingStatus.style.display = 'none';
             torrentsList.style.display = 'flex';

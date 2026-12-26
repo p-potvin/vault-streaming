@@ -371,7 +371,7 @@
             b.id = 'transcode-badge';
             // Sits BELOW the player top bar — at top:12px it overlapped the
             // title and clipped it. Hidden in PiP (css/player.css).
-            b.style.cssText = 'position:absolute; top:52px; left:12px; z-index:210; padding:3px 9px; border-radius:4px; font-size:10px; font-weight:800; letter-spacing:0.05em; color:#fff; background:rgba(176,124,255,0.85); cursor:pointer; font-family:var(--font-mono); box-shadow:0 2px 8px rgba(0,0,0,0.4);';
+            b.style.cssText = 'position:absolute; top:52px; left:12px; z-index:210; padding:3px 9px; border-radius:var(--vwr-radius-control); font-size:12px; font-weight:600; color:var(--vwr-title); background:var(--vwr-violet); cursor:pointer; font-family:var(--vwr-font-text); box-shadow:0 2px 8px rgba(0,0,0,0.4);';
             b.title = 'Transcoded for smooth playback — click for Original';
             b.addEventListener('click', () => {
                 // One-shot override to Original, then replay the current source.

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- v2.41.0 -->
+<!-- v2.42.0 -->
 <html lang="en">
 
 <head>
@@ -9,7 +9,7 @@
   <!-- "black": the home-screen web app starts below an opaque status bar ("black-translucent" drew the page under it,
        and the top bar showed through the status bar, faded) -->
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="theme-color" content="#0e0b16">
+  <meta name="theme-color" content="#181227">
   <title>Vault Streaming</title>
   <link href="css/index.css" rel="stylesheet">
   <link href="css/header.css" rel="stylesheet">
@@ -27,7 +27,6 @@
   <script src="js/translations.js" defer></script>
   <script src="js/utils.js" defer></script>
   <script src="js/icons.js" defer></script>
-  <script src="js/icons.v2.js" defer></script>
   <script src="js/icon-hydrate.js" defer></script>
   <script src="js/ratings.js" defer></script>
   <script src="js/settings/pill-tags.js" defer></script>
@@ -72,7 +71,7 @@
   <!-- Boot overlay: hides the main container through the splash → window reveal handoff, then fades. -->
   <div id="boot-overlay" class="boot-overlay">
     <img src="public/vault-streaming-drawn-logo.png" alt="" class="boot-overlay-logo">
-    <div class="boot-overlay-title">Vault<span class="boot-overlay-title-accent">Streaming</span></div>
+    <div class="boot-overlay-title">Vault Streaming</div>
     <div class="boot-overlay-progress-track">
       <div class="boot-overlay-progress-bar"></div>
     </div>
@@ -91,14 +90,10 @@
     <span id="titlebar-video-title" class="titlebar-video-title"></span>
     <div id="titlebar-menus" class="titlebar-menus">
       <div class="titlebar-menu-wrapper">
-        <button id="settings-trigger" data-i18n-title="settings" aria-label="Open Settings" title="Settings"
-          style="background:none; border:none; padding:4px; cursor:pointer; -webkit-app-region:no-drag; display:flex; align-items:center; gap:5px; color:var(--vault-text);">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--vault-gold)" stroke-width="1.8"
-            stroke-linecap="round" stroke-linejoin="round" style="display:block;">
-            <circle cx="12" cy="12" r="3" />
-            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-          </svg>
-          <span id="settings-btn-text" style="font-size:11px;">Settings</span>
+        <button id="settings-trigger" data-i18n-title="settings" aria-label="Open settings" title="Settings"
+          style="background:none; border:none; padding:4px; cursor:pointer; -webkit-app-region:no-drag; display:flex; align-items:center; gap:5px; color:var(--vwr-text);">
+          <svg width="15" height="15" style="display:block;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span id="settings-btn-text" style="font-size:12px;">Settings</span>
         </button>
       </div>
     </div>
@@ -111,7 +106,7 @@
     <div id="sub-nav-streaming" class="sub-nav-streaming">
       <button id="subtab-streaming-discover" data-i18n="tabDiscover" class="sub-nav-pill active sub-nav-pill-active">Discover</button>
       <button id="subtab-streaming-library" data-i18n="tabLibrary" class="sub-nav-pill sub-nav-pill-inactive">Library</button>
-      <button id="subtab-streaming-history" data-i18n="tabWatchHistory" class="sub-nav-pill sub-nav-pill-inactive">Watch History</button>
+      <button id="subtab-streaming-history" data-i18n="tabWatchHistory" class="sub-nav-pill sub-nav-pill-inactive">Watch history</button>
       <button id="subtab-streaming-people" data-i18n="tabPeople" class="sub-nav-pill sub-nav-pill-inactive">People</button>
     </div>
   </div>
@@ -124,25 +119,17 @@
     <!-- Persistent Library Tab Grid (streaming + watchlist) -->
     <div id="library-grid" class="file-grid" style="display:none;">
       <div class="empty-state">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
-          stroke-linejoin="round" style="width: 48px; height: 48px; margin-bottom: 12px; color: var(--vault-gold);">
-          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
-          <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
-        </svg>
-        <h3 data-i18n="libraryEmpty">Your Library is Empty</h3>
-        <p data-i18n="libraryEmptyDesc">Add films or series to your library from the Discovery tab.</p>
+        <svg width="1.5" style="width: 48px; height: 48px; margin-bottom: 12px; color: var(--vwr-violet);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5h12v17l-6-4.5-6 4.5z"/></svg>
+        <h3 data-i18n="libraryEmpty">Your library is empty</h3>
+        <p data-i18n="libraryEmptyDesc">Add films or series to your library from the movies/Series tab.</p>
       </div>
     </div>
 
     <!-- Persistent History Tab Grid (watching progress) -->
     <div id="history-grid" class="file-grid" style="display:none;">
       <div class="empty-state">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
-          stroke-linejoin="round" style="width: 48px; height: 48px; margin-bottom: 12px; color: var(--vault-gold);">
-          <circle cx="12" cy="12" r="10" />
-          <polyline points="12 6 12 12 16 14" />
-        </svg>
-        <h3 data-i18n="historyEmpty">Your Watch History is Empty</h3>
+        <svg width="1.5" style="width: 48px; height: 48px; margin-bottom: 12px; color: var(--vwr-violet);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.35-5.65"/><path d="M5 3 L5 7.5 L9.5 7.5"/><path d="M12 8 L12 12 L15 14"/></svg>
+        <h3 data-i18n="historyEmpty">Your watch history is empty</h3>
         <p data-i18n="historyEmptyDesc">Start streaming movies or series to see them here.</p>
       </div>
     </div>
@@ -157,37 +144,29 @@
         </div>
         <div id="streaming-providers" class="streaming-providers">
           <button class="provider-btn active" data-provider="all" data-i18n="providerAll">All</button>
-          <button class="provider-btn" data-provider="foryou" data-i18n="providerForYou">For You</button>
-          <button class="provider-btn provider-btn-netflix" data-provider="8">Netflix</button>
-          <button class="provider-btn provider-btn-disney" data-provider="337">Disney+</button>
-          <button class="provider-btn provider-btn-apple" data-provider="350">Apple TV+</button>
-          <button class="provider-btn provider-btn-prime" data-provider="119">Prime</button>
+          <button class="provider-btn" data-provider="foryou" data-i18n="providerForYou">For you</button>
+          <button class="provider-btn" data-provider="8">Netflix</button>
+          <button class="provider-btn" data-provider="337">Disney+</button>
+          <button class="provider-btn" data-provider="350">Apple TV+</button>
+          <button class="provider-btn" data-provider="119">Prime</button>
         </div>
         <div class="streaming-toolbar-right">
           <div class="catalog-search-wrapper">
-            <input type="text" id="catalog-search-input" data-i18n-placeholder="searchMoviesPlaceholder" placeholder="Search Movies & TV…" class="catalog-search-input">
+            <input type="text" id="catalog-search-input" data-i18n-placeholder="searchMoviesPlaceholder" placeholder="Search movies & TV…" class="catalog-search-input">
           </div>
           <button id="catalog-search-btn" data-i18n="searchAction" class="catalog-search-btn">Search</button>
           <!-- The Ask bar (js/streaming/ask.js): a sentence becomes filters, the rest is searched by meaning in
                vault-raggae's catalog. A box of its own; the search beside it stays as it was. -->
           <div id="ask-wrapper" class="ask-wrapper" data-i18n-title="askTip"
             title="Ask in plain words. Films or series, a year or decade (90s, before 1980) and genres become filters; the rest is searched by meaning. Words in &quot;quotes&quot; are searched as written.">
-            <svg class="ask-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-              stroke-width="1.8" aria-hidden="true">
-              <circle cx="9" cy="9" r="5.5" />
-              <circle cx="15" cy="9" r="5.5" />
-              <circle cx="12" cy="15" r="5.5" />
-            </svg>
+            <svg class="ask-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 L13.8 10.2 L21 12 L13.8 13.8 L12 21 L10.2 13.8 L3 12 L10.2 10.2 Z"/></svg>
             <input type="text" id="ask-input" class="ask-input" data-i18n-placeholder="askPlaceholder"
               placeholder="Ask… “90s heist in Paris”" aria-label="Ask" autocomplete="off" spellcheck="false">
             <button id="ask-clear" class="ask-clear" type="button" aria-label="Clear" style="display:none;">×</button>
           </div>
           <button id="catalog-advanced-toggle" class="catalog-advanced-toggle">
             <span data-i18n="advancedFilters">Advanced</span>
-            <svg id="advanced-chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-              stroke-width="2.5" class="advanced-chevron">
-              <path d="M6 9l6 6 6-6" />
-            </svg>
+            <svg id="advanced-chevron" width="16" height="16" class="advanced-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
           </button>
         </div>
       </div>
@@ -210,7 +189,7 @@
         <div class="filter-group">
           <span class="filter-label" data-i18n="filterGenre">Genre</span>
           <select id="filter-genre" class="filter-select">
-            <option value="all" data-i18n="allGenres">All Genres</option>
+            <option value="all" data-i18n="allGenres">All genres</option>
             <option value="wes" data-i18n="genreWestern">Western</option>
             <option value="bio" data-i18n="genreBiography">Biography</option>
             <option value="doc" data-i18n="genreDocumentary">Documentary</option>
@@ -221,8 +200,8 @@
             <option value="cri" data-i18n="genreCrime">Crime</option>
             <option value="thr" data-i18n="genreThriller">Thriller</option>
             <option value="noi" data-i18n="genreNoir">Noir</option>
-            <option value="tru" data-i18n="genreTrueCrime">True Crime</option>
-            <option value="fak" data-i18n="genreFakeCrime">Fake Crime</option>
+            <option value="tru" data-i18n="genreTrueCrime">True crime</option>
+            <option value="fak" data-i18n="genreFakeCrime">Fake crime</option>
             <option value="car" data-i18n="genreCartoons">Cartoons</option>
             <option value="kid" data-i18n="genreKids">Kids</option>
             <option value="adv" data-i18n="genreAdventure">Adventure</option>
@@ -238,7 +217,7 @@
         <div class="filter-group">
           <span class="filter-label" data-i18n="filterDecade">Decade</span>
           <select id="filter-decade" class="filter-select filter-select-narrow">
-            <option value="all" data-i18n="allTime">All Time</option>
+            <option value="all" data-i18n="allTime">All time</option>
             <option value="2020">2020s</option>
             <option value="2010">2010s</option>
             <option value="2000">2000s</option>
@@ -254,17 +233,17 @@
           </select>
         </div>
         <div class="filter-group">
-          <span class="filter-label" data-i18n="filterSortBy">Sort By</span>
+          <span class="filter-label" data-i18n="filterSortBy">Sort by</span>
           <select id="filter-sort" class="filter-select">
             <option value="popularity.desc" data-i18n="sortPopularity">Popularity</option>
             <option value="vote_average.desc" data-i18n="sortRating">Rating</option>
-            <option value="primary_release_date.desc" data-i18n="sortReleaseDate">Release Date</option>
+            <option value="primary_release_date.desc" data-i18n="sortReleaseDate">Release date</option>
           </select>
         </div>
         <div class="filter-group">
           <span class="filter-label" data-i18n="filterNationality">Nationality</span>
           <select id="filter-region" class="filter-select">
-            <option value="all" data-i18n="allNationalities">All Nationalities</option>
+            <option value="all" data-i18n="allNationalities">All nationalities</option>
             <option value="US" data-i18n="countryUS">United States</option>
             <option value="GB" data-i18n="countryGB">United Kingdom</option>
             <option value="FR" data-i18n="countryFR">France</option>
@@ -277,7 +256,7 @@
       </div>
 
       <section id="continue-watching" class="continue-watching" style="display:none;" aria-labelledby="continue-watching-heading">
-        <h2 id="continue-watching-heading" class="continue-watching-heading" data-i18n="continueWatching">Continue Watching</h2>
+        <h2 id="continue-watching-heading" class="continue-watching-heading" data-i18n="continueWatching">Continue watching</h2>
         <div class="continue-watching-list"></div>
       </section>
 
@@ -287,7 +266,7 @@
       <!-- Load More Button Container -->
       <div id="catalog-load-more-container" class="catalog-load-more-container">
         <button id="catalog-load-more-btn" class="catalog-load-more-btn">
-          <span id="catalog-load-more-text" data-i18n="loadMore">Load More</span>
+          <span id="catalog-load-more-text" data-i18n="loadMore">Load more</span>
         </button>
       </div>
     </div>
@@ -316,13 +295,8 @@
   <div id="custom-confirm-dialog" class="vw-console-shell confirm-dialog" role="dialog" aria-modal="true"
     aria-label="Confirmation Dialog">
     <div class="confirm-dialog-header">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-        stroke-linecap="round" stroke-linejoin="round">
-        <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-        <line x1="12" y1="9" x2="12" y2="13" />
-        <line x1="12" y1="17" x2="12.01" y2="17" />
-      </svg>
-      <span id="confirm-title" data-i18n="systemActionRequired">System Action Required</span>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+      <span id="confirm-title" data-i18n="systemActionRequired">System action required</span>
     </div>
     <div id="confirm-message" class="confirm-dialog-message" data-i18n="confirmProceed">Are you sure you want to proceed?</div>
     <div class="confirm-dialog-btns">
@@ -347,7 +321,7 @@
       <div class="settings-col">
         <span class="settings-section-heading" data-i18n="settingsGeneralHeading">General</span>
         <div>
-          <label for="settings-default-lang" data-i18n="settingAppLanguage" class="settings-label">App Language:</label>
+          <label for="settings-default-lang" data-i18n="settingAppLanguage" class="settings-label">App language</label>
           <select id="settings-default-lang" class="settings-select">
             <option value="en">English</option>
             <option value="fr">Français (fr-CA)</option>
@@ -355,28 +329,28 @@
         </div>
 
         <div>
-          <label for="settings-default-home-tab" class="settings-label" data-i18n="settingStartTab">Open the App On:</label>
+          <label for="settings-default-home-tab" class="settings-label" data-i18n="settingStartTab">Open the app on</label>
           <select id="settings-default-home-tab" class="settings-select">
             <option value="discover" data-i18n="tabDiscover">Discover</option>
             <option value="library" data-i18n="tabLibrary">Library</option>
-            <option value="history" data-i18n="tabHistory">Watch History</option>
+            <option value="history" data-i18n="tabHistory">Watch history</option>
           </select>
         </div>
 
         <div class="settings-toggle-row" data-i18n-title="settingContinueWatchingHint"
           title="Show your 4 most recent titles at the top of Discover.">
-          <span class="settings-toggle-label" data-i18n="settingContinueWatching">Continue Watching on Discover:</span>
+          <span class="settings-toggle-label" data-i18n="settingContinueWatching">Continue watching on Discover</span>
           <input type="checkbox" id="settings-continue-watching" class="settings-checkbox" checked />
         </div>
 
         <div class="settings-toggle-row">
-          <span class="settings-toggle-label" data-i18n="settingRememberPlayback">Remember Playback Pos:</span>
+          <span class="settings-toggle-label" data-i18n="settingRememberPlayback">Remember playback position</span>
           <input type="checkbox" id="settings-remember-position" class="settings-checkbox" />
         </div>
 
         <div class="settings-toggle-row" data-i18n-title="settingWatchedAtHint"
           title="A movie or episode counts as watched (Continue Watching, the episode list, Next episode) once playback reaches this share of its runtime.">
-          <label for="settings-watched-at" class="settings-toggle-label" data-i18n="settingWatchedAt">Mark as Watched at:</label>
+          <label for="settings-watched-at" class="settings-toggle-label" data-i18n="settingWatchedAt">Mark as watched at</label>
           <span class="settings-percent">
             <input type="number" id="settings-watched-at" class="settings-select settings-number" min="50" max="100" step="1" value="95" />
             <span aria-hidden="true">%</span>
@@ -385,7 +359,7 @@
 
         <div class="settings-toggle-row" data-i18n-title="settingUpNextHint"
           title="Series: show the next episode's card this many seconds before the end (0 = never).">
-          <label for="settings-up-next" class="settings-toggle-label" data-i18n="settingUpNext">Up Next Card Before End:</label>
+          <label for="settings-up-next" class="settings-toggle-label" data-i18n="settingUpNext">Up next card before end</label>
           <span class="settings-percent">
             <input type="number" id="settings-up-next" class="settings-select settings-number" min="0" max="600" step="5" value="40" />
             <span aria-hidden="true">s</span>
@@ -393,24 +367,24 @@
         </div>
 
         <div class="settings-toggle-row" title="Start trailers muted (they play at 80% volume otherwise)." data-i18n-title="tipTrailersMuted">
-          <span class="settings-toggle-label" data-i18n="settingMuteTrailers">Mute Trailers by Default:</span>
+          <span class="settings-toggle-label" data-i18n="settingMuteTrailers">Mute trailers by default</span>
           <input type="checkbox" id="settings-mute-trailers" class="settings-checkbox" />
         </div>
 
         <div class="settings-toggle-row" data-i18n-title="settingTrailerSkipIntroHint"
           title="Some trailers open with a short channel intro; start them at 0:03 instead.">
-          <span class="settings-toggle-label" data-i18n="settingTrailerSkipIntro">Skip Trailer Intro:</span>
+          <span class="settings-toggle-label" data-i18n="settingTrailerSkipIntro">Skip trailer intro</span>
           <input type="checkbox" id="settings-trailer-skip-intro" class="settings-checkbox" checked />
         </div>
 
         <div class="settings-toggle-row">
-          <span class="settings-toggle-label" data-i18n="settingMinimizeToTray">Minimize to System Tray:</span>
+          <span class="settings-toggle-label" data-i18n="settingMinimizeToTray">Minimize to system tray</span>
           <input type="checkbox" id="settings-minimize-to-tray" class="settings-checkbox" />
         </div>
 
         <div class="settings-toggle-row"
           title="Show all toasts and console logs. When off, only errors and essential notifications appear." data-i18n-title="tipDevMode">
-          <span class="settings-toggle-label" data-i18n="settingDevMode">Dev Mode (verbose toasts/logs):</span>
+          <span class="settings-toggle-label" data-i18n="settingDevMode">Dev mode (verbose toasts/logs)</span>
           <input type="checkbox" id="settings-dev-mode" class="settings-checkbox" />
         </div>
 
@@ -419,10 +393,10 @@
       <!-- Column B: Streaming, Subtitles & AI upscaling -->
       <div class="settings-col">
         <div class="settings-sub-group">
-          <span id="label-stream-heading" class="settings-sub-heading" data-i18n="streamHeading">Streaming Settings</span>
+          <span id="label-stream-heading" class="settings-sub-heading" data-i18n="streamHeading">Streaming settings</span>
 
           <div>
-            <label for="settings-stream-quality" id="label-stream-quality" data-i18n="streamQuality" class="settings-label">Max Quality:</label>
+            <label for="settings-stream-quality" id="label-stream-quality" data-i18n="streamQuality" class="settings-label">Max stream quality</label>
             <select id="settings-stream-quality" class="settings-select">
               <option value="source">Max / Source (Remux)</option>
               <option value="2160p">4K / 2160p</option>
@@ -433,16 +407,16 @@
           </div>
 
           <div>
-            <label for="settings-stream-lang" id="label-stream-lang" class="settings-label" data-i18n="streamLangLabel">Preferred Language:</label>
+            <label for="settings-stream-lang" id="label-stream-lang" class="settings-label" data-i18n="streamLangLabel">Preferred language</label>
             <select id="settings-stream-lang" class="settings-select">
               <option value="en">English (EN)</option>
               <option value="fr">French (FR)</option>
-              <option value="multi" data-i18n="streamLangMulti">Multilingual / Dual</option>
+              <option value="multi" data-i18n="streamLangMulti">Multilingual / dual</option>
             </select>
           </div>
 
           <div class="settings-row">
-            <label for="settings-watch-region" class="settings-label" data-i18n="settingWatchRegion">Streaming Region:</label>
+            <label for="settings-watch-region" class="settings-label" data-i18n="settingWatchRegion">Streaming region</label>
             <select id="settings-watch-region" class="settings-select">
               <option value="US">United States</option>
             </select>
@@ -453,27 +427,27 @@
           <span class="settings-sub-heading" data-i18n="subtitlesHeading">Subtitles</span>
 
           <div>
-            <label for="settings-default-sub-lang" data-i18n="settingDefaultSubtitle" class="settings-label">Default Subtitle:</label>
+            <label for="settings-default-sub-lang" data-i18n="settingDefaultSubtitle" class="settings-label">Default subtitle</label>
             <select id="settings-default-sub-lang" class="settings-select">
-              <option value="original" data-i18n="subOriginal">Original Language (Default)</option>
-              <option value="und" data-i18n="subNone">None / Off</option>
+              <option value="original" data-i18n="subOriginal">Original language (default)</option>
+              <option value="und" data-i18n="subNone">None / off</option>
               <option value="en">English (EN)</option>
               <option value="fr">French (fr-CA)</option>
             </select>
           </div>
 
           <div>
-            <label for="settings-sub-font-size" data-i18n="settingSubtitleFontSize" class="settings-label">Subtitle Font Size:</label>
+            <label for="settings-sub-font-size" data-i18n="settingSubtitleFontSize" class="settings-label">Subtitle font size</label>
             <select id="settings-sub-font-size" class="settings-select">
-              <option value="12px" data-i18n="sizeSmall">12px (Small)</option>
-              <option value="16px" selected data-i18n="sizeMedium">16px (Medium)</option>
-              <option value="24px" data-i18n="sizeLarge">24px (Large)</option>
-              <option value="28px" data-i18n="sizeXLarge">28px (Extra Large)</option>
+              <option value="12px" data-i18n="sizeSmall">12px (small)</option>
+              <option value="16px" selected data-i18n="sizeMedium">16px (medium)</option>
+              <option value="24px" data-i18n="sizeLarge">24px (large)</option>
+              <option value="28px" data-i18n="sizeXLarge">28px (extra large)</option>
             </select>
           </div>
 
           <div>
-            <label for="settings-subtitle-source-key" data-i18n="settingSubtitleSourceKey" class="settings-label">Subtitles API Key:</label>
+            <label for="settings-subtitle-source-key" data-i18n="settingSubtitleSourceKey" class="settings-label">Subtitles API key</label>
             <input type="password" id="settings-subtitle-source-key" data-i18n-placeholder="subtitleSourcePlaceholder" class="search-box settings-api-key-input"
               placeholder="Paste Subtitles API Key here..." />
           </div>
@@ -481,15 +455,15 @@
 
         <div class="settings-toggle-row" data-i18n-title="settingUpscalingHint"
           title="AI upscaling in the player. When off, the player's upscale button and these settings are hidden.">
-          <span class="settings-toggle-label" data-i18n="settingUpscaling">AI Upscaling:</span>
+          <span class="settings-toggle-label" data-i18n="settingUpscaling">AI upscaling</span>
           <input type="checkbox" id="settings-upscaling" class="settings-checkbox" />
         </div>
 
         <div class="settings-vsr-group">
-          <span class="settings-sub-heading" data-i18n="vsrHeading">AI Upscaling Settings</span>
+          <span class="settings-sub-heading" data-i18n="vsrHeading">AI upscaling settings</span>
 
           <div>
-            <label for="settings-vsr-quality" class="settings-label" data-i18n="vsrQualityLabel">Quality Preset:</label>
+            <label for="settings-vsr-quality" class="settings-label" data-i18n="vsrQualityLabel">Quality preset</label>
             <select id="settings-vsr-quality" class="settings-select">
               <option value="LOW">LOW</option>
               <option value="MEDIUM" selected>MEDIUM</option>
@@ -511,7 +485,7 @@
           </div>
 
           <div>
-            <label for="settings-vsr-scale" class="settings-label" data-i18n="vsrScaleLabel">Scale Factor:</label>
+            <label for="settings-vsr-scale" class="settings-label" data-i18n="vsrScaleLabel">Scale factor</label>
             <select id="settings-vsr-scale" class="settings-select">
               <option value="1.5">1.5×</option>
               <option value="2" selected>2×</option>
@@ -521,7 +495,7 @@
           </div>
 
           <div>
-            <label for="settings-vsr-bitrate" class="settings-label" data-i18n="vsrBitrateLabel">Stream Bitrate:</label>
+            <label for="settings-vsr-bitrate" class="settings-label" data-i18n="vsrBitrateLabel">Stream bitrate</label>
             <select id="settings-vsr-bitrate" class="settings-select">
               <option value="2M">2 Mbps</option>
               <option value="4M" selected>4 Mbps</option>
@@ -532,7 +506,7 @@
           </div>
 
           <div>
-            <label for="settings-vsr-chroma" class="settings-label" data-i18n="vsrChromaLabel">Chroma Format:</label>
+            <label for="settings-vsr-chroma" class="settings-label" data-i18n="vsrChromaLabel">Chroma format</label>
             <select id="settings-vsr-chroma" class="settings-select">
               <option value="yuv420p" selected data-i18n="chroma420">4:2:0 (smaller files)</option>
               <option value="yuv444p" data-i18n="chroma444">4:4:4 (better color fidelity)</option>
@@ -565,10 +539,7 @@
     </div>
     <div class="modal-header-bar">
       <div class="modal-header-left">
-        <svg class="tab-icon modal-header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-          stroke-linecap="round" stroke-linejoin="round">
-          <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
-        </svg><span id="stream-title-text">Vault Streaming Client</span>
+        <svg class="tab-icon modal-header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg><span id="stream-title-text">Vault Streaming Client</span>
       </div>
       <button id="btn-close-stream" class="modal-close-btn"
         onclick="document.getElementById('stream-dialog').style.display = 'none'; const bd = document.getElementById('stream-backdrop'); if(bd) bd.style.display = 'none';"><span
@@ -580,15 +551,7 @@
         <div class="spinner" style="margin: 0 auto 12px;"></div>
         <div id="stream-status-text">Searching movies...</div>
         <button id="btn-stream-choose-manually" type="button" data-i18n="showAllSources">
-          <svg class="tab-icon modal-header-icon-margin" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-            stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="8" y1="6" x2="21" y2="6" />
-            <line x1="8" y1="12" x2="21" y2="12" />
-            <line x1="8" y1="18" x2="21" y2="18" />
-            <line x1="3" y1="6" x2="3.01" y2="6" />
-            <line x1="3" y1="12" x2="3.01" y2="12" />
-            <line x1="3" y1="18" x2="3.01" y2="18" />
-          </svg>Show All Sources
+          <svg class="tab-icon modal-header-icon-margin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>Show All Sources
         </button>
       </div>
       <div id="stream-torrents-list">
@@ -603,7 +566,7 @@
     <div class="modal-header-bar vw-page-bar">
       <button type="button" class="vw-page-back" data-page-action="back"><span data-icon="chevronLeft"
           data-icon-style="width:14px;height:14px;"></span><span data-i18n="pageBack">Back</span></button>
-      <span id="streaming-details-header-title" class="vw-page-bar-title" data-i18n="titleDetails">Title Details</span>
+      <span id="streaming-details-header-title" class="vw-page-bar-title" data-i18n="titleDetails">Title details</span>
       <button type="button" class="modal-close-btn" data-page-action="close" data-i18n-title="tipClose" title="Close"
         aria-label="Close"><span data-icon="close"></span></button>
     </div>
@@ -622,17 +585,14 @@
           <!-- Movie Actions Container inside Left Column -->
           <div id="movie-actions-container">
             <button id="btn-stream-movie" data-i18n="playMovie">
-              <svg class="tab-icon modal-header-icon-margin" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
-              </svg>Play Movie
+              <svg class="tab-icon modal-header-icon-margin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>Play Movie
             </button>
           </div>
           <button id="btn-modal-library" class="btn-modal-action">
-            <span data-i18n="addToWatchlist">Add to Watchlist</span>
+            <span data-i18n="addToWatchlist">Add to watchlist</span>
           </button>
           <button id="btn-modal-follow" class="btn-modal-action">
-            <span data-i18n="followShow">Follow Show</span>
+            <span data-i18n="followShow">Follow show</span>
           </button>
 
         </div>
@@ -661,15 +621,15 @@
         <!-- Embed video site Trailer at bottom of Right Column, size-restricted -->
         <div id="movie-trailer-wrapper">
           <button id="btn-trailer-mute"
-            style="display:none; position:absolute; top:8px; right:8px; z-index:20; border:none; background:rgba(0,0,0,0.7); color:#fff; width:32px; height:32px; border-radius:50%; cursor:pointer; display:none; align-items:center; justify-content:center; transition:background 0.2s;"
+            style="display:none; position:absolute; top:8px; right:8px; z-index:20; border:none; background:var(--vwr-media-scrim); color:var(--vwr-title); width:32px; height:32px; border-radius:50%; cursor:pointer; display:none; align-items:center; justify-content:center; transition:background 0.2s;"
             title="Mute/Unmute Trailer">
           </button>
           <div id="movie-trailer-loading">
-            <svg class="spinner-inline" viewBox="0 0 24 24" fill="none" stroke="var(--vault-accent, #B07CFF)"
+            <svg class="spinner-inline" viewBox="0 0 24 24" fill="none" stroke="var(--vwr-violet)"
               stroke-width="3" style="width: 18px; height: 18px; animation: spin 1s linear infinite;">
               <circle cx="12" cy="12" r="10" stroke-dasharray="35 35"></circle>
             </svg>
-            <span data-i18n="loadingTrailer">LOADING TRAILER...</span>
+            <span data-i18n="loadingTrailer">Loading trailer...</span>
           </div>
           <iframe id="movie-trailer-iframe" src=""
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
@@ -686,16 +646,16 @@
       </div>
 
       <div class="tv-skip-row" title="Applies to every episode of this series" data-i18n-title="tipSkipSeries">
-        <label class="tv-season-label" for="tv-skip-intro" data-i18n="skipIntroLabel">Skip intro:</label>
+        <label class="tv-season-label" for="tv-skip-intro" data-i18n="skipIntroLabel">Skip intro</label>
         <input type="number" id="tv-skip-intro" class="tv-skip-input" min="0" max="900" step="5" value="0" />
         <span class="tv-skip-unit">s</span>
-        <label class="tv-season-label" for="tv-skip-outro" data-i18n="skipOutroLabel">Skip credits:</label>
+        <label class="tv-season-label" for="tv-skip-outro" data-i18n="skipOutroLabel">Skip credits</label>
         <input type="number" id="tv-skip-outro" class="tv-skip-input" min="0" max="900" step="5" value="0" />
         <span class="tv-skip-unit">s</span>
       </div>
 
       <div class="tv-season-row">
-        <label for="tv-season-select" class="tv-season-label" data-i18n="selectSeason">Select Season:</label>
+        <label for="tv-season-select" class="tv-season-label" data-i18n="selectSeason">Select season</label>
         <select id="tv-season-select"></select>
         <!-- find an episode by scene (vault-raggae's episode stills); hidden when the catalog is not reachable -->
         <input type="search" id="tv-episode-find" class="tv-episode-find" autocomplete="off" spellcheck="false"
@@ -729,19 +689,15 @@
     <div id="streaming-similar" hidden>
       <div class="streaming-similar-head"><button type="button" id="btn-more-like-this" class="streaming-similar-search"
           data-i18n-title="moreLikeThisTip" title="Search the catalog for titles that mean the same"><span
-            data-i18n="moreLikeThis">More like this</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
-            stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7" /><path
-              d="M21 21l-4.3-4.3" /></svg></button></div>
+            data-i18n="moreLikeThis">More like this</span><svg width="2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></button></div>
       <div class="streaming-similar-pager">
         <button type="button" class="streaming-similar-arrow prev" id="streaming-similar-prev" aria-label="Previous"
-          hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-            stroke-linejoin="round"><path d="M15 18 L9 12 L15 6" /></svg></button>
+          hidden><svg width="2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg></button>
         <div class="streaming-similar-viewport">
           <div id="streaming-similar-row" class="streaming-similar-row"></div>
         </div>
         <button type="button" class="streaming-similar-arrow next" id="streaming-similar-next" aria-label="Next"
-          hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-            stroke-linejoin="round"><path d="M9 18 L15 12 L9 6" /></svg></button>
+          hidden><svg width="2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></button>
       </div>
     </div>
   </div>
@@ -783,17 +739,11 @@
       </div>
       <div id="video-ended-overlay">
         <div class="video-ended-btns">
-          <div id="ended-play-btn" data-i18n-title="tipPlayNext" class="ctrl-btn-sm video-ended-btn" title="Play Next">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-              stroke-linejoin="round" style="width:22px; height:22px; margin-left: 2px;">
-              <path d="M 8 5 L 19 12 L 8 19 Z" />
-            </svg>
+          <div id="ended-play-btn" data-i18n-title="tipPlayNext" class="ctrl-btn-sm video-ended-btn" title="Play next">
+            <svg width="2" style="width:22px; height:22px; margin-left: 2px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>
           </div>
-          <div id="ended-replay-btn" class="ctrl-btn-sm video-ended-btn" title="Replay Current">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-              stroke-linejoin="round" style="width:22px; height:22px;">
-              <path d="M23 4v6h-6M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
-            </svg>
+          <div id="ended-replay-btn" class="ctrl-btn-sm video-ended-btn" title="Replay">
+            <svg width="2" style="width:22px; height:22px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
           </div>
         </div>
         <div id="ended-countdown">Next video in 5 seconds...</div>
@@ -812,7 +762,7 @@
             <button id="btn-next" data-i18n-title="tipNext" class="ctrl-btn" title="Next" aria-label="Next">
               <span data-icon="skipForward" data-icon-style="width:16px; height:16px; display:block;"></span>
             </button>
-            <button id="btn-clip" data-i18n-title="tipClip" class="ctrl-btn" title="Create Clip (C)" aria-label="Create Clip">
+            <button id="btn-clip" data-i18n-title="tipClip" class="ctrl-btn" title="Create clip (C)" aria-label="Create clip">
               <span data-icon="zap" data-icon-style="width:16px; height:16px; display:block;"></span>
             </button>
             <div class="volume-container">
@@ -843,7 +793,7 @@
           <div class="controls-right">
             <span id="time-display">0:00 / 0:00</span>
 
-            <button id="btn-autoplay" data-i18n-title="tipAutoplay" class="ctrl-btn-sm" title="Toggle Autoplay" aria-label="Toggle Autoplay">
+            <button id="btn-autoplay" data-i18n-title="tipAutoplay" class="ctrl-btn-sm" title="Toggle autoplay" aria-label="Toggle autoplay">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
                 stroke-linejoin="round" style="width:16px; height:16px; display:block;">
                 <path
@@ -857,11 +807,7 @@
             <div id="jump-dropdown-container" class="quality-dropdown-container" style="display:none;">
               <button id="btn-jump" data-i18n-title="tipJumpTo" class="ctrl-btn-sm" title="Jump to a line or a scene"
                 aria-label="Jump to a line or a scene" aria-haspopup="true" aria-expanded="false">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                  stroke-linejoin="round" style="width:14px; height:14px; display:block;">
-                  <circle cx="11" cy="11" r="7" />
-                  <line x1="21" y1="21" x2="16.2" y2="16.2" />
-                </svg>
+                <svg width="2" style="width:16px; height:16px; display:block;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
               </button>
               <div id="jump-menu" role="dialog" aria-label="Jump to">
                 <input id="jump-input" type="search" autocomplete="off" spellcheck="false"
@@ -874,23 +820,14 @@
             <div id="who-container" style="display:none;">
               <button id="btn-who" data-i18n-title="tipWhoIsThis" class="ctrl-btn-sm" title="Who is this?"
                 aria-label="Who is this?">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                  stroke-linejoin="round" style="width:14px; height:14px; display:block;">
-                  <circle cx="12" cy="8" r="4" />
-                  <path d="M4 21c0-4 3.6-7 8-7s8 3 8 7" />
-                </svg>
+                <svg width="2" style="width:16px; height:16px; display:block;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
               </button>
             </div>
 
             <!-- Stream quality picker -->
             <div id="quality-dropdown-container" class="quality-dropdown-container">
               <button id="btn-quality" data-i18n-title="tipQuality" class="ctrl-btn-sm" title="Stream quality" aria-label="Stream quality">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                  stroke-linejoin="round" style="width:14px; height:14px; display:block;">
-                  <rect x="3" y="6" width="18" height="12" rx="2" />
-                  <path d="M 8 10 H 16" />
-                  <path d="M 8 14 H 12" />
-                </svg>
+                <svg width="2" style="width:16px; height:16px; display:block;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7 L20 7"/><path d="M4 17 L20 17"/><path d="M6.8 7 A2.2 2.2 0 1 0 11.2 7 A2.2 2.2 0 1 0 6.8 7"/><path d="M12.8 17 A2.2 2.2 0 1 0 17.2 17 A2.2 2.2 0 1 0 12.8 17"/></svg>
                 <span id="quality-btn-text">AUTO</span> ▾
               </button>
               <div id="quality-menu"></div>
@@ -905,11 +842,7 @@
             <!-- Audio track picker (shown only when a source has >1 audio track) -->
             <div id="audio-dropdown-container" class="quality-dropdown-container" style="display:none;">
               <button id="btn-audio" data-i18n-title="tipAudio" class="ctrl-btn-sm" title="Audio track" aria-label="Audio track">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                  stroke-linejoin="round" style="width:14px; height:14px; display:block;">
-                  <path d="M3 10v4h4l5 4V6L7 10H3z" />
-                  <path d="M16 8a5 5 0 0 1 0 8" />
-                </svg>
+                <svg width="2" style="width:16px; height:16px; display:block;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
                 <span id="audio-btn-text">AUDIO</span> ▾
               </button>
               <div id="audio-menu"></div>
@@ -917,14 +850,7 @@
 
             <div class="subtitle-dropdown-container">
               <button id="btn-subtitles" data-i18n-title="tipSubtitles" class="ctrl-btn-sm" title="Subtitles (CC)" aria-label="Subtitles">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                  stroke-linejoin="round" style="width:14px; height:14px; display:block;">
-                  <path
-                    d="M 21 9 L 21 17 C 21 18.1 20.1 19 19 19 L 5 19 C 3.9 19 3 18.1 3 17 L 3 7 C 3 5.9 3.9 5 5 5 L 15 5" />
-                  <line x1="18" y1="5" x2="19" y2="5" />
-                  <path d="M 7 10 L 13 10" />
-                  <path d="M 7 14 L 17 14" />
-                </svg>
+                <svg width="2" style="width:16px; height:16px; display:block;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 5 H19.5 A2 2 0 0 1 21.5 7 V17 A2 2 0 0 1 19.5 19 H4.5 A2 2 0 0 1 2.5 17 V7 A2 2 0 0 1 4.5 5 Z"/><path d="M6 12.5 L10 12.5"/><path d="M12.5 12.5 L18 12.5"/><path d="M6 15.5 L14 15.5"/></svg>
                 <span id="subtitles-btn-text">CC</span> ▾
               </button>
               <div id="subtitles-menu" role="menu" aria-label="Subtitles">
@@ -934,7 +860,7 @@
                 <div id="subtitle-ai-fr-row"></div>
                 <div id="subtitle-tracks-list"></div>
                 <div class="subtitle-divider"></div>
-                <div class="subtitle-more-search-label" data-i18n="subSearchSubtitleSource">Search Subtitles Online</div>
+                <div class="subtitle-more-search-label" data-i18n="subSearchSubtitleSource">Search subtitles online</div>
                 <div id="subtitle-search-langs"></div>
                 <div id="subtitle-search-results"></div>
                 <div class="subtitle-divider"></div>
@@ -950,15 +876,11 @@
               </div>
             </div>
 
-            <button id="btn-upscale" data-i18n-title="tipUpscale" class="ctrl-btn-sm" title="AI Upscaling" aria-label="Toggle AI Upscale">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                stroke-linejoin="round" style="width:16px; height:16px; display:block;">
-                <path d="M12 3l1.6 4.6L18 9l-4.4 1.4L12 15l-1.6-4.6L6 9l4.4-1.4z" fill="currentColor" stroke="none" />
-                <path d="M18 14l.8 2.2L21 17l-2.2.8L18 20l-.8-2.2L15 17l2.2-.8z" fill="currentColor" stroke="none" />
-              </svg>
+            <button id="btn-upscale" data-i18n-title="tipUpscale" class="ctrl-btn-sm" title="AI upscaling" aria-label="Toggle AI upscaling">
+              <svg width="2" style="width:16px; height:16px; display:block;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20 L15 9"/><path d="M13 7 L17 11"/><path d="M18 3v3M16.5 4.5h3M20 9v2M19 10h2"/></svg>
             </button>
 
-            <button id="btn-fullscreen" data-i18n-title="tipFullscreen" class="ctrl-btn" title="Fullscreen (F)" aria-label="Toggle Fullscreen">
+            <button id="btn-fullscreen" data-i18n-title="tipFullscreen" class="ctrl-btn" title="Fullscreen (F)" aria-label="Toggle fullscreen">
               <span data-icon="fullscreen" data-icon-style="width:16px; height:16px; display:block;"></span>
             </button>
           </div>
@@ -997,7 +919,7 @@
                 x.style.fontWeight = '';
               });
               item.classList.add('active');
-              item.style.color = 'var(--vault-accent)';
+              item.style.color = 'var(--vwr-violet)';
               item.style.fontWeight = '600';
 
               const val = item.getAttribute('data-field');
@@ -1024,7 +946,7 @@
               });
 
               item.classList.add('active');
-              item.style.color = 'var(--vault-accent)';
+              item.style.color = 'var(--vwr-violet)';
               item.style.fontWeight = '600';
 
               if (requestedOrder !== currentOrder) {

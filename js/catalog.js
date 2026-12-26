@@ -37,46 +37,9 @@ const MOCK_CATALOG_DATA = [
     }
 ];
 
-// One brand palette drives both states, so an active pill fills with the
-// provider's own colour instead of the generic accent — which made every
-// selected provider look identical.
-const PROVIDER_BRAND = {
-    'all':  { color: 'var(--vault-accent)', fill: 'var(--vault-accent)', on: 'var(--vt-primary)' },
-    '8':    { color: '#E50914', fill: '#E50914', on: '#fff' },   // Netflix
-    '337':  { color: '#0063e5', fill: '#0063e5', on: '#fff' },   // Disney+
-    '350':  { color: '#fff',    fill: '#fff',    on: '#000' },   // Apple TV+
-    '119':  { color: '#00A8E1', fill: '#00A8E1', on: '#00131a' },// Prime Video (CA id)
-    '9':    { color: '#00A8E1', fill: '#00A8E1', on: '#00131a' },// Prime Video (US id)
-};
-
-function rgbaFrom(hex, alpha) {
-    if (!hex.startsWith('#')) return `rgba(255,255,255,${alpha})`;
-    const h = hex.length === 4
-        ? hex.slice(1).split('').map((c) => c + c).join('')
-        : hex.slice(1);
-    const n = parseInt(h, 16);
-    return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
-}
-
 function updateProviderButtonsUI() {
-    document.querySelectorAll('.provider-btn').forEach(btn => {
-        const prov = btn.dataset.provider;
-        const brand = PROVIDER_BRAND[prov] || {
-            color: 'var(--vault-text)', fill: 'var(--vault-accent)', on: 'var(--vt-primary)',
-        };
-        if (prov === window.catalogCurrentProvider) {
-            btn.classList.add('active');
-            btn.style.background = brand.fill;
-            btn.style.color = brand.on;
-            btn.style.border = '1px solid ' + brand.fill;
-        } else {
-            btn.classList.remove('active');
-            btn.style.background = 'transparent';
-            btn.style.color = brand.color;
-            btn.style.border = '1px solid ' + (
-                prov === 'all' ? 'var(--vault-border)' : rgbaFrom(brand.color, 0.4)
-            );
-        }
+    document.querySelectorAll('.provider-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.provider === window.catalogCurrentProvider);
     });
 }
 
@@ -91,24 +54,24 @@ function updateFiltersUI() {
     if (btnMovies && btnSeries) {
         if (window.catalogCurrentMediaType === 'movie') {
             btnMovies.classList.add('active');
-            btnMovies.style.background = 'var(--vault-accent)';
-            btnMovies.style.color = 'var(--vt-primary)';
+            btnMovies.style.background = 'var(--vs-act)';
+            btnMovies.style.color = 'var(--vwr-on-violet)';
             btnMovies.style.border = 'none';
 
             btnSeries.classList.remove('active');
             btnSeries.style.background = 'transparent';
-            btnSeries.style.color = 'var(--vault-text)';
-            btnSeries.style.border = '1px solid var(--vault-border)';
+            btnSeries.style.color = 'var(--vwr-text)';
+            btnSeries.style.border = '1px solid var(--vwr-line)';
         } else {
             btnSeries.classList.add('active');
-            btnSeries.style.background = 'var(--vault-accent)';
-            btnSeries.style.color = 'var(--vt-primary)';
+            btnSeries.style.background = 'var(--vs-act)';
+            btnSeries.style.color = 'var(--vwr-on-violet)';
             btnSeries.style.border = 'none';
 
             btnMovies.classList.remove('active');
             btnMovies.style.background = 'transparent';
-            btnMovies.style.color = 'var(--vault-text)';
-            btnMovies.style.border = '1px solid var(--vault-border)';
+            btnMovies.style.color = 'var(--vwr-text)';
+            btnMovies.style.border = '1px solid var(--vwr-line)';
         }
     }
 }
@@ -154,7 +117,7 @@ window.renderCatalog = async function (query = '', append = false) {
         window.catalogCurrentQuery = query;
         const asking = !!(window.catalogCurrentAsk && !query);
         const searching = asking ? tr('askSearching', 'Searching the catalog...') : tr('catalogLoading', 'Loading titles...');
-        grid.innerHTML = `<div style="grid-column: 1 / -1; text-align: center; color: var(--vault-slate); padding: 40px 0;"><div class="spinner" style="margin: 0 auto 12px;"></div>${searching}</div>`;
+        grid.innerHTML = `<div style="grid-column: 1 / -1; text-align: center; color: var(--vwr-muted); padding: 40px 0;"><div class="spinner" style="margin: 0 auto 12px;"></div>${searching}</div>`;
         if (loadMoreContainer) loadMoreContainer.style.display = 'none';
     } else {
         if (loadMoreText) loadMoreText.innerText = 'Loading...';
@@ -222,7 +185,7 @@ window.renderCatalog = async function (query = '', append = false) {
         if (!append) {
             grid.innerHTML = '';
         } else {
-            if (loadMoreText) loadMoreText.innerText = 'Load More';
+            if (loadMoreText) loadMoreText.innerText = 'Load more';
         }
 
         if (!response || !response.success) {
@@ -234,7 +197,7 @@ window.renderCatalog = async function (query = '', append = false) {
             if (!append) {
                 grid.innerHTML = `
                     <div class="empty-state" style="grid-column: 1 / -1; padding: 40px 0;">
-                       ${window.icons ? window.icons.error('', 'width: 48px; height: 48px; margin-bottom: 12px; stroke-width: 1.5; stroke: var(--vault-signal-alert, #FF6B7A);') : ''}
+                       ${window.icons ? window.icons.error('', 'width: 48px; height: 48px; margin-bottom: 12px; stroke-width: 1.5; stroke: var(--vwr-danger);') : ''}
                        <h3>${t.catalogFailedTitle || 'Could not load titles'}</h3>
                        <p>${ask ? (t.askFailedBody || 'The catalog did not answer. Ask again in a moment, or use the search.') : (t.catalogFailedBody || 'The catalog did not answer. Try again in a moment.')}</p>
                     </div>
@@ -251,7 +214,7 @@ window.renderCatalog = async function (query = '', append = false) {
             if (!append) {
                 grid.innerHTML = `
                     <div class="empty-state" style="grid-column: 1 / -1; padding: 40px 0;">
-                       ${window.icons ? window.icons.search('', 'width: 48px; height: 48px; margin-bottom: 12px; stroke-width: 1.5; color: var(--vault-accent);') : ''}
+                       ${window.icons ? window.icons.search('', 'width: 48px; height: 48px; margin-bottom: 12px; stroke-width: 1.5; color: var(--vwr-violet);') : ''}
                        <h3>${ask ? tr('askEmptyTitle', 'Nothing matches') : tr('catalogEmptyTitle', 'No titles found')}</h3>
                        <p>${ask ? tr('askEmptyBody', 'Nothing in the catalog matches this question. Drop a part under the search, or ask differently.') : "We couldn't find any movies or TV shows matching your criteria."}</p>
                     </div>
@@ -278,10 +241,10 @@ window.renderCatalog = async function (query = '', append = false) {
 
             if (isCurrentlySaved) {
                 card.className = 'file-card catalog-movie-card in-library';
-                card.style.cssText = 'cursor: pointer; background: var(--vault-warm-card); border: 1.5px solid var(--vault-console-gold); border-radius: 6px; box-shadow: 0 0 12px rgba(214, 164, 65, 0.35); position: relative;';
+                card.style.cssText = 'cursor: pointer; background: var(--vwr-surface); border: 1.5px solid var(--vwr-violet); border-radius: var(--vwr-radius-control); box-shadow: none; position: relative;';
             } else {
                 card.className = 'file-card catalog-movie-card';
-                card.style.cssText = 'cursor: pointer; background: var(--vault-warm-card); border: 1px solid var(--vault-border); border-radius: 6px; position: relative;';
+                card.style.cssText = 'cursor: pointer; background: var(--vwr-surface); border: 1px solid var(--vwr-line); border-radius: var(--vwr-radius-control); position: relative;';
             }
 
             card.addEventListener('click', () => {
@@ -295,28 +258,28 @@ window.renderCatalog = async function (query = '', append = false) {
             const movieSvg = window.icons ? window.icons.movie('', 'width:11px; height:11px; display:inline-block;') : '';
 
             card.innerHTML = `
-                <div class="thumbnail-container" style="position:relative; background:#111; width: 100%; border-top-left-radius: 5px; border-top-right-radius: 5px; overflow: hidden;">
+                <div class="thumbnail-container" style="position:relative; background:var(--vwr-media); width: 100%; border-top-left-radius: 5px; border-top-right-radius: 5px; overflow: hidden;">
                    <!-- Informational only. These were <button>s, but hovering a card
                         sets visibility:hidden on it and swaps in the hover popup, so
                         neither could ever be clicked. The popup already carries play,
                         library and details, so the actions live there and these convey
                         state: what kind of title it is, and whether it is saved. -->
-                   <div class="card-type-badge" title="${isTV ? 'Series' : 'Movie'}" style="position: absolute; top: 8px; left: 8px; border: none; background: rgba(0,0,0,0.8); color: var(--vault-accent); width:24px; height:24px; border-radius:4px; display:flex; align-items:center; justify-content:center; z-index:10; padding:0; pointer-events:none;">
+                   <div class="card-type-badge" title="${isTV ? 'Series' : 'Movie'}" style="position: absolute; top: 8px; left: 8px; border: none; background: var(--vwr-media-scrim); color: var(--vwr-violet); width:24px; height:24px; border-radius:var(--vwr-radius-control); display:flex; align-items:center; justify-content:center; z-index:10; padding:0; pointer-events:none;">
                       ${isTV ? tvSvg : movieSvg}
                    </div>
-                   ${isCurrentlySaved ? `<div class="card-lib-badge" title="${(window.translations[window.currentLang]||{}).addedToLibrary || 'In your library'}" style="position:absolute; top:8px; right:8px; border:1px solid var(--vault-gold); background:var(--vault-gold); color:var(--vt-primary); width:24px; height:24px; border-radius:4px; display:flex; align-items:center; justify-content:center; z-index:10; padding:0; pointer-events:none;">${window.icons ? window.icons.checkmark('', 'width:12px;height:12px;') : ''}</div>` : ''}
+                   ${isCurrentlySaved ? `<div class="card-lib-badge" title="${(window.translations[window.currentLang]||{}).addedToLibrary || 'In your library'}" style="position:absolute; top:8px; right:8px; border:1px solid var(--vwr-violet); background:var(--vs-act); color:var(--vwr-on-violet); width:24px; height:24px; border-radius:var(--vwr-radius-control); display:flex; align-items:center; justify-content:center; z-index:10; padding:0; pointer-events:none;">${window.icons ? window.icons.checkmark('', 'width:12px;height:12px;') : ''}</div>` : ''}
                    <img class="thumbnail" src="${movie.poster}" alt="${window.escapeHtml(movie.title)}" style="object-fit: cover; width:100%; height:100%; transition: opacity 0.25s ease;" onerror="this.src='public/poster_placeholder.svg'">
                 </div>
                 <div class="filename-container" style="padding:12px; text-align:left;">
                    <div class="card-badge-row">
-                      <div class="size-badge" style="background:var(--vault-accent); color:var(--vt-primary); font-weight:800; position:absolute; bottom: 8px; left: 8px; width: 28px; height: 28px; border-radius: 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 8.5px; line-height: 1.1; padding: 0; box-shadow: 0 2px 6px rgba(0,0,0,0.4); text-align: center;">
-                      <span>${window.icons.star('', 'width:10px;height:10px;', 'currentColor', 'currentColor')}</span>
-                      <span style="margin-top:-1px;">${movie.rating}</span>
+                      <div class="size-badge vs-score">
+                      <span>${window.icons.starFilled('', 'width:12px;height:12px;')}</span>
+                      <span>${movie.rating}</span>
                       </div>
                    </div>
-                   <div style="font-weight:700; font-size:13px; color:#fff; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:var(--font-mono);">${window.escapeHtml(movie.title)}</div>
-                   <div style="font-size:10px; color:var(--vault-slate); margin-top:2px; font-weight:500;">${movie.year} • ${window.escapeHtml(movie.genres)}</div>
-                   <div style="font-size:11px; color:#bbb; margin-top:6px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; line-height:1.4; font-family:var(--font-body);">${window.escapeHtml(movie.overview)}</div>
+                   <div style="font-weight:600; font-size:14px; color:var(--vwr-title); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:var(--vwr-font-text);">${window.escapeHtml(movie.title)}</div>
+                   <div style="font-size:12px; color:var(--vwr-muted); margin-top:2px; font-weight:500;">${movie.year} • ${window.escapeHtml(movie.genres)}</div>
+                   <div style="font-size:12px; color:var(--vwr-text); margin-top:6px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; line-height:1.4; font-family:var(--vwr-font-text);">${window.escapeHtml(movie.overview)}</div>
                 </div>
             `;
             card.setAttribute('data-id', String(movie.id));
@@ -337,7 +300,7 @@ window.renderCatalog = async function (query = '', append = false) {
         console.error("Catalog render error:", e);
         if (currentRequestId !== window.catalogRequestId) return;
         if (!append) {
-            grid.innerHTML = '<div style="grid-column: 1 / -1; text-align: center; color: var(--vault-slate); padding: 40px 0;">Error loading titles.</div>';
+            grid.innerHTML = '<div style="grid-column: 1 / -1; text-align: center; color: var(--vwr-muted); padding: 40px 0;">Error loading titles.</div>';
         } else {
             window.showToast(tr('toastErrorLoadingMore', 'Error loading more items'), 'error');
         }
@@ -608,7 +571,7 @@ window.initCatalogListeners = function () {
             if (window.catalogAdvancedExpanded) {
                 advancedFiltersDrawer.style.display = 'flex';
                 if (advancedChevron) advancedChevron.style.transform = 'rotate(180deg)';
-                advancedToggle.style.background = 'rgba(255, 255, 255, 0.08)';
+                advancedToggle.style.background = 'var(--vwr-raised)';
             } else {
                 advancedFiltersDrawer.style.display = 'none';
                 if (advancedChevron) advancedChevron.style.transform = 'rotate(0deg)';

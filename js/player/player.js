@@ -294,7 +294,7 @@ function updateAutoplayUI() {
         btn.classList.add('active');
         knob.setAttribute('cx', '20');           // knob right = on
         btn.setAttribute('title', 'Autoplay: On');
-        btn.style.color = 'var(--vault-accent)';
+        btn.style.color = 'var(--vwr-violet)';
     }
 }
 
@@ -352,7 +352,7 @@ async function playItem(idx) {
     const titleEl = el('player-title');
     if (titleEl) {
         if (itm.enhancedPath) {
-            const magicIcon = window.icons ? window.icons.magic('magic-inline-icon', 'width:12px; height:12px; display:inline-block; vertical-align:middle; margin-left:6px; color:var(--vault-gold);') : '';
+            const magicIcon = window.icons ? window.icons.magic('magic-inline-icon', 'width:12px; height:12px; display:inline-block; vertical-align:middle; margin-left:6px; color:var(--vwr-violet);') : '';
             titleEl.innerHTML = `${baseTitle} ${magicIcon}`;
         } else {
             titleEl.textContent = baseTitle;
@@ -361,8 +361,8 @@ async function playItem(idx) {
     const tbTitle = el('titlebar-video-title');
     if (tbTitle) {
         if (itm.enhancedPath) {
-            const magicIcon = window.icons ? window.icons.magic('magic-inline-icon', 'width:10px; height:10px; display:inline-block; vertical-align:middle; margin-left:4px; color:var(--vault-gold);') : '';
-            tbTitle.innerHTML = `Playing: ${itm.name} ${magicIcon} <span style="font-size:9.5px; opacity:0.8;">[Enhanced]</span>`;
+            const magicIcon = window.icons ? window.icons.magic('magic-inline-icon', 'width:10px; height:10px; display:inline-block; vertical-align:middle; margin-left:4px; color:var(--vwr-violet);') : '';
+            tbTitle.innerHTML = `Playing: ${itm.name} ${magicIcon} <span style="font-size:12px; opacity:0.8;">[Enhanced]</span>`;
         } else {
             tbTitle.textContent = `Playing: ${itm.name}`;
         }
@@ -899,7 +899,7 @@ function initPlayer() {
             }
         }
         console.error(`[Video Player Error] ${playbackErrorDetail(err)}`);
-        window.showToast(`${window.tr('toastPlaybackError', 'Playback Error')}: ${errMsg}`, 'error');
+        window.showToast(`${window.tr('toastPlaybackError', 'Playback error')}: ${errMsg}`, 'error');
 
         // Tear the element down. Without this the <video> keeps painting the last
         // decoded frame of the PREVIOUS title, so a failed source looked like the
@@ -1282,10 +1282,10 @@ function initPlayer() {
         if (canSearch) {
             const other = document.createElement('div');
             other.className = 'quality-other-sources';
-            other.style.cssText = 'padding:6px 12px; cursor:pointer; text-align:left; font-family:var(--font-mono); font-size:11px; color:var(--vault-slate); border-bottom:1px solid var(--vault-border);';
+            other.style.cssText = 'padding:6px 12px; cursor:pointer; text-align:left; font-family:var(--vwr-font-text); font-size:12px; color:var(--vwr-muted); border-bottom:1px solid var(--vwr-line);';
             other.textContent = tr('otherSources', 'Other sources…');
-            other.addEventListener('mouseenter', () => { other.style.color = 'var(--vault-accent)'; });
-            other.addEventListener('mouseleave', () => { other.style.color = 'var(--vault-slate)'; });
+            other.addEventListener('mouseenter', () => { other.style.color = 'var(--vwr-violet)'; });
+            other.addEventListener('mouseleave', () => { other.style.color = 'var(--vwr-muted)'; });
             other.addEventListener('click', (e) => {
                 e.stopPropagation();
                 menu.style.display = 'none';
@@ -1298,12 +1298,12 @@ function initPlayer() {
         ordered.forEach(entry => {
             const opt = document.createElement('div');
             const isActive = currentLabel === entry.label;
-            const activeBg = 'rgba(245,185,41,0.18)';
-            opt.style.cssText = `padding:6px 12px; cursor:pointer; text-align:left; font-family:var(--font-mono); font-size:11px; transition:background 0.2s; color:${isActive ? 'var(--vault-accent)' : 'var(--vault-text)'}; font-weight:${isActive ? '700' : '500'}; background:${isActive ? activeBg : 'transparent'}; border-left:3px solid ${isActive ? 'var(--vault-accent)' : 'transparent'};`;
-            const nowPlaying = isActive ? ` <span style="color:var(--vault-accent); font-weight:700; font-size:9px; text-transform:uppercase; letter-spacing:0.04em;">● ${window.currentLang === 'fr' ? 'en cours' : 'now playing'}</span>` : '';
-            const sizeStr = entry.torrent && entry.torrent.size ? ` <span style="color:var(--vault-slate); font-weight:400; font-size:10px;">${entry.torrent.size}</span>` : '';
+            const activeBg = 'var(--vwr-violet-soft)';
+            opt.style.cssText = `padding:6px 12px; cursor:pointer; text-align:left; font-family:var(--vwr-font-text); font-size:12px; transition:background 0.2s; color:${isActive ? 'var(--vwr-violet)' : 'var(--vwr-text)'}; font-weight:${isActive ? '700' : '500'}; background:${isActive ? activeBg : 'transparent'}; border-left:3px solid ${isActive ? 'var(--vwr-violet)' : 'transparent'};`;
+            const nowPlaying = isActive ? ` <span style="color:var(--vwr-violet); font-weight:600; font-size:12px;">● ${window.currentLang === 'fr' ? 'en cours' : 'now playing'}</span>` : '';
+            const sizeStr = entry.torrent && entry.torrent.size ? ` <span style="color:var(--vwr-muted); font-weight:400; font-size:12px;">${entry.torrent.size}</span>` : '';
             opt.innerHTML = `${entry.label.toUpperCase()}${sizeStr}${nowPlaying}`;
-            opt.addEventListener('mouseenter', () => { opt.style.background = 'rgba(245,185,41,0.08)'; });
+            opt.addEventListener('mouseenter', () => { opt.style.background = 'var(--vwr-violet-soft)'; });
             opt.addEventListener('mouseleave', () => { opt.style.background = isActive ? activeBg : 'transparent'; });
             opt.addEventListener('click', (e) => {
                 e.stopPropagation();
@@ -1358,13 +1358,13 @@ function initPlayer() {
             const isActive = t.audioIndex === currentIdx;
             const { name, detail, title } = audioLabel(t);
             const opt = document.createElement('div');
-            const activeBg = 'rgba(245,185,41,0.18)';
-            opt.style.cssText = `padding:6px 12px; cursor:pointer; text-align:left; font-family:var(--font-mono); font-size:11px; transition:background 0.2s; color:${isActive ? 'var(--vault-accent)' : 'var(--vault-text)'}; font-weight:${isActive ? '700' : '500'}; background:${isActive ? activeBg : 'transparent'}; border-left:3px solid ${isActive ? 'var(--vault-accent)' : 'transparent'};`;
+            const activeBg = 'var(--vwr-violet-soft)';
+            opt.style.cssText = `padding:6px 12px; cursor:pointer; text-align:left; font-family:var(--vwr-font-text); font-size:12px; transition:background 0.2s; color:${isActive ? 'var(--vwr-violet)' : 'var(--vwr-text)'}; font-weight:${isActive ? '700' : '500'}; background:${isActive ? activeBg : 'transparent'}; border-left:3px solid ${isActive ? 'var(--vwr-violet)' : 'transparent'};`;
             opt.innerHTML = `${window.escapeHtml(name)}` +
-                (detail ? ` <span style="color:var(--vault-slate); font-weight:400; font-size:10px;">${window.escapeHtml(detail)}</span>` : '') +
-                (title ? `<div style="color:var(--vault-slate); font-size:9.5px; font-weight:400;">${window.escapeHtml(title)}</div>` : '') +
-                (isActive ? ` <span style="color:var(--vault-accent); font-weight:700; font-size:9px;">●</span>` : '');
-            opt.addEventListener('mouseenter', () => { opt.style.background = 'rgba(245,185,41,0.08)'; });
+                (detail ? ` <span style="color:var(--vwr-muted); font-weight:400; font-size:12px;">${window.escapeHtml(detail)}</span>` : '') +
+                (title ? `<div style="color:var(--vwr-muted); font-size:12px; font-weight:400;">${window.escapeHtml(title)}</div>` : '') +
+                (isActive ? ` <span style="color:var(--vwr-violet); font-weight:600; font-size:12px;">●</span>` : '');
+            opt.addEventListener('mouseenter', () => { opt.style.background = 'var(--vwr-violet-soft)'; });
             opt.addEventListener('mouseleave', () => { opt.style.background = isActive ? activeBg : 'transparent'; });
             opt.addEventListener('click', (e) => {
                 e.stopPropagation();
@@ -1595,13 +1595,13 @@ function initPlayer() {
             const input = document.createElement('input');
             input.type = 'text';
             input.value = oldName;
-            input.style.background = 'var(--vault-bg)';
-            input.style.color = 'var(--vault-text)';
-            input.style.border = '1px solid var(--vault-accent)';
+            input.style.background = 'var(--vwr-bg)';
+            input.style.color = 'var(--vwr-text)';
+            input.style.border = '1px solid var(--vwr-violet)';
             input.style.borderRadius = '4px';
             input.style.padding = '2px 8px';
             input.style.fontSize = '14px';
-            input.style.fontFamily = 'var(--font-mono)';
+            input.style.fontFamily = 'var(--vwr-font-text)';
             input.style.outline = 'none';
             input.style.width = '350px';
             input.style.textAlign = 'center';
@@ -1616,7 +1616,7 @@ function initPlayer() {
                 if (!newName || newName === oldName) {
                     const baseTitle = oldName.replace(/\.[^.]+$/, '');
                     if (itm.enhancedPath) {
-                        const magicIcon = window.icons ? window.icons.magic('magic-inline-icon', 'width:12px; height:12px; display:inline-block; vertical-align:middle; margin-left:6px; color:var(--vault-gold);') : '';
+                        const magicIcon = window.icons ? window.icons.magic('magic-inline-icon', 'width:12px; height:12px; display:inline-block; vertical-align:middle; margin-left:6px; color:var(--vwr-violet);') : '';
                         titleEl.innerHTML = `${baseTitle} ${magicIcon}`;
                     } else {
                         titleEl.textContent = baseTitle;
@@ -1637,7 +1637,7 @@ function initPlayer() {
 
                     const baseTitle = newName.replace(/\.[^.]+$/, '');
                     if (itm.enhancedPath) {
-                        const magicIcon = window.icons ? window.icons.magic('magic-inline-icon', 'width:12px; height:12px; display:inline-block; vertical-align:middle; margin-left:6px; color:var(--vault-gold);') : '';
+                        const magicIcon = window.icons ? window.icons.magic('magic-inline-icon', 'width:12px; height:12px; display:inline-block; vertical-align:middle; margin-left:6px; color:var(--vwr-violet);') : '';
                         titleEl.innerHTML = `${baseTitle} ${magicIcon}`;
                     } else {
                         titleEl.textContent = baseTitle;
@@ -1646,8 +1646,8 @@ function initPlayer() {
                     const tbTitle = el('titlebar-video-title');
                     if (tbTitle) {
                         if (itm.enhancedPath) {
-                            const magicIcon = window.icons ? window.icons.magic('magic-inline-icon', 'width:10px; height:10px; display:inline-block; vertical-align:middle; margin-left:4px; color:var(--vault-gold);') : '';
-                            tbTitle.innerHTML = `Playing: ${newName} ${magicIcon} <span style="font-size:9.5px; opacity:0.8;">[Enhanced]</span>`;
+                            const magicIcon = window.icons ? window.icons.magic('magic-inline-icon', 'width:10px; height:10px; display:inline-block; vertical-align:middle; margin-left:4px; color:var(--vwr-violet);') : '';
+                            tbTitle.innerHTML = `Playing: ${newName} ${magicIcon} <span style="font-size:12px; opacity:0.8;">[Enhanced]</span>`;
                         } else {
                             tbTitle.textContent = `Playing: ${newName}`;
                         }
@@ -1669,7 +1669,7 @@ function initPlayer() {
                     window.showToast((window.translations[window.currentLang === 'fr' ? 'fr' : 'en'].renameFailed || 'Rename failed: ') + res.error, 'error');
                     const baseTitle = oldName.replace(/\.[^.]+$/, '');
                     if (itm.enhancedPath) {
-                        const magicIcon = window.icons ? window.icons.magic('magic-inline-icon', 'width:12px; height:12px; display:inline-block; vertical-align:middle; margin-left:6px; color:var(--vault-gold);') : '';
+                        const magicIcon = window.icons ? window.icons.magic('magic-inline-icon', 'width:12px; height:12px; display:inline-block; vertical-align:middle; margin-left:6px; color:var(--vwr-violet);') : '';
                         titleEl.innerHTML = `${baseTitle} ${magicIcon}`;
                     } else {
                         titleEl.textContent = baseTitle;
