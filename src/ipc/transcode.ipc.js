@@ -5,7 +5,7 @@
 // source exceeds it (e.g. a UHD remux with a 1080p ceiling), we pipe the RD URL
 // through ffmpeg (h264_nvenc, fast preset) scaled to the ceiling and stream the
 // resulting fragmented MP4 to the renderer's MediaSource — same chunk pattern as
-// the RTX-VSR upscale path. If NVENC isn't available we fall back to libx264.
+// the AI upscaling upscale path. If NVENC isn't available we fall back to libx264.
 //
 // Note: this does NOT reduce download bandwidth (RD still serves the full source);
 // it moves the heavy 4K decode off Chromium's <video> and hands the player an
@@ -197,7 +197,7 @@ function registerTranscodeIpc(ipcMain) {
                 // Keep only the tail so a long run doesn't balloon memory.
                 stderrTail = (stderrTail + str).slice(-4000);
                 // the source connection dropped and ffmpeg reopened it (-reconnect): the likeliest start of a
-                // mid-play failure, so it goes to the log (app-log.js strips the Comet config from the address)
+                // mid-play failure, so it goes to the log (app-log.js strips the stream resolver config from the address)
                 const drop = str.match(/[^\r\n]*(?:Will reconnect|reconnect at|Connection reset|End of file|I\/O error|Invalid data found)[^\r\n]*/i);
                 if (drop) console.warn(`[transcode] ffmpeg source: ${drop[0].trim().slice(0, 300)}`);
                 const m = str.match(/time=(\d+:\d+:\d+\.\d+)/);

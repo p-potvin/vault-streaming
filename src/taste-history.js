@@ -249,7 +249,7 @@ function importLegacy(entries, toRows) {
 
 // The older JSON watch history (src/watch-history.js: {items: {key: entry}}) as template rows. Local files were
 // kept by file name only: their item is 'name:<file name>' (readers match it to files by name); titles are
-// 'movie:<tmdb>' / 'tv:<tmdb>:<season>:<episode>' as the tracker records them.
+// 'movie:<catalog>' / 'tv:<catalog>:<season>:<episode>' as the tracker records them.
 function itemIdOf(m) {
     if (m.mediaType === 'tv' && m.tmdbId) return `tv:${m.tmdbId}:${m.season || 1}:${m.episode || 1}`;
     if (m.mediaType === 'movie' && m.tmdbId) return `movie:${m.tmdbId}`;

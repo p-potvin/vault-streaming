@@ -1,5 +1,5 @@
 // tests/test_ask.js — the Ask bar: the parser (js/streaming/ask.js) and the catalog calls it turns into
-// (src/raggae.js ask, src/tmdb.js askCards). `fetch` is replaced by a router: nothing reaches the live gateway.
+// (src/raggae.js ask, src/catalog.js askCards). `fetch` is replaced by a router: nothing reaches the live gateway.
 //
 //   node tests/test_ask.js
 
@@ -56,7 +56,7 @@ global.fetch = async (url) => {
 };
 
 const raggae = require('../src/raggae');
-const tmdb = require('../src/tmdb');
+const catalog = require('../src/catalog');
 
 const item = (id, extra = {}) => ({ catalog_id: `imdb:${id}`, category: 'movie', title: id, year: 1995,
     genres: ['Crime', 'Drama'], votes: 5000, external_ids: { imdb: id }, ...extra });
@@ -92,7 +92,7 @@ const item = (id, extra = {}) => ({ catalog_id: `imdb:${id}`, category: 'movie',
 
     // cards: shaped like every catalog row; posterless titles go last
     answer = () => ({ results: [item('tt1'), item('tt2', { poster_url: 'https://image.tmdb.org/t/p/w500/a.jpg' })] });
-    const cards = await tmdb.askCards({ look: 'anything', mediaType: 'movie' });
+    const cards = await catalog.askCards({ look: 'anything', mediaType: 'movie' });
     assert.strictEqual(cards.success, true);
     assert.deepStrictEqual(cards.results.map(c => c.imdb_id), ['tt2', 'tt1']);
     assert.strictEqual(cards.results[0].source, 'raggae');
@@ -100,7 +100,7 @@ const item = (id, extra = {}) => ({ catalog_id: `imdb:${id}`, category: 'movie',
     // the gateway does not answer: success false, so the grid says the catalog is down rather than "no results"
     answer = () => null;
     global.fetch = async (url) => { calls.push(new URL(String(url))); return { ok: false, status: 503, json: async () => ({}) }; };
-    const down = await tmdb.askCards({ look: 'anything' });
+    const down = await catalog.askCards({ look: 'anything' });
     assert.strictEqual(down.success, false);
 
     console.log('✓ Ask bar: parser and catalog calls');

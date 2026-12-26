@@ -164,8 +164,8 @@ async function handlePlayerContextMenu(action, menuItem) {
 }
 
 // ── Stream reload ───────────────────────────────────────────────────────────
-// A stream that played for a while can stop mid-episode: the player follows Comet's link to a debrid download link
-// and keeps reading that one, which can expire or drop (a MediaError, often "decoding failed"). Reloading asks Comet
+// A stream that played for a while can stop mid-episode: the player follows the stream resolver's link to a debrid download link
+// and keeps reading that one, which can expire or drop (a MediaError, often "decoding failed"). Reloading asks the stream resolver
 // again (a fresh download link) and continues at the same spot. Context menu → Reload Stream, F5, and automatically
 // on such an error (AUTO_RELOADS times, the count reset once playback has run a minute past the reload).
 const AUTO_RELOADS = 3;
@@ -192,13 +192,13 @@ window.reloadStream = function ({ auto = false } = {}) {
     // seek whatever plays next
     if (_reloadOnMeta) vp.removeEventListener('loadedmetadata', _reloadOnMeta);
     _reloadOnMeta = () => {
-        // the web client rewrites a Comet address to its own HLS route (web/public/web-overrides.js): vp.src then
+        // the web client rewrites a stream resolver address to its own HLS route (web/public/web-overrides.js): vp.src then
         // reports that route, and the address as it was set is kept in _vwSourceUrl. Comparing vp.src alone never
         // matched there, so a reload in the web client neither seeked nor resumed: the stream looked killed.
         if (playingSrc() !== fresh || window.activeStreamingMedia !== media) return;
         vp.removeEventListener('loadedmetadata', _reloadOnMeta);
         _reloadOnMeta = null;
-        // Comet can answer the new request with a provider status clip: search another source, as on first play
+        // The stream resolver can answer the new request with a provider status clip: search another source, as on first play
         if (isFinite(vp.duration) && vp.duration < 60) { statusVideoFound(media); return; }
         try { if (at > 1 && (!isFinite(vp.duration) || at < vp.duration - 1)) vp.currentTime = at; } catch (_) { /* not seekable */ }
         if (resume) vp.play().catch(() => {});
@@ -237,7 +237,7 @@ function playingSrc() {
     return (vp && vp._vwSourceUrl) || (vp ? vp.src : '');
 }
 
-/** A Comet / debrid status video ("Requested stream was not found", a copyright block…) played instead of the title:
+/** A stream resolver / debrid status video ("Requested stream was not found", a copyright block…) played instead of the title:
  *  forget it as the title's last source (in memory and on disk, position kept) and search another one. */
 function statusVideoFound(media, seconds = vp.duration) {
     console.warn(`[streaming] the source is a ${Number(seconds).toFixed(1)} s clip (a provider status video) — searching again`);
@@ -327,7 +327,7 @@ async function playItem(idx) {
     const itm = window.displayedItems[idx];
     if (itm.type !== 'video') return;
 
-    // Local file playback — hide the (RD-stream-only) quality picker.
+    // Local file playback — hide the (stream-only) quality picker.
     const qCont = el('quality-dropdown-container');
     if (qCont) qCont.style.display = 'none';
 
@@ -698,11 +698,11 @@ function initPlayer() {
             }
         }
 
-        // Reset active streaming media cache + any in-flight RD/quality-switch
+        // Reset active streaming media cache + any in-flight stream / quality switch
         // state. If we leave these set, the NEXT stream attempt can race against
         // a stale flow id or seek to the previous movie's pause position.
         window.activeStreamingMedia = null;
-        window.activeRDFlowId = null;
+        window.activeStreamFlowId = null;
         window._resumePosAfterSwitch = null;
         if (typeof window.seriesControlsOnPlay === 'function') window.seriesControlsOnPlay();   // hides the series UI
 
@@ -1089,7 +1089,7 @@ function initPlayer() {
         const pipPlayBtn = el('pip-btn-play');
         if (pipPlayBtn) pipPlayBtn.innerHTML = window.icons.pause('', 'width:14px;height:14px;vertical-align:middle;');
     });
-    // Paused on a stream: one tiny range request a minute keeps Comet's link warm, so playback restarts in ~0.6 s
+    // Paused on a stream: one tiny range request a minute keeps the stream resolver's link warm, so playback restarts in ~0.6 s
     // instead of ~3.3 s after a long pause (measured Fri 20 Nov 2026). Stops on play, a new source or close.
     const KEEP_WARM_MS = 60 * 1000;
     const keepWarmUrl = () => {
@@ -1213,10 +1213,10 @@ function initPlayer() {
         updateAutoplayUI();
     }
 
-    // ── Stream Quality Picker (RD streams only) ──────────────
-    // The picker reads from window.currentTorrentList (set by triggerRDStream
+    // ── Stream Quality Picker (streams only) ──────────────
+    // The picker reads from window.currentTorrentList (set by triggerStream
     // after ranking). Selecting a quality opens a release that has it where the
-    // current one is (switchStreamQuality in js/streaming/rd-flow.js).
+    // current one is (switchStreamQuality in js/streaming/stream-flow.js).
     const qBtn = el('btn-quality');
     const qMenu = el('quality-menu');
     if (qBtn && qMenu) {
@@ -1230,7 +1230,7 @@ function initPlayer() {
         });
     }
 
-    // Shared quality-label classifier (used by the picker and by the RD flow to
+    // Shared quality-label classifier (used by the picker and by the stream flow to
     // record what's currently playing).
     window.qualityLabelOf = function (t) {
         const text = `${t.quality || ''} ${t.type || ''} ${t.desc || ''}`.toLowerCase();
@@ -1269,7 +1269,7 @@ function initPlayer() {
         }
         const ordered = [...buckets.values()].sort((a, b) => (rankOrder[b.label] || 0) - (rankOrder[a.label] || 0));
 
-        // The currently-playing quality is recorded by the RD flow when a torrent
+        // The currently-playing quality is recorded by the stream flow when a torrent
         // is committed (window._activeStreamLabel) — activeStreamingMedia has no
         // quality field, so the old lookup never matched and nothing was marked active.
         const currentLabel = window._activeStreamLabel || null;
@@ -1278,7 +1278,7 @@ function initPlayer() {
         if (txt) txt.innerText = currentLabel ? currentLabel.toUpperCase() : 'AUTO';
 
         menu.innerHTML = '';
-        // every release of the title, listed at once to pick from (js/streaming/rd-flow.js findOtherSources)
+        // every release of the title, listed at once to pick from (js/streaming/stream-flow.js findOtherSources)
         if (canSearch) {
             const other = document.createElement('div');
             other.className = 'quality-other-sources';
@@ -1703,7 +1703,7 @@ function beginPlayerHandoff() {
     modal.classList.add('preparing');
     modal.style.display = 'flex';
 
-    for (const id of ['rd-stream-dialog', 'rd-stream-backdrop']) {
+    for (const id of ['stream-dialog', 'stream-backdrop']) {
         const node = el(id);
         if (!node || node.style.display === 'none') continue;
         node.classList.add('handing-off');
@@ -1816,7 +1816,7 @@ function trackMomentsPlayback(vp) {
 
 /**
  * What Moments reads: a 720p / 480p copy when the played source is above 1080p (js/streaming/ranking.js,
- * momentsCopyCandidates), else the played stream. A copy is resolved through Comet like a play (at most 3 tries) and
+ * momentsCopyCandidates), else the played stream. A copy is resolved through the stream resolver like a play (at most 3 tries) and
  * its audio track is the one in the language being heard. { url, audioIndex?, release? }.
  */
 async function momentsSource(playedUrl, media, lang, sources = window.currentTorrentList, label = window._activeStreamLabel) {
@@ -1825,8 +1825,8 @@ async function momentsSource(playedUrl, media, lang, sources = window.currentTor
         const list = window.momentsCopyCandidates
             ? window.momentsCopyCandidates(sources, label, media.release) : [];
         for (const t of list.slice(0, 3)) {
-            const r = await window.electronAPI.streamRDTorrent({ magnet: t.magnet, hash: t.hash, url: t.url, name: t.name,
-                                                                 cached: !!t.isRDCached });
+            const r = await window.electronAPI.streamDebridTorrent({ magnet: t.magnet, hash: t.hash, url: t.url, name: t.name,
+                                                                 cached: !!t.isDebridCached });
             if (!r || !r.success || !r.streamUrl) continue;
             // Each release orders (and has) its own audio tracks: the copy is used only when one of its tracks is in
             // the language being heard — or, that language unknown, when it has a single track. Else the transcript
@@ -1938,7 +1938,7 @@ async function playStream(url, title) {
     // were 4K sources, transcoded through MediaSource anyway; 1080p sources first made the piped route the usual one.
     const viaMse = isRemote && !!window.__vwServerTranscode && !!window.MediaSource;
 
-    // A Comet / debrid status video ("Requested stream was not found", a copyright block…) is a clip of a few seconds.
+    // A stream resolver / debrid status video ("Requested stream was not found", a copyright block…) is a clip of a few seconds.
     // A movie or episode never is: treat it as a failed source, forget it as the title's last source, search again.
     // The <video>'s duration is the source's only when it reads the source itself (or the web client's HLS route,
     // whose playlist has the probed runtime); through a transcode it is the transcoder's, so the source's runtime from
@@ -2138,7 +2138,7 @@ async function playStream(url, title) {
     }
 
     try {
-        // the default OpenSubtitles match (by IMDb id) and, once vault-raggae has made it, the AI transcript
+        // the default subtitle source match (by imdbId) and, once vault-raggae has made it, the AI transcript
         await window.loadStreamSubtitles(url, title, prog, keepSubs);
     } catch (err) {
         console.error("Auto subtitle loading error:", err);

@@ -28,7 +28,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getFolderSizeSmart: (dirPath, fileCount) => ipcRenderer.invoke('get-folder-size-smart', dirPath, fileCount),
   encryptFiles: (data) => ipcRenderer.invoke('encrypt-files', data),
   decryptFiles: (data) => ipcRenderer.invoke('decrypt-files', data),
-  findSubtitles: (videoPath, queryTitle, skipOpenSubtitles, langs) => ipcRenderer.invoke('find-subtitles', videoPath, queryTitle, skipOpenSubtitles, langs),
+  findSubtitles: (videoPath, queryTitle, skipSubtitleSource, langs) => ipcRenderer.invoke('find-subtitles', videoPath, queryTitle, skipSubtitleSource, langs),
   downloadSubtitleTrack: (data) => ipcRenderer.invoke('download-subtitle-track', data),
   searchSubtitles: (data) => ipcRenderer.invoke('subtitles:search', data),
   getSubtitleTranscript: (data) => ipcRenderer.invoke('subtitles:transcript', data),
@@ -46,7 +46,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   offNormalizeProgress: () => ipcRenderer.removeAllListeners('normalize-progress'),
   onUpscaleProgress: (cb) => ipcRenderer.on('upscale-progress', (_, data) => cb(data)),
   offUpscaleProgress: () => ipcRenderer.removeAllListeners('upscale-progress'),
-  // Real-time RTX VSR upscale stream
+  // Real-time AI upscaling upscale stream
   startUpscaleStream: (opts) => ipcRenderer.invoke('upscale-stream-start', opts),
   stopUpscaleStream: () => ipcRenderer.invoke('upscale-stream-stop'),
   onUpscaleChunk: (cb) => ipcRenderer.on('upscale-chunk', (_, data) => cb(data)),
@@ -66,17 +66,17 @@ contextBridge.exposeInMainWorld('electronAPI', {
   revertEnhancements: (p) => ipcRenderer.invoke('revert-enhancements', p),
   revertEnhancementTarget: (data) => ipcRenderer.invoke('revert-enhancement-target', data),
 
-  // TMDB / KinoCheck API
-  searchTMDB: (query, page = 1, language = 'en-US') => ipcRenderer.invoke('search-tmdb', { query, page, language }),
-  discoverTMDB: (providerId, mediaType, page = 1, language = 'en-US', withGenres, decade, region, sort, watchRegion) => ipcRenderer.invoke('discover-tmdb', { providerId, mediaType, page, language, withGenres, decade, region, sort, watchRegion }),
+  // The online catalog / trailer source API
+  searchCatalog: (query, page = 1, language = 'en-US') => ipcRenderer.invoke('search-catalog', { query, page, language }),
+  discoverCatalog: (providerId, mediaType, page = 1, language = 'en-US', withGenres, decade, region, sort, watchRegion) => ipcRenderer.invoke('discover-catalog', { providerId, mediaType, page, language, withGenres, decade, region, sort, watchRegion }),
   getWatchRegions: () => ipcRenderer.invoke('get-watch-regions'),
-  getTMDBMovie: (data) => ipcRenderer.invoke('get-tmdb-movie', data),
-  getTMDBTV: (data) => ipcRenderer.invoke('get-tmdb-tv', data),
-  getTMDBTVSeason: (data) => ipcRenderer.invoke('get-tmdb-tv-season', data),
-  getKinoCheckTrailer: (data) => ipcRenderer.invoke('get-kinocheck-trailer', data),
+  getCatalogMovie: (data) => ipcRenderer.invoke('get-catalog-movie', data),
+  getCatalogTV: (data) => ipcRenderer.invoke('get-catalog-tv', data),
+  getCatalogTVSeason: (data) => ipcRenderer.invoke('get-catalog-tv-season', data),
+  getTitleTrailer: (data) => ipcRenderer.invoke('get-title-trailer', data),
 
-  searchOMDb: (query, page = 1) => ipcRenderer.invoke('search-omdb', { query, page }),
-  getOMDbDetails: (data) => ipcRenderer.invoke('get-omdb-details', data),
+  searchRatings: (query, page = 1) => ipcRenderer.invoke('search-ratings', { query, page }),
+  getRatingDetails: (data) => ipcRenderer.invoke('get-rating-details', data),
 
   // vault-raggae catalog resolution & media index
   raggaeResolve: (data) => ipcRenderer.invoke('raggae-resolve', data),
@@ -88,23 +88,23 @@ contextBridge.exposeInMainWorld('electronAPI', {
   raggaeEpisodes: (data) => ipcRenderer.invoke('raggae-episodes', data),
   raggaeAsk: (data) => ipcRenderer.invoke('raggae-ask', data),
   forYouRows: (taste) => ipcRenderer.invoke('for-you:rows', taste),
-  personCredits: (data) => ipcRenderer.invoke('tmdb-person-credits', data),
+  personCredits: (data) => ipcRenderer.invoke('catalog-person-credits', data),
   // people pages (src/people.js): one person with their work, a title's people, people search, followed people's news
   peoplePerson: (data) => ipcRenderer.invoke('people-person', data),
   peopleTitle: (data) => ipcRenderer.invoke('people-title', data),
   peopleSearch: (data) => ipcRenderer.invoke('people-search', data),
   peopleFollowedNews: (data) => ipcRenderer.invoke('people-followed-news', data),
   searchTorrents: (movieTitle) => ipcRenderer.invoke('search-torrents', movieTitle),
-  streamRDTorrent: (data) => ipcRenderer.invoke('rd-stream-torrent', data),
-  // Deepbrid: the fallback when no Real-Debrid / Comet source plays (src/deepbrid/client.js)
-  streamDeepbrid: (data) => ipcRenderer.invoke('deepbrid-stream', data),
+  streamDebridTorrent: (data) => ipcRenderer.invoke('debrid-stream-torrent', data),
+  // Backup debrid: the fallback when no debrid service / the stream resolver source plays (src/debrid-backup/client.js)
+  streamBackupDebrid: (data) => ipcRenderer.invoke('backup-debrid-stream', data),
   keepStreamWarm: (data) => ipcRenderer.invoke('stream-keep-warm', data),
-  getTorrentStatus: (torrentId) => ipcRenderer.invoke('rd-torrent-status', torrentId),
-  debridURL: (data) => ipcRenderer.invoke('rd-unrestrict-url', data),
-  downloadDebridFile: (data) => ipcRenderer.invoke('rd-download-file', data),
-  testDebridProxy: (proxy) => ipcRenderer.invoke('rd-test-proxy', proxy),
-  onDownloadProgress: (cb) => ipcRenderer.on('rd-download-progress', (_, data) => cb(data)),
-  offDownloadProgress: () => ipcRenderer.removeAllListeners('rd-download-progress'),
+  getTorrentStatus: (torrentId) => ipcRenderer.invoke('debrid-torrent-status', torrentId),
+  debridURL: (data) => ipcRenderer.invoke('debrid-unrestrict-url', data),
+  downloadDebridFile: (data) => ipcRenderer.invoke('debrid-download-file', data),
+  testDebridProxy: (proxy) => ipcRenderer.invoke('debrid-test-proxy', proxy),
+  onDownloadProgress: (cb) => ipcRenderer.on('debrid-download-progress', (_, data) => cb(data)),
+  offDownloadProgress: () => ipcRenderer.removeAllListeners('debrid-download-progress'),
 
   // Usenet API
   searchUsenet: (data) => ipcRenderer.invoke('search-usenet', data),
@@ -138,7 +138,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   enhanceImageThumbnails: (paths) => ipcRenderer.invoke('enhance-image-thumbnails', paths),
   enhanceImageRealESRGAN: (path) => ipcRenderer.invoke('enhance-image-realesrgan', path),
   enhanceImageMagick: (path, operation) => ipcRenderer.invoke('enhance-image-magick', { path, operation }),
-  extractYouTubeURL: (videoId) => ipcRenderer.invoke('extract-youtube-url', videoId),
+  extractTrailerURL: (videoId) => ipcRenderer.invoke('extract-trailer-url', videoId),
   onImageEnhanced: (cb) => ipcRenderer.on('image-enhanced', (_, data) => cb(data)),
   offImageEnhanced: () => ipcRenderer.removeAllListeners('image-enhanced'),
   onAppHidden: (cb) => ipcRenderer.on('app-hidden', (_, data) => cb(data)),

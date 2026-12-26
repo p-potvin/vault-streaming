@@ -40,34 +40,34 @@ window.switchStreamingSubtab = function (subtab) {
     });
 
     // Handle container visibility
-    const tmdbContainer = document.getElementById('tmdb-container');
+    const catalogContainer = document.getElementById('catalog-container');
     const libGrid = document.getElementById('library-grid');
     const histGrid = document.getElementById('history-grid');
     const peopleGrid = document.getElementById('people-grid');
     if (peopleGrid) peopleGrid.style.display = subtab === 'people' ? 'block' : 'none';
 
     if (subtab === 'discover') {
-        // Edge-to-edge: #tmdb-container owns its own scroll
+        // Edge-to-edge: #catalog-container owns its own scroll
         document.body.classList.add('tab-streaming-active');
-        if (tmdbContainer) tmdbContainer.style.display = 'block';
+        if (catalogContainer) catalogContainer.style.display = 'block';
         if (libGrid) libGrid.style.display = 'none';
         if (histGrid) histGrid.style.display = 'none';
-        if (typeof window.renderTMDB === 'function') window.renderTMDB();
+        if (typeof window.renderCatalog === 'function') window.renderCatalog();
     } else if (subtab === 'library') {
         document.body.classList.remove('tab-streaming-active');
-        if (tmdbContainer) tmdbContainer.style.display = 'none';
+        if (catalogContainer) catalogContainer.style.display = 'none';
         if (libGrid) libGrid.style.display = 'grid';
         if (histGrid) histGrid.style.display = 'none';
         if (typeof window.renderLibrary === 'function') window.renderLibrary();
     } else if (subtab === 'history') {
         document.body.classList.remove('tab-streaming-active');
-        if (tmdbContainer) tmdbContainer.style.display = 'none';
+        if (catalogContainer) catalogContainer.style.display = 'none';
         if (libGrid) libGrid.style.display = 'none';
         if (histGrid) histGrid.style.display = 'grid';
         if (typeof window.renderWatchHistoryTab === 'function') window.renderWatchHistoryTab();
     } else if (subtab === 'people') {
         document.body.classList.remove('tab-streaming-active');
-        if (tmdbContainer) tmdbContainer.style.display = 'none';
+        if (catalogContainer) catalogContainer.style.display = 'none';
         if (libGrid) libGrid.style.display = 'none';
         if (histGrid) histGrid.style.display = 'none';
         if (typeof window.renderPeopleTab === 'function') window.renderPeopleTab();
@@ -91,6 +91,6 @@ window.initTabListeners = function () {
     if (subtabPeople) subtabPeople.addEventListener('click', () => window.switchStreamingSubtab('people'));
 
     // NOTE: the initial Discover load is triggered at the END of initApp (app.js)
-    // — firing it here ran renderTMDB before initTMDBListeners had initialized
-    // the TMDB state, which silently produced an empty grid at boot.
+    // — firing it here ran renderCatalog before initCatalogListeners had initialized
+    // the online catalog state, which silently produced an empty grid at boot.
 };

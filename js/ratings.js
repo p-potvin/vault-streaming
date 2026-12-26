@@ -1,8 +1,8 @@
-// js/ratings.js — the user's own score for a title (0 to 10), shown beside IMDb's on every card, in the hover card and
-// in the details modal. Stored in settings (appSettings.myRatings, "movie:<tmdb id>" / "tv:<tmdb id>" -> number),
-// saved like the library. Its star is --vs-my-rating, never the accent IMDb's badge uses.
-// An episode ({ media_type: 'episode', id: <the series' tmdb id>, season, episode }) is rated apart from its series, in
-// appSettings.myEpisodeRatings ("tv:<tmdb id>:<season>:<episode>" -> number): myRatings also feeds the user state shared
+// js/ratings.js — the user's own score for a title (0 to 10), shown beside the public one on every card, in the hover card and
+// in the details modal. Stored in settings (appSettings.myRatings, "movie:<catalog id>" / "tv:<catalog id>" -> number),
+// saved like the library. Its star is --vs-my-rating, never the accent the public rating's badge uses.
+// An episode ({ media_type: 'episode', id: <the series' catalog id>, season, episode }) is rated apart from its series, in
+// appSettings.myEpisodeRatings ("tv:<catalog id>:<season>:<episode>" -> number): myRatings also feeds the user state shared
 // between the apps, which knows films and series only.
 
 (function () {
@@ -42,14 +42,14 @@
         return v == null ? tr('myRatingNone', 'Rate it') : `${tr('myRating', 'Your rating')}: ${v}/10`;
     }
 
-    // The card's badge, the same shape as the IMDb one beside it. Nothing when the title is not rated.
+    // The card's badge, the same shape as the public one beside it. Nothing when the title is not rated.
     function cardBadgeHtml(m) {
         const v = get(m);
         if (v == null) return '';
         return `<div class="my-rating-badge" title="${window.escapeHtml(label(m))}"><span>${star(10, true)}</span><span>${v}</span></div>`;
     }
 
-    // Puts the badge on a card (after the IMDb score, else first in the badge row) and marks the card so a new rating
+    // Puts the badge on a card (after the public score, else first in the badge row) and marks the card so a new rating
     // updates it in place. Called by every card renderer, and again for each card of a title when its rating changes.
     function applyToCard(card, m) {
         const k = keyOf(m);

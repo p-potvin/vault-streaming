@@ -24,13 +24,13 @@
   };
   window.__vwOriginalSanitizePath = originalSanitizePath;
 
-  // Comet playback URLs point at MKV / HEVC / lossless-audio remuxes that no
+  // Stream resolver playback URLs point at MKV / HEVC / lossless-audio remuxes that no
   // browser can decode (measured: 3 of 181 cached sources played natively), so
   // they have to go through the server-side remux. Patching the prototype
   // accessor keeps that knowledge here — no renderer file learns it is running
-  // in a browser. Other cross-origin media (YouTube trailers) plays fine and is
+  // in a browser. Other cross-origin media (video site trailers) plays fine and is
   // left alone.
-  const COMET_PLAYBACK = /\/playback\//;
+  const RESOLVER_PLAYBACK = /\/playback\//;
   const mediaSrc = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'src');
 
   // Safari (iPhone, iPad, Mac) gets HLS (web/hls-route.js): it plays a piped MP4 with no length badly or not at all
@@ -47,12 +47,12 @@
   // fragment, so a browser took a whole film for a clip of about 10 s (Tue 15 Dec 2026).
   window.__vwServerTranscode = !USE_HLS;
 
-  // Every web play is transcoded on the PC to 1080p, so a source above that only costs bandwidth through Comet's VPN
+  // Every web play is transcoded on the PC to 1080p, so a source above that only costs bandwidth through the stream resolver's VPN
   // (a 4K remux stuttered on the iPad, Mon 14 Dec 2026): the ranking puts the 1080p sources first (js/streaming/ranking.js).
   window.__vwSourceCeiling = 1080;
 
   // Another device than this PC (server.js marks the page): Moments does not read what plays here (web/moments-guard.js).
-  // Without indexPlayback the player hands nothing over and does not resolve a lighter copy through Comet either.
+  // Without indexPlayback the player hands nothing over and does not resolve a lighter copy through the stream resolver either.
   if (window.__vwRemoteDevice && window.electronAPI) window.electronAPI.indexPlayback = undefined;
 
   function toPlayableUrl(value) {
@@ -61,7 +61,7 @@
     let parsed;
     try { parsed = new URL(url, location.href); } catch (_) { return url; }
     if (parsed.origin === location.origin) return url;
-    if (!COMET_PLAYBACK.test(parsed.pathname)) return url;
+    if (!RESOLVER_PLAYBACK.test(parsed.pathname)) return url;
     return (USE_HLS ? '/api/hls/index.m3u8?src=' : '/api/transcode?src=') + encodeURIComponent(url);
   }
 

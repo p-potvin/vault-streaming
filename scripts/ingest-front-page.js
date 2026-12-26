@@ -1,15 +1,15 @@
 #!/usr/bin/env node
-// scripts/ingest-front-page.js — copies what the Discover page shows from TMDB into the local catalog (vault-raggae),
-// so the app itself never asks TMDB for it: the trending row and, per watch region, each provider's popular titles
+// scripts/ingest-front-page.js — copies what the Discover page shows from the online catalog into the local catalog (vault-raggae),
+// so the app itself never asks the online catalog for it: the trending row and, per watch region, each provider's popular titles
 // (All, Netflix, Disney+, Apple TV+, Prime) for films and series.
 //
-// For every title: the catalog item is found by its TMDB id, or created keyed on its IMDb id (one /external_ids
-// request, only for titles the catalog has not seen); TMDB's card facts (poster, backdrop, origin country…) are
+// For every title: the catalog item is found by its tmdbId, or created keyed on its imdbId (one /external_ids
+// request, only for titles the catalog has not seen); the online catalog's card facts (poster, backdrop, origin country…) are
 // ingested; then each list is stored in order (POST /v1/catalog/lists/<key>, keys in src/front-page-keys.js).
 //
-// Bounded (REQUEST_RATE_LIMITING): at most --max-requests TMDB requests per run (default 1500), one every
-// --interval-ms (default 250 ms, 4/s; TMDB allows ~40/s), no retries; a list whose pages did not all arrive is not
-// written, so the previous copy stays. --dry-run makes no TMDB request and prints the plan.
+// Bounded (REQUEST_RATE_LIMITING): at most --max-requests the online catalog requests per run (default 1500), one every
+// --interval-ms (default 250 ms, 4/s; the online catalog allows ~40/s), no retries; a list whose pages did not all arrive is not
+// written, so the previous copy stays. --dry-run makes no online catalog request and prints the plan.
 //
 //   node scripts/ingest-front-page.js [--dry-run] [--regions CA,US] [--pages 10] [--max-requests 1500]
 //
@@ -18,7 +18,7 @@
 //
 // Trailers (operator, Tue 08 Dec 2026: "fetch trailers and embed them"): after the lists, the trailers of their first
 // titles (the first page of each list, trending first) are looked up and downloaded into the trailer cache
-// (src/trailers.js: KinoCheck / TMDB for the YouTube id, yt-dlp for the file, the id written onto the catalog item),
+// (src/trailers.js: the trailer source / the online catalog for the video site id, yt-dlp for the file, the id written onto the catalog item),
 // so the hover preview and the details modal play at once instead of downloading on the first open. Bounded: at
 // most --trailers titles a run that need an outside request (default 40; 0 turns it off), one every
 // --trailer-interval-ms (default 5000), per language in --trailer-languages (default en-US,fr-FR, what the app asks
@@ -84,12 +84,12 @@ async function write(what, fn) {
     return null;
 }
 
-// ── one bounded TMDB request ────────────────────────────────────────────────
+// ── one bounded the online catalog request ────────────────────────────────────────────────
 let requests = 0;
 let lastAt = 0;
 class BudgetSpent extends Error { }
 
-async function tmdb(route) {
+async function catalog(route) {
     if (requests >= MAX_REQUESTS) throw new BudgetSpent(`request cap reached (${MAX_REQUESTS})`);
     const wait = lastAt + INTERVAL_MS - Date.now();
     if (wait > 0) await new Promise(r => setTimeout(r, wait));
@@ -101,15 +101,15 @@ async function tmdb(route) {
         const res = await fetch(`https://api.themoviedb.org/3${route}`, {
             headers: { accept: 'application/json', Authorization: `Bearer ${TOKEN}` }, signal: controller.signal,
         });
-        if (res.status === 429) throw new BudgetSpent('TMDB answered 429 (rate limited): stopping this run');
+        if (res.status === 429) throw new BudgetSpent('The online catalog answered 429 (rate limited): stopping this run');
         if (!res.ok) {
-            console.warn(`  TMDB ${route.split('?')[0]} -> HTTP ${res.status}`);
+            console.warn(`  the online catalog ${route.split('?')[0]} -> HTTP ${res.status}`);
             return null;
         }
         return await res.json();
     } catch (e) {
         if (e instanceof BudgetSpent) throw e;
-        console.warn(`  TMDB ${route.split('?')[0]} failed: ${e.message}`);
+        console.warn(`  the online catalog ${route.split('?')[0]} failed: ${e.message}`);
         return null;
     } finally {
         clearTimeout(timer);
@@ -124,8 +124,8 @@ function plan() {
             for (const provider of keys.PROVIDERS) {
                 let route = `/discover/${category}?sort_by=popularity.desc&include_adult=false&language=${LANGUAGE}`;
                 if (provider !== 'all') {
-                    // watch_region is mandatory: without it TMDB ignores the provider filter
-                    route += `&with_watch_providers=${keys.tmdbProvider(provider, region)}&watch_region=${region}&with_watch_monetization_types=flatrate`;
+                    // watch_region is mandatory: without it the online catalog ignores the provider filter
+                    route += `&with_watch_providers=${keys.catalogProvider(provider, region)}&watch_region=${region}&with_watch_monetization_types=flatrate`;
                 } else {
                     route += `&watch_region=${region}`;
                 }
@@ -193,7 +193,7 @@ async function main() {
         let complete = true;
         try {
             for (let page = 1; page <= PAGES; page++) {
-                const data = await tmdb(list.route(page));
+                const data = await catalog(list.route(page));
                 if (!data || !Array.isArray(data.results)) { complete = false; break; }
                 hits.push(...data.results);
             }
@@ -228,7 +228,7 @@ async function main() {
             let imdb = null;
             if (!cid) {
                 try {
-                    const ext = await tmdb(`/${category}/${hit.id}/external_ids`);
+                    const ext = await catalog(`/${category}/${hit.id}/external_ids`);
                     imdb = ext && ext.imdb_id;
                 } catch (e) {
                     if (!(e instanceof BudgetSpent)) throw e;
@@ -277,7 +277,7 @@ async function main() {
         console.log(`  ${list.key}: ${out ? out.count : 'NOT stored'} titles`);
     }
     const tr = TRAILERS ? await prepareTrailers(firsts) : null;
-    console.log(`[front-page] ${written}/${lists.length} lists stored, ${created} new catalog items, ${requests} TMDB requests,` +
+    console.log(`[front-page] ${written}/${lists.length} lists stored, ${created} new catalog items, ${requests} the online catalog requests,` +
         `${tr ? ` trailers: ${tr.ready} ready, ${tr.done} new (${tr.missing} without one), ${tr.left} left for the next run,` : ''}` +
         ` ${((Date.now() - t0) / 1000).toFixed(0)} s${stopped ? `; stopped: ${stopped}` : ''}`);
     if (stopped) process.exitCode = 2;
@@ -288,7 +288,7 @@ async function main() {
  * outside request, one every TRAILER_INTERVAL_MS. -> { ready, done, missing, left }
  */
 async function prepareTrailers(titles) {
-    require('../src/tmdb');                       // configures src/trailers.js (catalog, KinoCheck, TMDB read-through)
+    require('../src/catalog');                       // configures src/trailers.js (catalog, the trailer source, the online catalog read-through)
     const trailers = require('../src/trailers');
     const seen = new Set();
     const todo = [];

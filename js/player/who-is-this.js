@@ -128,7 +128,7 @@
         let res = null;
         try {
             res = await window.electronAPI.whoIsThis({
-                // on the web build a Comet stream plays through a same-origin wrapper (web-overrides.js) that may
+                // on the web build a stream resolver stream plays through a same-origin wrapper (web-overrides.js) that may
                 // redirect; ffmpeg has no cookie for it, so it reads the source the wrapper keeps
                 image, url: image ? null : vp._vwSourceUrl || vp.currentSrc || vp.src, t: vp.currentTime,
                 tmdbId: m.tmdbId, mediaType: m.mediaType, season: m.season, episode: m.episode,

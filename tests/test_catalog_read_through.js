@@ -1,7 +1,7 @@
-// tests/test_catalog_read_through.js — the catalog serves every detail; TMDB / KinoCheck are asked once to fill it;
+// tests/test_catalog_read_through.js — the catalog serves every detail; the online catalog / the trailer source are asked once to fill it;
 // Discover and trending come from the catalog's lists; trailers are looked up and downloaded once.
 // Self-contained: `fetch` is a router over an in-memory gateway (xref, raw_enrichment merge, lists), so nothing
-// reaches the live gateway, TMDB, KinoCheck or YouTube. Trailers go to a temp dir.
+// reaches the live gateway, the online catalog, the trailer source or the video site. Trailers go to a temp dir.
 //
 //   node tests/test_catalog_read_through.js
 
@@ -42,7 +42,7 @@ const calls = [];
 function json(body, status = 200) {
     return { ok: status < 400, status, json: async () => body, text: async () => JSON.stringify(body) };
 }
-let tmdbAnswers = {};
+let catalogAnswers = {};
 let kinoAnswers = {};
 global.fetch = async (url, opts = {}) => {
     url = String(url);
@@ -80,7 +80,7 @@ global.fetch = async (url, opts = {}) => {
     }
     if (u.host === 'api.themoviedb.org') {
         const key = u.pathname.replace('/3', '');
-        return key in tmdbAnswers ? json(tmdbAnswers[key]) : json({ status_message: 'nope' }, 404);
+        return key in catalogAnswers ? json(catalogAnswers[key]) : json({ status_message: 'nope' }, 404);
     }
     if (u.host === 'api.kinocheck.com') {
         const id = u.searchParams.get('tmdb_id');
@@ -92,8 +92,8 @@ const outside = () => calls.filter(c => !c.url.startsWith('http://raggae.test'))
 const settle = () => new Promise(r => setTimeout(r, 20));
 
 const handlers = {};
-const tmdb = require('../src/tmdb');
-tmdb.registerTmdbHandlers({ handle: (ch, fn) => { handlers[ch] = fn; } });
+const catalog = require('../src/catalog');
+catalog.registerCatalogHandlers({ handle: (ch, fn) => { handlers[ch] = fn; } });
 const trailers = require('../src/trailers');
 require('../src/ipc/trailer-cache.ipc').registerTrailerCacheIpc({ handle: (ch, fn) => { handlers[ch] = fn; } });
 
@@ -101,32 +101,32 @@ const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 
 // ---- details ---------------------------------------------------------------------------------------------------
-test('movie details: a catalog miss asks TMDB once; both answers are served from the catalog', async () => {
+test('movie details: a catalog miss asks the online catalog once; both answers are served from the catalog', async () => {
     items.set('imdb:tt0133093', { catalog_id: 'imdb:tt0133093', category: 'movie', title: 'The Matrix', year: 1999,
                                   rating: 8.7, votes: 2294151, genres: ['Action', 'Sci-Fi'], external_ids: {} });
-    tmdbAnswers['/movie/603'] = { id: 603, title: 'The Matrix', imdb_id: 'tt0133093', release_date: '1999-03-30',
+    catalogAnswers['/movie/603'] = { id: 603, title: 'The Matrix', imdb_id: 'tt0133093', release_date: '1999-03-30',
         overview: 'Neo.', vote_average: 8.2, vote_count: 26000, runtime: 136, poster_path: '/p.jpg', backdrop_path: '/b.jpg',
         genres: [{ id: 28, name: 'Action' }], videos: { results: [{ key: 'vKQi3bBA1y8', site: 'YouTube', type: 'Trailer', official: true }] } };
     calls.length = 0;
-    const first = await handlers['get-tmdb-movie']({}, { id: 603, language: 'en-US' });
+    const first = await handlers['get-catalog-movie']({}, { id: 603, language: 'en-US' });
     assert.strictEqual(first.source, 'raggae');
     assert.strictEqual(first.data.title, 'The Matrix');
     assert.strictEqual(first.data.vote_average, 8.7, 'the catalog rating wins');
     assert.strictEqual(first.data.backdrop, 'https://image.tmdb.org/t/p/w1280/b.jpg');
     assert.strictEqual(first.data.videos.results[0].key, 'vKQi3bBA1y8');
-    assert.strictEqual(outside().length, 1, 'one TMDB request');
-    assert.strictEqual(items.get('imdb:tt0133093').external_ids.tmdb, 603, 'landed on the IMDb item');
+    assert.strictEqual(outside().length, 1, 'one online catalog request');
+    assert.strictEqual(items.get('imdb:tt0133093').external_ids.tmdb, 603, 'landed on the imdb: item');
     calls.length = 0;
-    const second = await handlers['get-tmdb-movie']({}, { id: 603, language: 'en-US' });
+    const second = await handlers['get-catalog-movie']({}, { id: 603, language: 'en-US' });
     assert.strictEqual(second.source, 'raggae');
-    assert.strictEqual(outside().length, 0, 'served from the catalog, no TMDB request');
+    assert.strictEqual(outside().length, 0, 'served from the catalog, no online catalog request');
     assert.deepStrictEqual(second.data.genres, first.data.genres);
 });
 
-test('another UI language is its own TMDB copy; the English overview is not overwritten', async () => {
-    tmdbAnswers['/movie/603'] = { ...tmdbAnswers['/movie/603'], overview: 'Néo.', title: 'Matrix' };
+test('another UI language is its own online catalog copy; the English overview is not overwritten', async () => {
+    catalogAnswers['/movie/603'] = { ...catalogAnswers['/movie/603'], overview: 'Néo.', title: 'Matrix' };
     calls.length = 0;
-    const fr = await handlers['get-tmdb-movie']({}, { id: 603, language: 'fr-CA' });
+    const fr = await handlers['get-catalog-movie']({}, { id: 603, language: 'fr-CA' });
     assert.strictEqual(fr.data.overview, 'Néo.');
     assert.strictEqual(fr.data.title, 'Matrix');
     assert.strictEqual(outside().length, 1);
@@ -134,68 +134,68 @@ test('another UI language is its own TMDB copy; the English overview is not over
 });
 
 test('tv details and seasons are read through and kept on the series item', async () => {
-    tmdbAnswers['/tv/1396'] = { id: 1396, name: 'Breaking Bad', first_air_date: '2008-01-20', vote_average: 8.9, poster_path: '/bb.jpg',
+    catalogAnswers['/tv/1396'] = { id: 1396, name: 'Breaking Bad', first_air_date: '2008-01-20', vote_average: 8.9, poster_path: '/bb.jpg',
         external_ids: { imdb_id: 'tt0903747' }, seasons: [{ season_number: 1, name: 'Season 1', episode_count: 7 }],
         videos: { results: [] } };
-    tmdbAnswers['/tv/1396/season/1'] = { name: 'Season 1', episodes: [{ episode_number: 1, name: 'Pilot', vote_average: 8.3 }] };
+    catalogAnswers['/tv/1396/season/1'] = { name: 'Season 1', episodes: [{ episode_number: 1, name: 'Pilot', vote_average: 8.3 }] };
     calls.length = 0;
-    const tv = await handlers['get-tmdb-tv']({}, { id: 1396, language: 'en-US' });
+    const tv = await handlers['get-catalog-tv']({}, { id: 1396, language: 'en-US' });
     assert.strictEqual(tv.source, 'raggae');
     assert.strictEqual(tv.data.seasons[0].episode_count, 7);
     assert.strictEqual(tv.data.external_ids.imdb_id, 'tt0903747');
-    const s1 = await handlers['get-tmdb-tv-season']({}, { id: 1396, seasonNumber: 1, language: 'en-US' });
+    const s1 = await handlers['get-catalog-tv-season']({}, { id: 1396, seasonNumber: 1, language: 'en-US' });
     assert.strictEqual(s1.source, 'raggae');
     assert.strictEqual(s1.data.episodes[0].name, 'Pilot');
     assert.strictEqual(outside().length, 2);
     calls.length = 0;
-    const again = await handlers['get-tmdb-tv-season']({}, { id: 1396, seasonNumber: 1, language: 'en-US' });
+    const again = await handlers['get-catalog-tv-season']({}, { id: 1396, seasonNumber: 1, language: 'en-US' });
     assert.strictEqual(again.data.episodes[0].name, 'Pilot');
     assert.strictEqual(outside().length, 0, 'season served from the catalog');
     assert.ok(items.get('imdb:tt0903747').raw_enrichment.tmdb['en-US'].seasons, 'the season list survived the season merge');
 });
 
 test('unknown everywhere: a plain failure, no made-up "Offline Fallback" title', async () => {
-    const r = await handlers['get-tmdb-movie']({}, { id: 999999, language: 'en-US' });
+    const r = await handlers['get-catalog-movie']({}, { id: 999999, language: 'en-US' });
     assert.strictEqual(r.success, false);
 });
 
 // ---- Discover / trending ---------------------------------------------------------------------------------------
-// (Discover and trending leave out titles with no poster yet: src/tmdb.js hasPoster; the fixtures carry one)
-test('discover reads the stored list, filters it locally, and never calls TMDB', async () => {
+// (Discover and trending leave out titles with no poster yet: src/catalog.js hasPoster; the fixtures carry one)
+test('discover reads the stored list, filters it locally, and never calls the online catalog', async () => {
     items.set('imdb:tt1', { catalog_id: 'imdb:tt1', category: 'movie', title: 'Old Western', year: 1965, rating: 7.9,
                             genres: ['Western'], external_ids: { tmdb: 11 }, poster_url: 'https://image.tmdb.org/t/p/w500/x.jpg', raw_enrichment: { tmdb: { meta: { origin_country: ['US'] } } } });
     items.set('imdb:tt2', { catalog_id: 'imdb:tt2', category: 'movie', title: 'New Drama', year: 2023, rating: 6.1,
                             genres: ['Drama'], external_ids: { tmdb: 12 }, poster_url: 'https://image.tmdb.org/t/p/w500/x.jpg', raw_enrichment: { tmdb: { meta: { origin_country: ['FR'] } } } });
     lists.set('vs:discover:movie:8:CA', ['imdb:tt2', 'imdb:tt1', 'imdb:tt0133093']);
     calls.length = 0;
-    const all = await handlers['discover-tmdb']({}, { providerId: '8', mediaType: 'movie', watchRegion: 'CA' });
+    const all = await handlers['discover-catalog']({}, { providerId: '8', mediaType: 'movie', watchRegion: 'CA' });
     assert.deepStrictEqual(all.results.map(r => r.title), ['New Drama', 'Old Western', 'The Matrix']);
-    const western = await handlers['discover-tmdb']({}, { providerId: '8', mediaType: 'movie', watchRegion: 'CA', withGenres: 'wes' });
+    const western = await handlers['discover-catalog']({}, { providerId: '8', mediaType: 'movie', watchRegion: 'CA', withGenres: 'wes' });
     assert.deepStrictEqual(western.results.map(r => r.title), ['Old Western']);
-    // the dropdown sends TMDB genre ids (37 Western, 10759 Action & Adventure = either one)
-    const western37 = await handlers['discover-tmdb']({}, { providerId: '8', mediaType: 'movie', watchRegion: 'CA', withGenres: '37' });
+    // the dropdown sends online catalog genre ids (37 Western, 10759 Action & Adventure = either one)
+    const western37 = await handlers['discover-catalog']({}, { providerId: '8', mediaType: 'movie', watchRegion: 'CA', withGenres: '37' });
     assert.deepStrictEqual(western37.results.map(r => r.title), ['Old Western']);
-    const action = await handlers['discover-tmdb']({}, { providerId: '8', mediaType: 'movie', watchRegion: 'CA', withGenres: 10759 });
+    const action = await handlers['discover-catalog']({}, { providerId: '8', mediaType: 'movie', watchRegion: 'CA', withGenres: 10759 });
     assert.deepStrictEqual(action.results.map(r => r.title), ['The Matrix']);
-    const sixties = await handlers['discover-tmdb']({}, { providerId: '8', mediaType: 'movie', watchRegion: 'CA', decade: '1960' });
+    const sixties = await handlers['discover-catalog']({}, { providerId: '8', mediaType: 'movie', watchRegion: 'CA', decade: '1960' });
     assert.deepStrictEqual(sixties.results.map(r => r.title), ['Old Western']);
-    const french = await handlers['discover-tmdb']({}, { providerId: '8', mediaType: 'movie', watchRegion: 'CA', region: 'FR' });
+    const french = await handlers['discover-catalog']({}, { providerId: '8', mediaType: 'movie', watchRegion: 'CA', region: 'FR' });
     assert.deepStrictEqual(french.results.map(r => r.title), ['New Drama']);
-    const topRated = await handlers['discover-tmdb']({}, { providerId: '8', mediaType: 'movie', watchRegion: 'CA', sort: 'vote_average.desc' });
+    const topRated = await handlers['discover-catalog']({}, { providerId: '8', mediaType: 'movie', watchRegion: 'CA', sort: 'vote_average.desc' });
     assert.strictEqual(topRated.results[0].title, 'The Matrix');
-    assert.strictEqual(all.results[0].id, 12, 'cards carry the TMDB id the rest of the app uses');
+    assert.strictEqual(all.results[0].id, 12, 'cards carry the tmdbId the rest of the app uses');
     assert.strictEqual(outside().length, 0);
 });
 
 test('trending reads its list; with no list it falls back to the catalog browse', async () => {
     lists.set('vs:trending:all:day', ['imdb:tt0903747', 'imdb:tt0133093']);
-    const r = await handlers['search-tmdb']({}, { query: '', page: 1 });
+    const r = await handlers['search-catalog']({}, { query: '', page: 1 });
     assert.deepStrictEqual(r.results.map(c => c.title), ['Breaking Bad', 'The Matrix']);
     assert.strictEqual(r.results[0].media_type, 'tv');
-    const none = await handlers['discover-tmdb']({}, { providerId: '337', mediaType: 'tv', watchRegion: 'JP' });
+    const none = await handlers['discover-catalog']({}, { providerId: '337', mediaType: 'tv', watchRegion: 'JP' });
     assert.strictEqual(none.missingList, true, 'a provider with no stored list shows nothing, not unrelated titles');
     assert.deepStrictEqual(none.results, []);
-    const browse = await handlers['discover-tmdb']({}, { providerId: 'all', mediaType: 'tv', watchRegion: 'JP', withGenres: '80' });
+    const browse = await handlers['discover-catalog']({}, { providerId: 'all', mediaType: 'tv', watchRegion: 'JP', withGenres: '80' });
     assert.strictEqual(browse.list, false, '"All" with filters and no list: the catalog browse');
 });
 
@@ -204,18 +204,18 @@ test('newest first leaves out titles not released yet', async () => {
     items.set('imdb:tt3', { catalog_id: 'imdb:tt3', category: 'movie', title: 'Upcoming', year: nextYear,
                             release_date: `${nextYear}-06-01`, genres: ['Drama'], external_ids: { tmdb: 13 }, poster_url: 'https://image.tmdb.org/t/p/w500/x.jpg' });
     lists.set('vs:discover:movie:350:CA', ['imdb:tt3', 'imdb:tt1', 'imdb:tt2']);
-    const r = await handlers['discover-tmdb']({}, { providerId: '350', mediaType: 'movie', watchRegion: 'CA', sort: 'primary_release_date.desc' });
+    const r = await handlers['discover-catalog']({}, { providerId: '350', mediaType: 'movie', watchRegion: 'CA', sort: 'primary_release_date.desc' });
     assert.deepStrictEqual(r.results.map(x => x.title), ['New Drama', 'Old Western']);
-    const pop = await handlers['discover-tmdb']({}, { providerId: '350', mediaType: 'movie', watchRegion: 'CA' });
+    const pop = await handlers['discover-catalog']({}, { providerId: '350', mediaType: 'movie', watchRegion: 'CA' });
     assert.strictEqual(pop.results[0].title, 'Upcoming', 'popularity order keeps it');
 });
 
 // ---- trailers --------------------------------------------------------------------------------------------------
-test('trailer key: KinoCheck once, then index + catalog; a miss is remembered', async () => {
+test('trailer key: the trailer source once, then index + catalog; a miss is remembered', async () => {
     kinoAnswers['603'] = { trailer: { youtube_video_id: 'm8e-FF8MsqU', title: 'The Matrix trailer' } };
     calls.length = 0;
     const first = await trailers.resolveKey({ id: 603, mediaType: 'movie', language: 'en-US' });
-    // KinoCheck is skipped when no key file exists on this machine; TMDB's catalog copy then answers
+    // The trailer source is skipped when no key file exists on this machine; the online catalog's catalog copy then answers
     assert.ok(first.success && ['m8e-FF8MsqU', 'vKQi3bBA1y8'].includes(first.key), JSON.stringify(first));
     await settle();
     const onItem = items.get('imdb:tt0133093').raw_enrichment.trailer['en-US'];
@@ -234,14 +234,14 @@ test('trailer key: KinoCheck once, then index + catalog; a miss is remembered', 
     assert.strictEqual(outside().length, 0, 'a miss is not asked again within the week');
 });
 
-test('trailer key: an IMDb-only title still asks KinoCheck; a service that did not answer is not remembered', async () => {
+test('trailer key: an IMDb-only title still asks the trailer source; a service that did not answer is not remembered', async () => {
     items.set('imdb:tt0111161', { catalog_id: 'imdb:tt0111161', category: 'movie', title: 'The Shawshank Redemption', year: 1994, external_ids: {} });
-    tmdbAnswers['/find/tt0111161'] = { movie_results: [{ id: 278, title: 'The Shawshank Redemption' }] };
-    tmdbAnswers['/movie/278'] = { id: 278, title: 'The Shawshank Redemption', imdb_id: 'tt0111161', videos: { results: [] } };
+    catalogAnswers['/find/tt0111161'] = { movie_results: [{ id: 278, title: 'The Shawshank Redemption' }] };
+    catalogAnswers['/movie/278'] = { id: 278, title: 'The Shawshank Redemption', imdb_id: 'tt0111161', videos: { results: [] } };
     kinoAnswers['278'] = { trailer: { youtube_video_id: 'PLl99DlL6b4', title: 'Trailer' } };
     const r = await trailers.resolveKey({ id: 'tt0111161', mediaType: 'movie', language: 'en-US' });
-    if (r.success) assert.strictEqual(r.key, 'PLl99DlL6b4');      // KinoCheck key file present on this machine
-    else assert.match(r.error, /No trailer found/);              // no key file: KinoCheck skipped, TMDB had no video
+    if (r.success) assert.strictEqual(r.key, 'PLl99DlL6b4');      // Trailer source key file present on this machine
+    else assert.match(r.error, /No trailer found/);              // no key file: the trailer source skipped, the online catalog had no video
 
     const realFetch = global.fetch;
     global.fetch = async (url, opts) => (String(url).includes('raggae.test') ? realFetch(url, opts)
@@ -274,12 +274,12 @@ test('trailer file: an existing local copy is served without yt-dlp, as file:// 
     assert.ok(r.fileUrl.startsWith('file:///'));
     assert.strictEqual(r.httpPath, `/trailers/${id}.mp4`);
     const bad = await handlers['trailer-cache:get']({}, '../../etc/passwd');
-    assert.strictEqual(bad.success, false, 'only YouTube ids');
+    assert.strictEqual(bad.success, false, 'only the video site ids');
     const stats = await handlers['trailer-cache:stats']();
     assert.strictEqual(stats.files, 1);
 }));
 
-test('a failed download is remembered for a day (YouTube is not asked again)', () => onThePc(async () => {
+test('a failed download is remembered for a day (the video site is not asked again)', () => onThePc(async () => {
     const idx = path.join(process.env.TRAILER_CACHE_DIR, 'index.json');
     const j = JSON.parse(fs.readFileSync(idx, 'utf8'));
     j.downloads.AAAAAAAAAAA = { failed_at: new Date().toISOString(), error: 'HTTP 403' };
@@ -289,10 +289,10 @@ test('a failed download is remembered for a day (YouTube is not asked again)', (
     assert.strictEqual(r.cachedFailure, true);
 }));
 
-// ---- Deepbrid --------------------------------------------------------------------------------------------------
-test('Deepbrid: a season pack yields the requested episode, or fails; never another one', async () => {
-    process.env.DEEPBRID_API_TOKEN = 'test-deepbrid';
-    const deepbrid = require('../src/deepbrid/client');
+// ---- the backup debrid --------------------------------------------------------------------------------------------------
+test('Backup debrid: a season pack yields the requested episode, or fails; never another one', async () => {
+    process.env.DEEPBRID_API_TOKEN = 'test-backupDebrid';
+    const backupDebrid = require('../src/debrid-backup/client');
     const realFetch = global.fetch;
     const files = { a: 'Show.S01E01.mkv', b: 'Show.S01E02.mkv', c: 'Show.S01E03.mkv' };
     global.fetch = async (url, opts = {}) => {
@@ -306,9 +306,9 @@ test('Deepbrid: a season pack yields the requested episode, or fails; never anot
         return json({}, 404);
     };
     try {
-        const e2 = await deepbrid.unrestrictMagnet('magnet:?xt=urn:btih:pack', '', 'pack', { season: 1, episode: 2 });
+        const e2 = await backupDebrid.unrestrictMagnet('magnet:?xt=urn:btih:pack', '', 'pack', { season: 1, episode: 2 });
         assert.strictEqual(e2.filename, 'Show.S01E02.mkv');
-        const e9 = await deepbrid.unrestrictMagnet('magnet:?xt=urn:btih:pack', '', 'pack', { season: 1, episode: 9 });
+        const e9 = await backupDebrid.unrestrictMagnet('magnet:?xt=urn:btih:pack', '', 'pack', { season: 1, episode: 9 });
         assert.strictEqual(e9.success, false);
         assert.match(e9.error, /S01E09/);
     } finally {
@@ -316,9 +316,9 @@ test('Deepbrid: a season pack yields the requested episode, or fails; never anot
     }
 });
 
-test('Deepbrid: works without the tunnel (direct), magnet -> poll -> link; sizes parsed', async () => {
-    process.env.DEEPBRID_API_TOKEN = 'test-deepbrid';
-    const deepbrid = require('../src/deepbrid/client');
+test('Backup debrid: works without the tunnel (direct), magnet -> poll -> link; sizes parsed', async () => {
+    process.env.DEEPBRID_API_TOKEN = 'test-backupDebrid';
+    const backupDebrid = require('../src/debrid-backup/client');
     const realFetch = global.fetch;
     const seen = [];
     global.fetch = async (url, opts = {}) => {
@@ -330,24 +330,24 @@ test('Deepbrid: works without the tunnel (direct), magnet -> poll -> link; sizes
         return json({ error: 404 }, 404);
     };
     try {
-        const r = await deepbrid.unrestrictLink('https://hoster.test/file', '');
+        const r = await backupDebrid.unrestrictLink('https://hoster.test/file', '');
         assert.strictEqual(r.success, true);
         assert.strictEqual(r.download, 'https://premium-dl.deepbrid.test/d/x');
         assert.strictEqual(r.filesize, Math.round(1.5 * 1024 ** 3));
-        assert.strictEqual(seen[0].auth, 'Bearer test-deepbrid');
+        assert.strictEqual(seen[0].auth, 'Bearer test-backupDebrid');
         seen.length = 0;
-        const m = await deepbrid.unrestrictMagnet('magnet:?xt=urn:btih:abc', '', 'abc');
+        const m = await backupDebrid.unrestrictMagnet('magnet:?xt=urn:btih:abc', '', 'abc');
         assert.strictEqual(m.success, true);
         assert.deepStrictEqual(seen.map(s => new URL(s.url).pathname), ['/api/v1/torrents/add', '/api/v1/torrents/info', '/api/v1/generate/link']);
     } finally {
         global.fetch = realFetch;
     }
-    assert.strictEqual(deepbrid._parseSize('1.50 GB'), Math.round(1.5 * 1024 ** 3));
-    assert.ok(deepbrid._isEpisode('Show.S01E01-E03.1080p.mkv', 1, 2) && !deepbrid._isEpisode('Show.S01E12.mkv', 1, 2));
-    assert.strictEqual(deepbrid._parseSize('n/a'), 0);
+    assert.strictEqual(backupDebrid._parseSize('1.50 GB'), Math.round(1.5 * 1024 ** 3));
+    assert.ok(backupDebrid._isEpisode('Show.S01E01-E03.1080p.mkv', 1, 2) && !backupDebrid._isEpisode('Show.S01E12.mkv', 1, 2));
+    assert.strictEqual(backupDebrid._parseSize('n/a'), 0);
 });
 
-test('order_locked series: stale fetched_at is served from raggae without hitting TMDB', async () => {
+test('order_locked series: stale fetched_at is served from raggae without hitting the online catalog', async () => {
     const stale = '2020-01-01T00:00:00.000Z';
     items.set('imdb:tt0397306', {
         catalog_id: 'imdb:tt0397306', category: 'tv', title: 'American Dad!', year: 2005,
@@ -369,13 +369,13 @@ test('order_locked series: stale fetched_at is served from raggae without hittin
     });
     xref.set('tmdb:tv:1433', 'imdb:tt0397306');
     calls.length = 0;
-    const det = await handlers['get-tmdb-tv']({}, { id: 'imdb:tt0397306', language: 'en-US' });
+    const det = await handlers['get-catalog-tv']({}, { id: 'imdb:tt0397306', language: 'en-US' });
     assert.strictEqual(det.source, 'raggae');
     assert.strictEqual(det.data.seasons[0].episode_count, 19);
-    const sea = await handlers['get-tmdb-tv-season']({}, { id: 'imdb:tt0397306', seasonNumber: 6, language: 'en-US' });
+    const sea = await handlers['get-catalog-tv-season']({}, { id: 'imdb:tt0397306', seasonNumber: 6, language: 'en-US' });
     assert.strictEqual(sea.source, 'raggae');
     assert.strictEqual(sea.data.episodes[0].name, '100 A.D.');
-    assert.strictEqual(outside().length, 0, 'order_locked series must not call TMDB');
+    assert.strictEqual(outside().length, 0, 'order_locked series must not call the online catalog');
 });
 
 (async () => {

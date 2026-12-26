@@ -70,12 +70,12 @@ const utils = require('./src/utils');
 
 const child_process = require('child_process');
 const { execFile } = child_process;
-const tmdbHandlers = require('./src/tmdb');
-const realDebridHandlers = require('./src/realdebrid');
+const catalogHandlers = require('./src/catalog');
+const debridHandlers = require('./src/debrid');
 const watchHistoryHandlers = require('./src/watch-history');
 const tasteHistory = require('./src/taste-history');
 const liveSubtitlesHandlers = require('./src/live-subtitles');
-// usenet disabled — VaultWares single-IP/Comet-only policy
+// usenet disabled — VaultWares single-IP/Resolver-only policy
 
 
 let mainWindow;
@@ -83,7 +83,7 @@ let tray = null;
 let splashWindow = null;
 let splashShownAt = 0;
 
-// Branded splash shown while the main window boots (TMDB, AI warmup, etc.).
+// Branded splash shown while the main window boots (the online catalog, AI warmup, etc.).
 function createSplash() {
     splashWindow = new BrowserWindow({
         width: 420, height: 320,
@@ -247,7 +247,7 @@ function createWindow() {
     mainWindow.once('ready-to-show', finishSplash);
 
     // Pictures from the local copies first (src/image-links.js): every image.tmdb.org request goes to the gateway's
-    // kept copy instead. While the gateway is down (the client's circuit breaker), TMDB still answers.
+    // kept copy instead. While the gateway is down (the client's circuit breaker), online catalog still answers.
     // A screen that only shows pictures (History reads local records) makes no gateway call that would notice it is
     // down, so the redirect itself probes it, at most every 15 s; a failed probe opens the client's breaker.
     let gatewayProbedAt = 0;
@@ -261,12 +261,12 @@ function createWindow() {
         callback({ redirectURL: require('./src/image-links').gatewayImage(details.url) });
     });
 
-    // YouTube Referer & Origin overrides to fix Error 152/153/4 (domain embedding restrictions)
+    // Video site Referer & Origin overrides to fix Error 152/153/4 (domain embedding restrictions)
     // Apply to ALL sessions to cover iframe requests
-    const youtubeUrls = ['*://*.youtube.com/*', '*://*.youtube-nocookie.com/*', '*://*.googlevideo.com/*'];
+    const trailerUrls = ['*://*.youtube.com/*', '*://*.youtube-nocookie.com/*', '*://*.googlevideo.com/*'];
 
     session.defaultSession.webRequest.onBeforeSendHeaders(
-        { urls: youtubeUrls },
+        { urls: trailerUrls },
         (details, callback) => {
             const headers = details.requestHeaders || {};
             // Clean up any casing variations of Referer and Origin
@@ -276,7 +276,7 @@ function createWindow() {
                     delete headers[key];
                 }
             }
-            // Set required YouTube headers to spoof a request from YouTube itself
+            // Set required video site headers to spoof a request from the video site itself
             headers['Referer'] = 'https://www.youtube.com/';
             headers['Origin'] = 'https://www.youtube.com';
             headers['User-Agent'] = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
@@ -284,9 +284,9 @@ function createWindow() {
         }
     );
 
-    // Bypass frame blocking restrictions on YouTube trailer embedding
+    // Bypass frame blocking restrictions on video site trailer embedding
     session.defaultSession.webRequest.onHeadersReceived(
-        { urls: youtubeUrls },
+        { urls: trailerUrls },
         (details, callback) => {
             const responseHeaders = details.responseHeaders || {};
             // Remove security headers that block iframe embedding case-insensitively
@@ -474,11 +474,11 @@ registerDebridStatsIpc(ipcMain);
 registerNormalizationHandlers(ipcMain);
 
 // Register Modular Handlers
-tmdbHandlers.registerTmdbHandlers(ipcMain);
+catalogHandlers.registerCatalogHandlers(ipcMain);
 require('./src/people').registerPeopleHandlers(ipcMain);     // person pages, a title's people, people search
 require('./src/for-you').registerForYouHandlers(ipcMain, {
     notForMe: tasteHistory.notForMe, sharedTaste: () => require('./src/raggae').gatewayIsLocal() });   // Discover's For You rows (the iOS app)
-realDebridHandlers.registerRealDebridHandlers(ipcMain);
+debridHandlers.registerDebridHandlers(ipcMain);
 watchHistoryHandlers.registerWatchHistoryHandlers(ipcMain, app);
 // taste history (VaultWares Taste Profile template): vault-streaming-taste.db in userData; the older JSON history is
 // imported once, then kept as it is (continue watching still reads it)

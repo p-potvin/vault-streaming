@@ -5,7 +5,7 @@
 //   • the per-series "skip intro / skip credits" seconds (set in the series' details window): the intro is jumped over
 //     when an episode starts from the beginning, the credits point counts as the end;
 //   • the episodes panel (a drawer from the top of the app to the player's control bar, a light shade over the video):
-//     seasons, episodes with still, title, description, watched marks, IMDb's rating and the viewer's own, click to
+//     seasons, episodes with still, title, description, watched marks, the public rating and the viewer's own, click to
 //     play. A click outside or Escape closes it; the video plays on.
 // Library files keep the playlist behaviour in player.js; everything here applies only while a series episode plays.
 
@@ -49,10 +49,10 @@
     /** Play another episode of the series now playing (the normal stream flow: last source, else the search). */
     function playEpisode(season, episode) {
         const m = window.activeStreamingMedia;
-        if (!m || typeof window.triggerRDStream !== 'function') return;
+        if (!m || typeof window.triggerStream !== 'function') return;
         hideCard();
         closePanel();
-        window.triggerRDStream(m.title, m.tmdbId, 'tv', season, episode, { poster: m.poster, year: m.year });
+        window.triggerStream(m.title, m.tmdbId, 'tv', season, episode, { poster: m.poster, year: m.year });
     }
     window.playSeriesEpisode = playEpisode;
 
@@ -246,7 +246,7 @@
         if (!state || state.ended) return;
         state.ended = true;
         const next = await state.next;
-        if (!next) { console.log('[up next] no next episode (end of the show, or TMDB has none)'); return; }
+        if (!next) { console.log('[up next] no next episode (end of the show, or the online catalog has none)'); return; }
         console.log(`[up next] ${window.autoplayMode === 'off' ? 'autoplay off: showing the card' : 'next in 5 s'}: ${window.episodeLabel(next.season, next.episode)}`);
         if (window.autoplayMode === 'off') { state.card = 'shown'; renderCard(next, null); return; }
         let n = 5;
@@ -328,7 +328,7 @@
                   </span>
                 </button>
                 <div class="ep-panel-ratings">
-                  <span class="ep-panel-imdb" hidden></span>
+                  <span class="ep-panel-public" hidden></span>
                   <button type="button" class="my-rating-modal-btn ep-panel-rate"></button>
                 </div>
                 <div class="ep-panel-rate-host"></div>
@@ -350,12 +350,12 @@
             const text = row.querySelector('.ep-panel-overview');
             if (text) row.querySelector('.ep-panel-more').hidden = text.scrollHeight <= text.clientHeight + 1;
         }));
-        const imdb = await window.imdbSeasonRatings(m.tmdbId, season);
+        const imdb = await window.publicSeasonRatings(m.tmdbId, season);
         if (token !== seasonToken) return;
         for (const [n, rating] of imdb) {
-            const at = rows.get(n) && rows.get(n).querySelector('.ep-panel-imdb');
+            const at = rows.get(n) && rows.get(n).querySelector('.ep-panel-public');
             if (!at) continue;
-            at.textContent = `IMDb ${rating.toLocaleString(fr() ? 'fr-CA' : 'en-US', { minimumFractionDigits: 1 })}`;
+            at.textContent = `Rating ${rating.toLocaleString(fr() ? 'fr-CA' : 'en-US', { minimumFractionDigits: 1 })}`;
             at.hidden = false;
         }
     }

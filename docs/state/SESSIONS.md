@@ -1,5 +1,30 @@
 # Sessions
 
+## Merged versions 2.32.0 to 2.35.0 (moved from STATE.md, Sat, 26 Dec 2026)
+
+- **2.35.0** (branch `vw-claude/for-you-desktop`, Thu, 24 Dec 2026): **For You on the desktop and in browsers**, a pill
+  beside All (`js/for-you.js`; the iOS app and the TV had these rows, the desktop did not). The taste is read as those
+  clients read it. A slow catalog read (over 12 s) costs its row, not the whole answer, and rows liked only by a rating
+  are named from the catalog. The provider pills wrap instead of sliding under the search box in a narrow window.
+- **2.34.0** (branch `vw-claude/for-you-shared-taste`, Thu, 24 Dec 2026): **For You asks the taste shared between the
+  apps** (`POST /v1/taste-groups/general/score`, vault-raggae #259). `src/for-you.js` still builds the rows from the
+  device's own taste; the shared score then orders titles inside a row, drops a "not for me" from any app, and leaves
+  up to three `reasons` on a card. One request per answer (kept 10 min), 2.5 s at most; no route, no gateway or no
+  answer: the rows as before.
+- **2.33.0** (branch `vw-claude/device-taste`, Thu, 24 Dec 2026): **the TV, the phones and browsers have a taste
+  history**. They only report where they are (`watch-history:set-progress`, 10 to 30 s apart) and save their settings;
+  `web/device-taste.js` turns that into the template's plays, seeks and marks, so no client changes (no iOS build owed
+  for it). One database per device, `devices/<device>/vault-streaming-taste.db`, started from what the device had
+  already watched, rated and listed. Per device on purpose (michael, Tue, 22 Dec 2026): `vault-streaming/default` in the
+  shared store is the PC's taste only.
+- **2.32.0** (branch `vw-claude/taste-profile`, Thu, 24 Dec 2026): **the taste profile**. The web server builds a
+  template v1 profile, with anti-taste, from `vault-streaming-taste.db` plus the ratings and the watchlist
+  (`src/taste-profile.js`), and sends it to the shared store as `vault-streaming/default` (PUT, loopback). First look 2
+  min after the start, then every 15 min; sent only when something changed, at most hourly, and once a day anyway.
+  Titles are described by the catalog, one request at a time, kept a month (`title_facts` in the taste database).
+  Ratings and watchlist become marks there (`syncMarks`): before, the 30 ratings of the PC were in no taste history.
+  The watchlist weighs 1 (the template's `like` is 2.5): it says "I want to see it". `VW_TASTE_PUBLISH=0` turns it off.
+
 ## Merged versions 2.21.5 to 2.31.0 (moved from STATE.md, Thu, 24 Dec 2026)
 
 - **2.31.0** (branch `vw-claude/title-and-people-pages`, Tue, 22 Dec 2026; desktop and web client, the iOS app is unchanged).

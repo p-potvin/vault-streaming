@@ -1,8 +1,8 @@
 /* ==========================================================================
-   Vault TMDB searching & Results Rendering Module
+   Vault the online catalog searching & Results Rendering Module
    ========================================================================== */
 
-const MOCK_TMDB_DATA = [
+const MOCK_CATALOG_DATA = [
     {
         title: "Dune: Part Two",
         year: "2024",
@@ -64,7 +64,7 @@ function updateProviderButtonsUI() {
         const brand = PROVIDER_BRAND[prov] || {
             color: 'var(--vault-text)', fill: 'var(--vault-accent)', on: 'var(--vt-primary)',
         };
-        if (prov === window.tmdbCurrentProvider) {
+        if (prov === window.catalogCurrentProvider) {
             btn.classList.add('active');
             btn.style.background = brand.fill;
             btn.style.color = brand.on;
@@ -83,13 +83,13 @@ function updateProviderButtonsUI() {
 function updateFiltersUI() {
     // Segmented Movies/Series control: both options always visible, active filled.
     document.querySelectorAll('.media-type-btn').forEach((btn) => {
-        btn.classList.toggle('active', btn.dataset.media === window.tmdbCurrentMediaType);
+        btn.classList.toggle('active', btn.dataset.media === window.catalogCurrentMediaType);
     });
 
     const btnMovies = el('filter-format-movies');
     const btnSeries = el('filter-format-series');
     if (btnMovies && btnSeries) {
-        if (window.tmdbCurrentMediaType === 'movie') {
+        if (window.catalogCurrentMediaType === 'movie') {
             btnMovies.classList.add('active');
             btnMovies.style.background = 'var(--vault-accent)';
             btnMovies.style.color = 'var(--vt-primary)';
@@ -116,43 +116,43 @@ function updateFiltersUI() {
 window.updateProviderButtonsUI = updateProviderButtonsUI;
 window.updateFiltersUI = updateFiltersUI;
 
-window.renderTMDB = async function (query = '', append = false) {
+window.renderCatalog = async function (query = '', append = false) {
     if (!append) {
         if (window.vwPages.isOpen()) window.vwPages.close();
         if (typeof window.destroyTrailer === 'function') window.destroyTrailer();
     }
 
     // Ask results and a person's titles come in one ranked list: nothing to page through
-    if (append && window.tmdbCurrentAsk && !window.tmdbCurrentQuery) return;
-    if (append && window.tmdbCurrentPerson && window.tmdbCurrentPerson.name === window.tmdbCurrentQuery) return;
+    if (append && window.catalogCurrentAsk && !window.catalogCurrentQuery) return;
+    if (append && window.catalogCurrentPerson && window.catalogCurrentPerson.name === window.catalogCurrentQuery) return;
 
-    const forYou = window.tmdbCurrentProvider === 'foryou' && !window.tmdbCurrentAsk && !(append ? window.tmdbCurrentQuery : query);
+    const forYou = window.catalogCurrentProvider === 'foryou' && !window.catalogCurrentAsk && !(append ? window.catalogCurrentQuery : query);
     if (append && forYou) return;
 
-    if (window.tmdbIsFetching && append) {
-        console.log('[TMDB] Fetch already in progress, ignoring duplicate load-more call.');
+    if (window.catalogIsFetching && append) {
+        console.log('[Catalog] Fetch already in progress, ignoring duplicate load-more call.');
         return;
     }
 
-    const grid = el('tmdb-results-grid');
+    const grid = el('catalog-results-grid');
     if (!grid) return;
     if (!append && typeof window.renderContinueWatching === 'function') {
         // an Ask question is a search too: recent titles step aside for its results
-        window.renderContinueWatching(!!(query && String(query).trim()) || !!window.tmdbCurrentAsk);
+        window.renderContinueWatching(!!(query && String(query).trim()) || !!window.catalogCurrentAsk);
     }
 
-    window.tmdbIsFetching = true;
-    window.tmdbRequestId = (window.tmdbRequestId || 0) + 1;
-    const currentRequestId = window.tmdbRequestId;
+    window.catalogIsFetching = true;
+    window.catalogRequestId = (window.catalogRequestId || 0) + 1;
+    const currentRequestId = window.catalogRequestId;
 
-    const loadMoreContainer = el('tmdb-load-more-container');
-    const loadMoreText = el('tmdb-load-more-text');
+    const loadMoreContainer = el('catalog-load-more-container');
+    const loadMoreText = el('catalog-load-more-text');
 
     if (!append) {
         grid.innerHTML = '';
-        window.tmdbCurrentPage = 1;
-        window.tmdbCurrentQuery = query;
-        const asking = !!(window.tmdbCurrentAsk && !query);
+        window.catalogCurrentPage = 1;
+        window.catalogCurrentQuery = query;
+        const asking = !!(window.catalogCurrentAsk && !query);
         const searching = asking ? tr('askSearching', 'Searching the catalog...') : tr('catalogLoading', 'Loading titles...');
         grid.innerHTML = `<div style="grid-column: 1 / -1; text-align: center; color: var(--vault-slate); padding: 40px 0;"><div class="spinner" style="margin: 0 auto 12px;"></div>${searching}</div>`;
         if (loadMoreContainer) loadMoreContainer.style.display = 'none';
@@ -166,14 +166,14 @@ window.renderTMDB = async function (query = '', append = false) {
 
     try {
         let response;
-        const langCode = window.tmdbLanguage();
-        const ask = !window.tmdbCurrentQuery ? window.tmdbCurrentAsk : null;
+        const langCode = window.catalogLanguage();
+        const ask = !window.catalogCurrentQuery ? window.catalogCurrentAsk : null;
         // a name clicked in the details modal: that person's titles (the search box shows the name)
-        const person = window.tmdbCurrentPerson && window.tmdbCurrentQuery
-            && window.tmdbCurrentPerson.name === window.tmdbCurrentQuery ? window.tmdbCurrentPerson : null;
+        const person = window.catalogCurrentPerson && window.catalogCurrentQuery
+            && window.catalogCurrentPerson.name === window.catalogCurrentQuery ? window.catalogCurrentPerson : null;
         if (forYou) {
             response = await window.vwForYou.load();
-            if (currentRequestId !== window.tmdbRequestId) return;
+            if (currentRequestId !== window.catalogRequestId) return;
             if (response && response.success) {
                 if (!window.vwForYou.show(grid, response.rows)) {
                     grid.innerHTML = `<div class="empty-state" style="grid-column: 1 / -1; padding: 40px 0;"><p>${tr('forYouEmpty', 'Rate or watch a few titles and this page fills up.')}</p></div>`;
@@ -187,24 +187,24 @@ window.renderTMDB = async function (query = '', append = false) {
         } else if (ask) {
             response = await window.electronAPI.raggaeAsk({
                 look: ask.look,
-                mediaType: window.tmdbCurrentMediaType,
+                mediaType: window.catalogCurrentMediaType,
                 yearMin: ask.filters.yearMin,
                 yearMax: ask.filters.yearMax,
                 genres: ask.filters.genres,
                 language: langCode,
             });
-        } else if (window.tmdbCurrentQuery) {
-            response = await window.electronAPI.searchTMDB(window.tmdbCurrentQuery, window.tmdbCurrentPage, langCode);
+        } else if (window.catalogCurrentQuery) {
+            response = await window.electronAPI.searchCatalog(window.catalogCurrentQuery, window.catalogCurrentPage, langCode);
         } else {
-            response = await window.electronAPI.discoverTMDB(
-                window.tmdbCurrentProvider,
-                window.tmdbCurrentMediaType,
-                window.tmdbCurrentPage,
+            response = await window.electronAPI.discoverCatalog(
+                window.catalogCurrentProvider,
+                window.catalogCurrentMediaType,
+                window.catalogCurrentPage,
                 langCode,
-                window.tmdbCurrentGenre,
-                window.tmdbCurrentDecade,
-                window.tmdbCurrentRegion,
-                window.tmdbCurrentSort,
+                window.catalogCurrentGenre,
+                window.catalogCurrentDecade,
+                window.catalogCurrentRegion,
+                window.catalogCurrentSort,
                 // Undefined on purpose when the user has not picked one — the
                 // handler then resolves it from geo IP. Passing 'US' here meant
                 // geo detection could never take effect (Prime returned nothing
@@ -214,8 +214,8 @@ window.renderTMDB = async function (query = '', append = false) {
         }
 
         // Check if this request is still the latest one
-        if (currentRequestId !== window.tmdbRequestId) {
-            console.log(`[TMDB] Discarding stale request ${currentRequestId} in favor of ${window.tmdbRequestId}`);
+        if (currentRequestId !== window.catalogRequestId) {
+            console.log(`[Catalog] Discarding stale request ${currentRequestId} in favor of ${window.catalogRequestId}`);
             return;
         }
 
@@ -227,16 +227,16 @@ window.renderTMDB = async function (query = '', append = false) {
 
         if (!response || !response.success) {
             const errMsg = response ? response.error : 'Unknown error';
-            // The raw upstream text (TMDB status_message, HTTP codes) is for the
+            // The raw upstream text (the online catalog status_message, HTTP codes) is for the
             // console, not the grid: it was rendered verbatim and untranslated.
-            console.error('[TMDB] discover/search failed:', errMsg);
+            console.error('[Catalog] discover/search failed:', errMsg);
             const t = (window.translations && window.translations[window.currentLang]) || {};
             if (!append) {
                 grid.innerHTML = `
                     <div class="empty-state" style="grid-column: 1 / -1; padding: 40px 0;">
                        ${window.icons ? window.icons.error('', 'width: 48px; height: 48px; margin-bottom: 12px; stroke-width: 1.5; stroke: var(--vault-signal-alert, #FF6B7A);') : ''}
-                       <h3>${t.tmdbFailedTitle || 'Could not load titles'}</h3>
-                       <p>${ask ? (t.askFailedBody || 'The catalog did not answer. Ask again in a moment, or use the search.') : (t.tmdbFailedBody || 'The catalog did not answer. Try again in a moment.')}</p>
+                       <h3>${t.catalogFailedTitle || 'Could not load titles'}</h3>
+                       <p>${ask ? (t.askFailedBody || 'The catalog did not answer. Ask again in a moment, or use the search.') : (t.catalogFailedBody || 'The catalog did not answer. Try again in a moment.')}</p>
                     </div>
                 `;
             } else {
@@ -277,10 +277,10 @@ window.renderTMDB = async function (query = '', append = false) {
             const isCurrentlySaved = window.appSettings.library.some(item => item.id === movie.id && item.media_type === movie.media_type);
 
             if (isCurrentlySaved) {
-                card.className = 'file-card tmdb-movie-card in-library';
+                card.className = 'file-card catalog-movie-card in-library';
                 card.style.cssText = 'cursor: pointer; background: var(--vault-warm-card); border: 1.5px solid var(--vault-console-gold); border-radius: 6px; box-shadow: 0 0 12px rgba(214, 164, 65, 0.35); position: relative;';
             } else {
-                card.className = 'file-card tmdb-movie-card';
+                card.className = 'file-card catalog-movie-card';
                 card.style.cssText = 'cursor: pointer; background: var(--vault-warm-card); border: 1px solid var(--vault-border); border-radius: 6px; position: relative;';
             }
 
@@ -334,17 +334,17 @@ window.renderTMDB = async function (query = '', append = false) {
 
         window.updateStatusBar();
     } catch (e) {
-        console.error("TMDB render error:", e);
-        if (currentRequestId !== window.tmdbRequestId) return;
+        console.error("Catalog render error:", e);
+        if (currentRequestId !== window.catalogRequestId) return;
         if (!append) {
-            grid.innerHTML = '<div style="grid-column: 1 / -1; text-align: center; color: var(--vault-slate); padding: 40px 0;">Error loading TMDB results.</div>';
+            grid.innerHTML = '<div style="grid-column: 1 / -1; text-align: center; color: var(--vault-slate); padding: 40px 0;">Error loading titles.</div>';
         } else {
             window.showToast(tr('toastErrorLoadingMore', 'Error loading more items'), 'error');
         }
         if (loadMoreContainer) loadMoreContainer.style.display = 'none';
     } finally {
-        if (currentRequestId === window.tmdbRequestId) {
-            window.tmdbIsFetching = false;
+        if (currentRequestId === window.catalogRequestId) {
+            window.catalogIsFetching = false;
         }
     }
 };
@@ -395,7 +395,7 @@ const TV_GENRES = [
 function updateGenreOptions() {
     const genreSelect = el('filter-genre');
     if (!genreSelect) return;
-    const genres = window.tmdbCurrentMediaType === 'movie' ? MOVIE_GENRES : TV_GENRES;
+    const genres = window.catalogCurrentMediaType === 'movie' ? MOVIE_GENRES : TV_GENRES;
 
     // Remember currently selected genre if valid in target format
     const oldVal = genreSelect.value;
@@ -404,7 +404,7 @@ function updateGenreOptions() {
     // the English name and translate here, so the list is localised both on
     // first render and on a later language switch (applyI18n re-resolves it).
     const dict = (window.translations && window.translations[window.currentLang]) || {};
-    const genreKey = (name) => 'tmdbGenre' + String(name).replace(/[^A-Za-z]/g, '');
+    const genreKey = (name) => 'catalogGenre' + String(name).replace(/[^A-Za-z]/g, '');
     genreSelect.innerHTML = genres.map(g => {
         const key = genreKey(g.name);
         const label = dict[key] || g.name;
@@ -412,22 +412,22 @@ function updateGenreOptions() {
     }).join('');
     if (genres.some(g => String(g.id) === oldVal)) {
         genreSelect.value = oldVal;
-        window.tmdbCurrentGenre = oldVal;
+        window.catalogCurrentGenre = oldVal;
     } else {
         genreSelect.value = 'all';
-        window.tmdbCurrentGenre = 'all';
+        window.catalogCurrentGenre = 'all';
     }
 }
 
 /* -- The Ask bar --------------------------------------------------------------
-   window.tmdbCurrentAsk holds the parsed sentence (js/streaming/ask.js); renderTMDB() with no query asks the
+   window.catalogCurrentAsk holds the parsed sentence (js/streaming/ask.js); renderCatalog() with no query asks the
    catalog with it. The toolbar's Movies / Series switch carries the kind. */
 
 function renderAskChips() {
     const row = el('ask-readas');
     const chips = el('ask-readas-chips');
     const wrapper = el('ask-wrapper');
-    const asked = window.tmdbCurrentAsk;
+    const asked = window.catalogCurrentAsk;
     if (wrapper) wrapper.classList.toggle('active', !!asked);
     if (!row || !chips) return;
     if (!asked) { row.style.display = 'none'; chips.innerHTML = ''; return; }
@@ -454,53 +454,53 @@ function commitAsk(sentence) {
     const asked = parser.parseAsk(sentence);
     if (parser.isEmpty(asked)) { clearAsk(true); return; }
     // the toolbar's own kind, put back if the sentence's kind chip is dropped
-    asked.toolbarMediaType = (window.tmdbCurrentAsk && window.tmdbCurrentAsk.toolbarMediaType)
-        || window.tmdbCurrentMediaType;
-    window.tmdbCurrentAsk = asked;
+    asked.toolbarMediaType = (window.catalogCurrentAsk && window.catalogCurrentAsk.toolbarMediaType)
+        || window.catalogCurrentMediaType;
+    window.catalogCurrentAsk = asked;
     // the latest search wins: the title search is emptied
-    const search = el('tmdb-search-input');
+    const search = el('catalog-search-input');
     if (search) search.value = '';
-    clearTimeout(window._tmdbSearchDebounce);
-    if (asked.filters.mediaType && asked.filters.mediaType !== window.tmdbCurrentMediaType) {
-        window.tmdbCurrentMediaType = asked.filters.mediaType;
+    clearTimeout(window._catalogSearchDebounce);
+    if (asked.filters.mediaType && asked.filters.mediaType !== window.catalogCurrentMediaType) {
+        window.catalogCurrentMediaType = asked.filters.mediaType;
         updateGenreOptions();
     }
     renderAskChips();
-    window.renderTMDB('');
+    window.renderCatalog('');
 }
 
 function clearAsk(rerender) {
-    const had = !!window.tmdbCurrentAsk;
-    window.tmdbCurrentAsk = null;
+    const had = !!window.catalogCurrentAsk;
+    window.catalogCurrentAsk = null;
     const input = el('ask-input');
     if (input) input.value = '';
     const clear = el('ask-clear');
     if (clear) clear.style.display = 'none';
     renderAskChips();
-    if (had && rerender) window.renderTMDB('');
+    if (had && rerender) window.renderCatalog('');
 }
 
 function dropAskPart(key, rerender) {
     const parser = window.vsAsk;
-    if (!parser || !window.tmdbCurrentAsk) return;
-    const prev = window.tmdbCurrentAsk;
+    if (!parser || !window.catalogCurrentAsk) return;
+    const prev = window.catalogCurrentAsk;
     const next = parser.dropPart(prev, key);
     next.toolbarMediaType = prev.toolbarMediaType;
     // a chip click on the sentence's kind gives the switch back its own kind ("crime series" asked from Movies)
     if (key === 'kind' && rerender && prev.filters.mediaType && prev.toolbarMediaType
-        && prev.toolbarMediaType !== window.tmdbCurrentMediaType) {
-        window.tmdbCurrentMediaType = prev.toolbarMediaType;
+        && prev.toolbarMediaType !== window.catalogCurrentMediaType) {
+        window.catalogCurrentMediaType = prev.toolbarMediaType;
         updateGenreOptions();
     }
     if (parser.isEmpty(next)) { clearAsk(rerender); return; }
-    window.tmdbCurrentAsk = next;
+    window.catalogCurrentAsk = next;
     renderAskChips();
-    if (rerender) window.renderTMDB('');
+    if (rerender) window.renderCatalog('');
 }
 
 window.vsAskBar = { commit: commitAsk, clear: clearAsk, drop: dropAskPart };
 
-// Searches started from the details modal (a name, a pill, "More like this"): the modal closes (renderTMDB does it)
+// Searches started from the details modal (a name, a pill, "More like this"): the modal closes (renderCatalog does it)
 // and the Discover grid shows the answer.
 function toDiscover() {
     if (typeof window.switchStreamingSubtab === 'function') window.switchStreamingSubtab('discover');
@@ -510,18 +510,18 @@ window.vsSearchFrom = {
     person(name, { id, role } = {}) {
         if (!name) return;
         toDiscover();
-        if (window.tmdbCurrentAsk) clearAsk(false);
-        window.tmdbCurrentPerson = { id: id || null, name, role: role || 'cast' };
-        const search = el('tmdb-search-input');
+        if (window.catalogCurrentAsk) clearAsk(false);
+        window.catalogCurrentPerson = { id: id || null, name, role: role || 'cast' };
+        const search = el('catalog-search-input');
         if (search) search.value = name;
-        clearTimeout(window._tmdbSearchDebounce);
-        window.renderTMDB(name);
+        clearTimeout(window._catalogSearchDebounce);
+        window.renderCatalog(name);
     },
     // a sentence for the Ask bar: filters (kind, year, genre) and words searched by meaning
     ask(sentence) {
         if (!sentence) return;
         toDiscover();
-        window.tmdbCurrentPerson = null;
+        window.catalogCurrentPerson = null;
         const input = el('ask-input');
         if (input) input.value = sentence;
         const clear = el('ask-clear');
@@ -530,52 +530,52 @@ window.vsSearchFrom = {
     },
 };
 
-window.initTMDBListeners = function () {
-    console.log('[tmdb] Initializing TMDB listeners...');
+window.initCatalogListeners = function () {
+    console.log('[catalog] Initializing online catalog listeners...');
 
-    // Initialize global TMDB streaming state
-    window.tmdbIsFetching = false;
-    window.tmdbRequestId = 0;
-    window.tmdbCurrentProvider = 'all';
-    window.tmdbCurrentMediaType = 'movie';
-    window.tmdbCurrentPage = 1;
-    window.tmdbCurrentQuery = '';
-    window.tmdbCurrentAsk = null;
+    // Initialize global online catalog streaming state
+    window.catalogIsFetching = false;
+    window.catalogRequestId = 0;
+    window.catalogCurrentProvider = 'all';
+    window.catalogCurrentMediaType = 'movie';
+    window.catalogCurrentPage = 1;
+    window.catalogCurrentQuery = '';
+    window.catalogCurrentAsk = null;
 
     // Advanced Filters State
-    window.tmdbCurrentGenre = 'all';
-    window.tmdbCurrentDecade = 'all';
-    window.tmdbCurrentRegion = 'all';
-    window.tmdbCurrentSort = 'popularity.desc';
-    window.tmdbAdvancedExpanded = false;
+    window.catalogCurrentGenre = 'all';
+    window.catalogCurrentDecade = 'all';
+    window.catalogCurrentRegion = 'all';
+    window.catalogCurrentSort = 'popularity.desc';
+    window.catalogAdvancedExpanded = false;
 
     // Initialize genres dropdown
     updateGenreOptions();
 
-    // TMDB Search listeners
-    const tmdbSearchBtn = el('tmdb-search-btn');
-    const tmdbSearchInput = el('tmdb-search-input');
-    if (tmdbSearchBtn) {
-        tmdbSearchBtn.addEventListener('click', () => {
-            const query = tmdbSearchInput ? tmdbSearchInput.value.trim() : '';
-            window.renderTMDB(query);
+    // Online catalog Search listeners
+    const catalogSearchBtn = el('catalog-search-btn');
+    const catalogSearchInput = el('catalog-search-input');
+    if (catalogSearchBtn) {
+        catalogSearchBtn.addEventListener('click', () => {
+            const query = catalogSearchInput ? catalogSearchInput.value.trim() : '';
+            window.renderCatalog(query);
         });
     }
-    if (tmdbSearchInput) {
-        tmdbSearchInput.addEventListener('keydown', (e) => {
+    if (catalogSearchInput) {
+        catalogSearchInput.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
-                clearTimeout(window._tmdbSearchDebounce);
-                window.renderTMDB(tmdbSearchInput.value.trim());
+                clearTimeout(window._catalogSearchDebounce);
+                window.renderCatalog(catalogSearchInput.value.trim());
             }
         });
         // Dynamic, debounced live search as the user types (mirrors vault-tv).
-        // Clearing the box (empty query) falls back to Discover via renderTMDB.
-        tmdbSearchInput.addEventListener('input', () => {
-            clearTimeout(window._tmdbSearchDebounce);
-            const q = tmdbSearchInput.value.trim();
-            if (q && window.tmdbCurrentAsk) clearAsk(false);   // the latest search wins
-            window.tmdbCurrentPerson = null;                    // typed: a title search again
-            window._tmdbSearchDebounce = setTimeout(() => { window.renderTMDB(q); }, 380);
+        // Clearing the box (empty query) falls back to Discover via renderCatalog.
+        catalogSearchInput.addEventListener('input', () => {
+            clearTimeout(window._catalogSearchDebounce);
+            const q = catalogSearchInput.value.trim();
+            if (q && window.catalogCurrentAsk) clearAsk(false);   // the latest search wins
+            window.catalogCurrentPerson = null;                    // typed: a title search again
+            window._catalogSearchDebounce = setTimeout(() => { window.renderCatalog(q); }, 380);
         });
     }
 
@@ -583,29 +583,29 @@ window.initTMDBListeners = function () {
     document.querySelectorAll('.media-type-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
             const next = btn.dataset.media;
-            if (next === window.tmdbCurrentMediaType) return;
-            window.tmdbCurrentMediaType = next;
-            if (window.tmdbCurrentAsk) {   // the switch overrides the sentence's kind, and is the kind from now on
+            if (next === window.catalogCurrentMediaType) return;
+            window.catalogCurrentMediaType = next;
+            if (window.catalogCurrentAsk) {   // the switch overrides the sentence's kind, and is the kind from now on
                 dropAskPart('kind', false);
-                if (window.tmdbCurrentAsk) window.tmdbCurrentAsk.toolbarMediaType = next;
+                if (window.catalogCurrentAsk) window.catalogCurrentAsk.toolbarMediaType = next;
             }
-            if (tmdbSearchInput) tmdbSearchInput.value = '';
-            window.tmdbCurrentQuery = '';
-            window.tmdbCurrentPage = 1;
+            if (catalogSearchInput) catalogSearchInput.value = '';
+            window.catalogCurrentQuery = '';
+            window.catalogCurrentPage = 1;
             updateGenreOptions();
             updateFiltersUI();
-            window.renderTMDB();
+            window.renderCatalog();
         });
     });
 
     // Advanced Drawer Toggle
-    const advancedToggle = el('tmdb-advanced-toggle');
+    const advancedToggle = el('catalog-advanced-toggle');
     const advancedChevron = el('advanced-chevron');
     const advancedFiltersDrawer = el('streaming-advanced-filters');
     if (advancedToggle && advancedFiltersDrawer) {
         advancedToggle.addEventListener('click', () => {
-            window.tmdbAdvancedExpanded = !window.tmdbAdvancedExpanded;
-            if (window.tmdbAdvancedExpanded) {
+            window.catalogAdvancedExpanded = !window.catalogAdvancedExpanded;
+            if (window.catalogAdvancedExpanded) {
                 advancedFiltersDrawer.style.display = 'flex';
                 if (advancedChevron) advancedChevron.style.transform = 'rotate(180deg)';
                 advancedToggle.style.background = 'rgba(255, 255, 255, 0.08)';
@@ -622,25 +622,25 @@ window.initTMDBListeners = function () {
     const filterFormatSeries = el('filter-format-series');
     if (filterFormatMovies) {
         filterFormatMovies.addEventListener('click', () => {
-            if (window.tmdbCurrentMediaType !== 'movie') {
-                window.tmdbCurrentMediaType = 'movie';
-                if (tmdbSearchInput) tmdbSearchInput.value = '';
-                window.tmdbCurrentQuery = '';
-                window.tmdbCurrentPage = 1;
+            if (window.catalogCurrentMediaType !== 'movie') {
+                window.catalogCurrentMediaType = 'movie';
+                if (catalogSearchInput) catalogSearchInput.value = '';
+                window.catalogCurrentQuery = '';
+                window.catalogCurrentPage = 1;
                 updateGenreOptions();
-                window.renderTMDB();
+                window.renderCatalog();
             }
         });
     }
     if (filterFormatSeries) {
         filterFormatSeries.addEventListener('click', () => {
-            if (window.tmdbCurrentMediaType !== 'tv') {
-                window.tmdbCurrentMediaType = 'tv';
-                if (tmdbSearchInput) tmdbSearchInput.value = '';
-                window.tmdbCurrentQuery = '';
-                window.tmdbCurrentPage = 1;
+            if (window.catalogCurrentMediaType !== 'tv') {
+                window.catalogCurrentMediaType = 'tv';
+                if (catalogSearchInput) catalogSearchInput.value = '';
+                window.catalogCurrentQuery = '';
+                window.catalogCurrentPage = 1;
                 updateGenreOptions();
-                window.renderTMDB();
+                window.renderCatalog();
             }
         });
     }
@@ -654,33 +654,33 @@ window.initTMDBListeners = function () {
     if (filterGenre) {
         filterGenre.addEventListener('change', () => {
             clearAsk(false);   // the Advanced filters are Discover's: the question gives way to them
-            window.tmdbCurrentGenre = filterGenre.value;
-            window.tmdbCurrentPage = 1;
-            window.renderTMDB();
+            window.catalogCurrentGenre = filterGenre.value;
+            window.catalogCurrentPage = 1;
+            window.renderCatalog();
         });
     }
     if (filterDecade) {
         filterDecade.addEventListener('change', () => {
             clearAsk(false);   // the Advanced filters are Discover's: the question gives way to them
-            window.tmdbCurrentDecade = filterDecade.value;
-            window.tmdbCurrentPage = 1;
-            window.renderTMDB();
+            window.catalogCurrentDecade = filterDecade.value;
+            window.catalogCurrentPage = 1;
+            window.renderCatalog();
         });
     }
     if (filterRegion) {
         filterRegion.addEventListener('change', () => {
             clearAsk(false);   // the Advanced filters are Discover's: the question gives way to them
-            window.tmdbCurrentRegion = filterRegion.value;
-            window.tmdbCurrentPage = 1;
-            window.renderTMDB();
+            window.catalogCurrentRegion = filterRegion.value;
+            window.catalogCurrentPage = 1;
+            window.renderCatalog();
         });
     }
     if (filterSort) {
         filterSort.addEventListener('change', () => {
             clearAsk(false);   // the Advanced filters are Discover's: the question gives way to them
-            window.tmdbCurrentSort = filterSort.value;
-            window.tmdbCurrentPage = 1;
-            window.renderTMDB();
+            window.catalogCurrentSort = filterSort.value;
+            window.catalogCurrentPage = 1;
+            window.renderCatalog();
         });
     }
 
@@ -688,30 +688,30 @@ window.initTMDBListeners = function () {
     const btnResetFilters = el('btn-clear-advanced-filters');
     if (btnResetFilters) {
         btnResetFilters.addEventListener('click', () => {
-            window.tmdbCurrentProvider = 'all';
-            window.tmdbCurrentMediaType = 'movie';
-            window.tmdbCurrentGenre = 'all';
-            window.tmdbCurrentDecade = 'all';
-            window.tmdbCurrentRegion = 'all';
-            window.tmdbCurrentSort = 'popularity.desc';
-            window.tmdbCurrentPage = 1;
-            window.tmdbCurrentQuery = '';
+            window.catalogCurrentProvider = 'all';
+            window.catalogCurrentMediaType = 'movie';
+            window.catalogCurrentGenre = 'all';
+            window.catalogCurrentDecade = 'all';
+            window.catalogCurrentRegion = 'all';
+            window.catalogCurrentSort = 'popularity.desc';
+            window.catalogCurrentPage = 1;
+            window.catalogCurrentQuery = '';
             clearAsk(false);
 
-            if (tmdbSearchInput) tmdbSearchInput.value = '';
+            if (catalogSearchInput) catalogSearchInput.value = '';
             if (filterGenre) filterGenre.value = 'all';
             if (filterDecade) filterDecade.value = 'all';
             if (filterRegion) filterRegion.value = 'all';
             if (filterSort) filterSort.value = 'popularity.desc';
 
             updateGenreOptions();
-            window.renderTMDB();
+            window.renderCatalog();
         });
     }
 
     // For You has its own rows of films and series: a kind or a filter picked there goes back to the whole catalog
     // (capture: before the control's own handler asks for the titles)
-    const leaveForYou = () => { if (window.tmdbCurrentProvider === 'foryou') window.tmdbCurrentProvider = 'all'; };
+    const leaveForYou = () => { if (window.catalogCurrentProvider === 'foryou') window.catalogCurrentProvider = 'all'; };
     ['media-type-switch', 'filter-format-movies', 'filter-format-series'].forEach((id) => {
         const node = el(id);
         if (node) node.addEventListener('click', leaveForYou, true);
@@ -721,15 +721,15 @@ window.initTMDBListeners = function () {
         if (node) node.addEventListener('change', leaveForYou, true);
     });
 
-    // TMDB Watch Providers click handlers
+    // Online catalog Watch Providers click handlers
     document.querySelectorAll('.provider-btn').forEach(btn => {
         btn.addEventListener('click', () => {
-            if (tmdbSearchInput) tmdbSearchInput.value = '';
-            window.tmdbCurrentQuery = '';
-            clearAsk(false);   // providers are TMDB's Discover, which the Ask bar does not filter
-            window.tmdbCurrentProvider = btn.dataset.provider;
-            window.tmdbCurrentPage = 1;
-            window.renderTMDB();
+            if (catalogSearchInput) catalogSearchInput.value = '';
+            window.catalogCurrentQuery = '';
+            clearAsk(false);   // providers are the online catalog's Discover, which the Ask bar does not filter
+            window.catalogCurrentProvider = btn.dataset.provider;
+            window.catalogCurrentPage = 1;
+            window.renderCatalog();
         });
     });
 
@@ -739,7 +739,7 @@ window.initTMDBListeners = function () {
     if (askInput) {
         askInput.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') { e.preventDefault(); commitAsk(askInput.value); }
-            else if (e.key === 'Escape' && (window.tmdbCurrentAsk || askInput.value)) {
+            else if (e.key === 'Escape' && (window.catalogCurrentAsk || askInput.value)) {
                 e.preventDefault();
                 clearAsk(true);   // a draft too; the grid is asked again only if a question was showing
             }
@@ -750,27 +750,27 @@ window.initTMDBListeners = function () {
     }
     if (askClear) askClear.addEventListener('click', () => { clearAsk(true); if (askInput) askInput.focus(); });
 
-    // TMDB Load More pagination click handler
-    const tmdbLoadMoreBtn = el('tmdb-load-more-btn');
-    if (tmdbLoadMoreBtn) {
-        tmdbLoadMoreBtn.addEventListener('click', () => {
-            window.tmdbCurrentPage++;
-            window.renderTMDB(window.tmdbCurrentQuery, true);
+    // Online catalog Load More pagination click handler
+    const catalogLoadMoreBtn = el('catalog-load-more-btn');
+    if (catalogLoadMoreBtn) {
+        catalogLoadMoreBtn.addEventListener('click', () => {
+            window.catalogCurrentPage++;
+            window.renderCatalog(window.catalogCurrentQuery, true);
         });
     }
 
     // Auto-paginate
-    const tmdbContainer = el('tmdb-container');
-    if (tmdbContainer) {
-        tmdbContainer.addEventListener('scroll', () => {
-            if (window.tmdbIsFetching) return;
-            const loadMoreContainer = el('tmdb-load-more-container');
+    const catalogContainer = el('catalog-container');
+    if (catalogContainer) {
+        catalogContainer.addEventListener('scroll', () => {
+            if (window.catalogIsFetching) return;
+            const loadMoreContainer = el('catalog-load-more-container');
             if (!loadMoreContainer || loadMoreContainer.style.display === 'none') return;
-            const nearBottom = tmdbContainer.scrollTop + tmdbContainer.clientHeight
-                >= tmdbContainer.scrollHeight - 600;
+            const nearBottom = catalogContainer.scrollTop + catalogContainer.clientHeight
+                >= catalogContainer.scrollHeight - 600;
             if (nearBottom) {
-                window.tmdbCurrentPage++;
-                window.renderTMDB(window.tmdbCurrentQuery, true);
+                window.catalogCurrentPage++;
+                window.renderCatalog(window.catalogCurrentQuery, true);
             }
         }, { passive: true });
     }

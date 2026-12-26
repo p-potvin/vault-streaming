@@ -1,8 +1,8 @@
-// src/wyzie.js — Wyzie Subs (sub.wyzie.io), the backup subtitle source (Tue 15 Dec 2026).
+// src/backup-subtitles.js — the backup subtitle source Subs (sub.wyzie.io), the backup subtitle source (Tue 15 Dec 2026).
 //
-// OpenSubtitles stays the first source. When it has nothing in a language the player asked for (often French), the
-// same search goes to Wyzie, by IMDb id (or TMDB id), season and episode. Its results are listed like OpenSubtitles'
-// ones, with fileId "wyzie:<id>" and "(Wyzie)" in the label; src/ipc/subtitles.ipc.js downloads them.
+// The subtitle source stays the first source. When it has nothing in a language the player asked for (often French), the
+// same search goes to the backup subtitle source, by imdbId (or tmdbId), season and episode. Its results are listed like the main source's
+// ones, with fileId "wyzie:<id>" and "(the backup subtitle source)" in the label; src/ipc/subtitles.ipc.js downloads them.
 //
 // The API key is the operator's: read at run time from the environment (WYZIE_API_KEY) or from the key file on the
 // PC (%USERPROFILE%\Desktop\Github Repos\.access\wyzie_subtitles_api_key.txt). It is never logged, never returned to
@@ -58,28 +58,28 @@ function getJson(pathAndQuery) {
             res.on('data', c => chunks.push(c));
             res.on('end', () => {
                 const text = Buffer.concat(chunks).toString('utf8');
-                if (res.statusCode !== 200) return reject(new Error(`Wyzie search failed (HTTP ${res.statusCode})`));
-                try { resolve(JSON.parse(text)); } catch (_) { reject(new Error('Wyzie answered something other than JSON')); }
+                if (res.statusCode !== 200) return reject(new Error(`Backup subtitle search failed (HTTP ${res.statusCode})`));
+                try { resolve(JSON.parse(text)); } catch (_) { reject(new Error('The backup subtitle source answered something other than JSON')); }
             });
-            res.on('error', () => reject(new Error('Wyzie search failed (connection)')));
+            res.on('error', () => reject(new Error('Backup subtitle search failed (connection)')));
         });
-        req.on('error', () => reject(new Error('Wyzie search failed (connection)')));
-        req.setTimeout(15000, () => { req.destroy(); reject(new Error('Wyzie search timed out')); });
+        req.on('error', () => reject(new Error('Backup subtitle search failed (connection)')));
+        req.setTimeout(15000, () => { req.destroy(); reject(new Error('Backup subtitle search timed out')); });
     });
 }
 
 const baseLang = (l) => String(l || 'und').toLowerCase().split(/[-_]/)[0];
 const CAM_RE = /\b(cam|camrip|hdcam|ts|hdts|telesync|tc|hdtc|telecine)\b/i;
 
-/** One Wyzie result as the player lists it (the shape of an OpenSubtitles entry, src/ipc/subtitles.ipc.js osEntry). */
-function wyzieEntry(r) {
+/** One backup subtitle source result as the player lists it (the shape of a subtitle source entry, src/ipc/subtitles.ipc.js osEntry). */
+function backupSubtitlesEntry(r) {
     const lang = baseLang(r.language);
     const release = String(r.release || r.fileName || (Array.isArray(r.releases) && r.releases[0]) || '');
     return {
         fileId: `wyzie:${r.id}`,
         lang,
         release,
-        label: `${lang.toUpperCase()} — ${release || 'unknown release'} (Wyzie)`,
+        label: `${lang.toUpperCase()} — ${release || 'unknown release'} (backup)`,
         downloads: Number(r.downloadCount) || 0,
         hearingImpaired: !!r.isHearingImpaired,
         machineTranslated: !!(r.machine || r.ai),
@@ -88,16 +88,16 @@ function wyzieEntry(r) {
         feature: r.media ? String(r.media) : null,
         cam: CAM_RE.test(release.replace(/[._]/g, ' ')),
         isLocal: false,
-        isOpenSubtitles: true,     // a remote result the player downloads by fileId, like OpenSubtitles'
+        isOpenSubtitles: true,     // a remote result the player downloads by fileId, like the main source's
         source: 'wyzie',
     };
 }
 
 /**
- * Search Wyzie: { id: 'tt…' | TMDB id, season, episode, langs: ['fr'], limit } -> entries, best first. [] when there
+ * Search the backup subtitle source: { id: 'tt…' | tmdbId, season, episode, langs: ['fr'], limit } -> entries, best first. [] when there
  * is no key or no id; throws only on a failed request.
  */
-async function searchWyzie({ id, season = null, episode = null, langs = ['en'], limit = 20 } = {}) {
+async function searchBackupSubtitle({ id, season = null, episode = null, langs = ['en'], limit = 20 } = {}) {
     const key = apiKey();
     if (!key || !id) return [];
     const q = new URLSearchParams();
@@ -111,7 +111,7 @@ async function searchWyzie({ id, season = null, episode = null, langs = ['en'], 
     const out = [];
     for (const r of rows) {
         if (!r || r.id == null || !r.url || !/^https:\/\//i.test(String(r.url))) continue;
-        const e = wyzieEntry(r);
+        const e = backupSubtitlesEntry(r);
         rememberLink(e.fileId, String(r.url));
         out.push(e);
     }
@@ -128,21 +128,21 @@ function fetchBuffer(url, redirects = 0) {
                 res.resume();
                 return resolve(fetchBuffer(new URL(res.headers.location, url).toString(), redirects + 1));
             }
-            if (res.statusCode !== 200) { res.resume(); const e = new Error(`Wyzie download failed (HTTP ${res.statusCode})`); e.status = res.statusCode; return reject(e); }
+            if (res.statusCode !== 200) { res.resume(); const e = new Error(`Backup subtitle download failed (HTTP ${res.statusCode})`); e.status = res.statusCode; return reject(e); }
             const chunks = [];
             res.on('data', c => chunks.push(c));
             res.on('end', () => resolve(Buffer.concat(chunks)));
-            res.on('error', () => reject(new Error('Wyzie download failed (connection)')));
+            res.on('error', () => reject(new Error('Backup subtitle download failed (connection)')));
         });
-        req.on('error', () => reject(new Error('Wyzie download failed (connection)')));
-        req.setTimeout(20000, () => { req.destroy(); reject(new Error('Wyzie download timed out')); });
+        req.on('error', () => reject(new Error('Backup subtitle download failed (connection)')));
+        req.setTimeout(20000, () => { req.destroy(); reject(new Error('Backup subtitle download timed out')); });
     });
 }
 
-/** The subtitle file of a "wyzie:<id>" result found by searchWyzie in this run, as a Buffer. */
-async function downloadWyzie(fileId) {
+/** The subtitle file of a "wyzie:<id>" result found by searchBackupSubtitle in this run, as a Buffer. */
+async function downloadBackupSubtitle(fileId) {
     const url = links.get(fileId);
-    if (!url) throw new Error('This Wyzie result is no longer known: search again');
+    if (!url) throw new Error('This subtitle result is no longer known: search again');
     try {
         return await fetchBuffer(url);
     } catch (e) {
@@ -156,7 +156,7 @@ async function downloadWyzie(fileId) {
     }
 }
 
-const isWyzieId = (fileId) => /^wyzie:/.test(String(fileId || ''));
+const isBackupSubtitleId = (fileId) => /^wyzie:/.test(String(fileId || ''));
 
-module.exports = { searchWyzie, downloadWyzie, hasKey, isWyzieId, _wyzieEntry: wyzieEntry, _keyFileCandidates: keyFileCandidates,
+module.exports = { searchBackupSubtitle, downloadBackupSubtitle, hasKey, isBackupSubtitleId, _backupSubtitlesEntry: backupSubtitlesEntry, _keyFileCandidates: keyFileCandidates,
                    _resetKey: () => { cachedKey = null; } };

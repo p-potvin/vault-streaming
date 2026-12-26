@@ -1,27 +1,27 @@
 // js/player/episodes.js — what the player knows about the series it is playing: season lists and episode details
-// (TMDB, cached for the session), the previous / next episode, and the titles shown over the player and in the app bar.
+// (the online catalog, cached for the session), the previous / next episode, and the titles shown over the player and in the app bar.
 // Used by the player's prev/next buttons, the "Up next" card, the episodes panel and the skip-intro/outro setting.
 
 (function () {
     const _shows = new Map();     // tvId -> Promise<tv details | null>
     const _seasons = new Map();   // "tvId:season" -> Promise<episodes[]>
 
-    /** A TMDB id the TMDB calls accept (an IMDb "tt…" id or a missing one cannot be used). */
-    function tmdbIdOf(id) {
+    /** A tmdbId the online catalog calls accept (a "tt…" id or a missing one cannot be used). */
+    function catalogIdOf(id) {
         const n = Number(id);
         return Number.isInteger(n) && n > 0 ? n : null;
     }
 
     function lang() {
-        return typeof window.tmdbLanguage === 'function' ? window.tmdbLanguage() : undefined;
+        return typeof window.catalogLanguage === 'function' ? window.catalogLanguage() : undefined;
     }
 
     /** The show's details (seasons with episode counts), or null. */
     window.tvShowDetails = function (tvId) {
-        const id = tmdbIdOf(tvId);
-        if (!id || !window.electronAPI || !window.electronAPI.getTMDBTV) return Promise.resolve(null);
+        const id = catalogIdOf(tvId);
+        if (!id || !window.electronAPI || !window.electronAPI.getCatalogTV) return Promise.resolve(null);
         if (!_shows.has(id)) {
-            _shows.set(id, window.electronAPI.getTMDBTV({ id, language: lang() })
+            _shows.set(id, window.electronAPI.getCatalogTV({ id, language: lang() })
                 .then(r => (r && r.success && r.data) ? r.data : null)
                 .catch(() => null));
         }
@@ -30,11 +30,11 @@
 
     /** The episodes of one season ([] when unknown). */
     window.tvSeasonEpisodes = function (tvId, season) {
-        const id = tmdbIdOf(tvId);
-        if (!id || season == null || !window.electronAPI || !window.electronAPI.getTMDBTVSeason) return Promise.resolve([]);
+        const id = catalogIdOf(tvId);
+        if (!id || season == null || !window.electronAPI || !window.electronAPI.getCatalogTVSeason) return Promise.resolve([]);
         const key = `${id}:${season}`;
         if (!_seasons.has(key)) {
-            _seasons.set(key, window.electronAPI.getTMDBTVSeason({ id, seasonNumber: Number(season), language: lang() })
+            _seasons.set(key, window.electronAPI.getCatalogTVSeason({ id, seasonNumber: Number(season), language: lang() })
                 .then(r => (r && r.success && r.data && Array.isArray(r.data.episodes)) ? r.data.episodes : [])
                 .catch(() => []));
         }
@@ -42,11 +42,11 @@
     };
 
     /**
-     * IMDb's rating of each episode of a TMDB season: Map(episode number -> 8.4). `imdb` is OMDb's list of the season
+     * The public rating of each episode of an online catalog season: Map(episode number -> 8.4). `imdb` is the ratings source's list of the season
      * under the same number. The two number some series differently, so an episode takes the rating only when the air
      * date (two days at most apart) or the name agrees too: no rating rather than another episode's.
      */
-    function matchImdbEpisodes(eps, imdb) {
+    function matchPublicEpisodes(eps, imdb) {
         const plain = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
         const byNumber = new Map((imdb || []).map(e => [Number(e.episode), e]));
         const out = new Map();
@@ -59,17 +59,17 @@
         }
         return out;
     }
-    window.matchImdbEpisodes = matchImdbEpisodes;
+    window.matchPublicEpisodes = matchPublicEpisodes;
 
-    /** The IMDb ratings of one season, through OMDb: one request for the season being looked at. Empty when unknown. */
-    window.imdbSeasonRatings = async function (tvId, season) {
+    /** The public ratings of one season, through the ratings source: one request for the season being looked at. Empty when unknown. */
+    window.publicSeasonRatings = async function (tvId, season) {
         const api = window.electronAPI;
-        if (!api || !api.getOMDbDetails) return new Map();
+        if (!api || !api.getRatingDetails) return new Map();
         const [show, eps] = await Promise.all([window.tvShowDetails(tvId), window.tvSeasonEpisodes(tvId, season)]);
         const imdbId = show && (show.imdb_id || (show.external_ids && show.external_ids.imdb_id));
         if (!imdbId || !eps.length) return new Map();
-        const r = await api.getOMDbDetails({ imdbId, season: Number(season) }).catch(() => null);
-        return matchImdbEpisodes(eps, r && r.success ? r.episodes : []);
+        const r = await api.getRatingDetails({ imdbId, season: Number(season) }).catch(() => null);
+        return matchPublicEpisodes(eps, r && r.success ? r.episodes : []);
     };
 
     /** Seasons worth listing (no specials, at least one episode), in order. */
@@ -80,7 +80,7 @@
             .sort((a, b) => a.season_number - b.season_number);
     };
 
-    /** TMDB's episode object, or null. */
+    /** The online catalog's episode object, or null. */
     window.tvEpisodeInfo = async function (tvId, season, episode) {
         const eps = await window.tvSeasonEpisodes(tvId, season);
         return eps.find(e => e.episode_number === Number(episode)) || null;

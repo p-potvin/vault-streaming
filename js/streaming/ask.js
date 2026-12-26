@@ -16,7 +16,7 @@
         [w('series|séries?|shows?|tv|télé'), 'tv', 'tabSeries'],
     ];
 
-    // The catalog's genre names (IMDb's); the words people use for them, in English and French.
+    // The catalog's genre names; the words people use for them, in English and French.
     // Musical comes before Comedy: "comédie musicale" is one genre.
     const GENRES = [
         [w('musicals?|comédies? musicales?'), 'Musical'],

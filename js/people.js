@@ -5,11 +5,11 @@
 (function () {
     const esc = (s) => window.escapeHtml(String(s == null ? '' : s));
     const api = () => window.electronAPI || {};
-    const lang = () => (typeof window.tmdbLanguage === 'function' ? window.tmdbLanguage() : 'en-US');
+    const lang = () => (typeof window.catalogLanguage === 'function' ? window.catalogLanguage() : 'en-US');
     const icon = (name, css = 'width:14px;height:14px;') => (window.icons && window.icons[name] ? window.icons[name]('', css) : '');
     const PLACEHOLDER = 'public/poster_placeholder.svg';
 
-    /** The person's id as the cast catalog has it: "tmdb:N" (TMDB credits carry the bare number). */
+    /** The person's id as the cast catalog has it: "tmdb:N" (online catalog credits carry the bare number). */
     const idOf = (id) => (id == null || id === '' ? null : (/^\d+$/.test(String(id)) ? `tmdb:${id}` : String(id)));
 
     // ── liked and followed ─────────────────────────────────────────────────────
@@ -44,7 +44,7 @@
         .sort((a, b) => String((b.at || {})[what] || '').localeCompare(String((a.at || {})[what] || '')));
 
     // ── pieces shared with the title page ──────────────────────────────────────
-    /** What someone is known for, in the viewer's language (TMDB department names). */
+    /** What someone is known for, in the viewer's language (online catalog department names). */
     function departmentLabel(dep) {
         const map = {
             Acting: ['depActing', 'Acting'], Directing: ['depDirecting', 'Directing'], Writing: ['depWriting', 'Writing'],
@@ -210,7 +210,7 @@
                   <button type="button" class="person-action" data-what="liked"></button>
                   <button type="button" class="person-action" data-what="followed"></button>
                   ${p.imdbId ? `<button type="button" class="person-link" data-url="https://www.imdb.com/name/${esc(p.imdbId)}/">IMDb</button>` : ''}
-                  ${p.tmdbId ? `<button type="button" class="person-link" data-url="https://www.themoviedb.org/person/${esc(p.tmdbId)}">TMDB</button>` : ''}
+                  ${p.tmdbId ? `<button type="button" class="person-link" data-url="https://www.themoviedb.org/person/${esc(p.tmdbId)}">Catalog page</button>` : ''}
                 </div>
                 <dl class="person-facts">${factsHtml(p)}</dl>
                 ${p.biography ? `<div class="person-bio clamped"></div><button type="button" class="vw-more" data-more="bio" hidden>${esc(tr('readMore', 'Read more'))}</button>` : ''}

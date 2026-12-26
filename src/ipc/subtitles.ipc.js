@@ -2,15 +2,15 @@
 //
 //   • Local files  → scans for sidecar .srt/.vtt subtitles beside the video.
 //   • Stream URLs  → returns [] gracefully (nothing local to find).
-//   • OpenSubtitles remote → searches via v5 API when queryTitle + API key are available.
-//   • Wyzie (src/wyzie.js) → backup source for the languages OpenSubtitles has nothing in.
+//   • the subtitle source remote → searches via v5 API when queryTitle + API key are available.
+//   • the backup subtitle source (src/backup-subtitles.js) → backup source for the languages the subtitle source has nothing in.
 
 const { app } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const https = require('https');
 
-const wyzie = require('../wyzie');
+const backupSubtitles = require('../backup-subtitles');
 
 const SUB_EXTS = ['.srt', '.vtt'];
 
@@ -93,7 +93,7 @@ function findLocalSidecars(videoPath) {
     }
 }
 
-// ── OpenSubtitles v5 API helpers ───────────────────────────────────────
+// ── the subtitle source v5 API helpers ───────────────────────────────────────
 
 function osRequest(endpoint, apiKey, method = 'GET', body = null, redirects = 0) {
     return new Promise((resolve, reject) => {
@@ -131,13 +131,13 @@ function osRequest(endpoint, apiKey, method = 'GET', body = null, redirects = 0)
             });
         });
         req.on('error', reject);
-        req.setTimeout(10000, () => { req.destroy(); reject(new Error('OpenSubtitles request timed out')); });
+        req.setTimeout(10000, () => { req.destroy(); reject(new Error('The subtitle source request timed out')); });
         if (opts.body) req.write(opts.body);
         req.end();
     });
 }
 
-// OpenSubtitles wants ISO-639-1 codes ('fr', not 'fr-CA'); only a few regional variants are valid.
+// The subtitle source wants ISO-639-1 codes ('fr', not 'fr-CA'); only a few regional variants are valid.
 const OS_REGIONAL = new Set(['pt-br', 'pt-pt', 'zh-cn', 'zh-tw']);
 function osLangs(langs) {
     const list = (Array.isArray(langs) ? langs : String(langs || '').split(','))
@@ -148,7 +148,7 @@ function osLangs(langs) {
 
 const CAM_RELEASE_RE = /\b(cam|camrip|hdcam|ts|hdts|telesync|tc|hdtc|telecine)\b/i;
 
-/** One OpenSubtitles result as the player lists it. */
+/** One subtitle source result as the player lists it. */
 function osEntry(entry) {
     const a = entry.attributes || {};
     const file = (a.files && a.files[0]) || {};
@@ -163,7 +163,7 @@ function osEntry(entry) {
         machineTranslated: !!(a.machine_translated || a.ai_translated),
         trusted: !!a.from_trusted,
         fps: a.fps || null,
-        // which title OpenSubtitles matched — shown so a wrong film (same name, other year) is visible
+        // which title the subtitle source matched — shown so a wrong film (same name, other year) is visible
         feature: [fd.parent_title || fd.title, fd.year].filter(Boolean).join(' · ') || null,
         isLocal: false,
         isOpenSubtitles: true,
@@ -171,10 +171,10 @@ function osEntry(entry) {
 }
 
 /**
- * Search OpenSubtitles, best first (most downloaded; machine translations last).
- *   { imdbId }                          a film, matched by its IMDb id — never another film of the same name
- *   { imdbId, season, episode }         an episode: the series' IMDb id + season + episode
- *   { query, year }                     no IMDb id (a library file): by name, narrowed by year when known
+ * Search Subtitles Online, best first (most downloaded; machine translations last).
+ *   { imdbId }                          a film, matched by its imdbId — never another film of the same name
+ *   { imdbId, season, episode }         an episode: the series' imdbId + season + episode
+ *   { query, year }                     no imdbId (a library file): by name, narrowed by year when known
  */
 /**
  * A filter that keeps up to `limit` results of each language, in order: one overall cut let the most downloaded
@@ -190,7 +190,7 @@ function capPerLanguage(limit) {
     };
 }
 
-async function searchOpenSubtitles(apiKey, { imdbId, season, episode, query, year, langs, limit = 20 } = {}) {
+async function searchSubtitleSource(apiKey, { imdbId, season, episode, query, year, langs, limit = 20 } = {}) {
     if (!apiKey) return [];
     const p = { languages: osLangs(langs), order_by: 'download_count', order_direction: 'desc' };
     const num = imdbId ? String(imdbId).replace(/^tt/i, '').replace(/^0+/, '') : '';
@@ -207,12 +207,12 @@ async function searchOpenSubtitles(apiKey, { imdbId, season, episode, query, yea
         return [];
     }
     try {
-        // OpenSubtitles requires query params in ALPHABETICAL order and 301-redirects otherwise.
+        // The subtitle source requires query params in ALPHABETICAL order and 301-redirects otherwise.
         const qs = new URLSearchParams(p);
         qs.sort();
         const res = await osRequest(`/subtitles?${qs.toString()}`, apiKey);
         if (res.status !== 200 || !res.data || !Array.isArray(res.data.data)) {
-            console.warn('[subtitles] OpenSubtitles search returned status', res.status);
+            console.warn('[subtitles] Online subtitle search returned status', res.status);
             return [];
         }
         // CAM / telesync subtitles are timed for a camcorder copy the app never auto-plays: after the rest
@@ -222,23 +222,23 @@ async function searchOpenSubtitles(apiKey, { imdbId, season, episode, query, yea
             .sort((a, b) => (a.machineTranslated - b.machineTranslated) || (cam(a) - cam(b)) || (b.downloads - a.downloads))
             .filter(capPerLanguage(limit));
     } catch (e) {
-        console.error('[subtitles] OpenSubtitles search failed:', e.message);
+        console.error('[subtitles] Online subtitle search failed:', e.message);
         return [];
     }
 }
 
-async function downloadOpenSubtitles(apiKey, fileId) {
+async function downloadSubtitleSource(apiKey, fileId) {
     if (!apiKey || !fileId) return { success: false, error: 'Missing API key or file ID' };
     try {
         // a 5xx (often 521: their server unreachable behind Cloudflare) usually passes on a second try
         let res = await osRequest('/download', apiKey, 'POST', { file_id: fileId });
         for (let retry = 1; retry <= 2 && res.status >= 500; retry++) {
-            console.warn(`[subtitles] OpenSubtitles download HTTP ${res.status}, retry ${retry}/2`);
+            console.warn(`[subtitles] Online subtitle download HTTP ${res.status}, retry ${retry}/2`);
             await new Promise(r => setTimeout(r, 1500 * retry));
             res = await osRequest('/download', apiKey, 'POST', { file_id: fileId });
         }
         if (res.status !== 200 || !res.data || !res.data.link) {
-            return { success: false, error: `OpenSubtitles download failed (status ${res.status})` };
+            return { success: false, error: `Online subtitle download failed (status ${res.status})` };
         }
         return { success: true, link: res.data.link, fileName: res.data.file_name || 'subtitle.srt', remaining: res.data.remaining };
     } catch (e) {
@@ -258,7 +258,7 @@ function decodeSubtitle(buf) {
     }
 }
 
-/** GET a URL into a Buffer, following redirects (OpenSubtitles' download links may redirect to a CDN). */
+/** GET a URL into a Buffer, following redirects (the subtitle source' download links may redirect to a CDN). */
 function fetchBuffer(url, redirects = 0) {
     return new Promise((resolve, reject) => {
         if (redirects > 4) return reject(new Error('Too many redirects'));
@@ -384,7 +384,7 @@ function vttToCues(text) {
 }
 
 /**
- * Which OpenSubtitles file to translate: English made by people first (the translator does best from it), then any
+ * Which the subtitle source file to translate: English made by people first (the translator does best from it), then any
  * other language made by people, then a machine translation, and a file already in the target language last (sent as
  * it is). CAM-timed files after the others. `results` are best first already (subtitles:search order).
  */
@@ -409,26 +409,26 @@ const subtitleCacheDir = () => {
 };
 
 /**
- * Wyzie as the backup source: for each language asked that the OpenSubtitles results lack, its Wyzie results are
- * added after them. A Wyzie failure never hides the OpenSubtitles results.
+ * The backup subtitle source as the backup source: for each language asked that the subtitle source results lack, its backup subtitle source results are
+ * added after them. A backup subtitle source failure never hides the subtitle source results.
  */
-const WYZIE_TOP_UP = 3;
+const BACKUP_SUBTITLES_TOP_UP = 3;
 
-async function withWyzieBackup(osResults, { id, season = null, episode = null, langs, limit = 20 } = {}, search = wyzie.searchWyzie) {
+async function withBackupSubtitles(osResults, { id, season = null, episode = null, langs, limit = 20 } = {}, search = backupSubtitles.searchBackupSubtitle) {
     const asked = osLangs(langs).split(',').map(l => l.split('-')[0]);
-    // a language with fewer than WYZIE_TOP_UP results (a lone French file that may not match) is topped up too
+    // a language with fewer than BACKUP_SUBTITLES_TOP_UP results (a lone French file that may not match) is topped up too
     const have = new Map();
     for (const r of osResults || []) {
         const l = String(r.lang || '').toLowerCase().split('-')[0];
         have.set(l, (have.get(l) || 0) + 1);
     }
-    const missing = asked.filter(l => (have.get(l) || 0) < WYZIE_TOP_UP);
+    const missing = asked.filter(l => (have.get(l) || 0) < BACKUP_SUBTITLES_TOP_UP);
     if (!missing.length || !id) return osResults || [];
     try {
         const extra = await search({ id, season, episode, langs: missing, limit });
         return [...(osResults || []), ...extra.filter(r => missing.includes(r.lang))];
     } catch (e) {
-        console.warn('[subtitles] Wyzie search failed:', e.message);
+        console.warn('[subtitles] Backup subtitle search failed:', e.message);
         return osResults || [];
     }
 }
@@ -439,14 +439,14 @@ function apiKeyFrom(loadSettings) {
 }
 
 /**
- * For series locked to IMDb episode ordering (`order_locked === 'imdb'`), return the episode's own IMDb id
- * (`tt...`) so OpenSubtitles matches the exact episode rather than its shifted TMDB season/episode mapping.
- * Returns null for all other series so existing OpenSubtitles lookup behavior is unchanged.
+ * For series locked to IMDb episode ordering (`order_locked === 'imdb'`), return the episode's own imdbId
+ * (`tt...`) so the subtitle source matches the exact episode rather than its shifted online catalog season/episode mapping.
+ * Returns null for all other series so existing subtitle source lookup behavior is unchanged.
  */
 async function episodeImdbIdIfLocked(tmdbId, season, episode) {
     if (!tmdbId || season == null || episode == null) return null;
     try {
-        const { findCatalogItem } = require('../tmdb');
+        const { findCatalogItem } = require('../catalog');
         const item = await findCatalogItem(tmdbId, 'tv', true);
         const en = item && item.raw_enrichment && item.raw_enrichment.tmdb && item.raw_enrichment.tmdb['en-US'];
         if (!en || en.order_locked !== 'imdb') return null;
@@ -461,24 +461,24 @@ async function episodeImdbIdIfLocked(tmdbId, season, episode) {
 }
 
 function registerSubtitlesIpc(ipcMain, _settingsPath, loadSettings) {
-    // Library player: sidecars beside a local file, plus (when a title is given) OpenSubtitles by name.
-    // Signature mirrors the preload binding: (videoPath, queryTitle, skipOpenSubtitles, langs)
-    ipcMain.handle('find-subtitles', async (event, videoPath, queryTitle, skipOpenSubtitles, langs) => {
+    // Library player: sidecars beside a local file, plus (when a title is given) the subtitle source by name.
+    // Signature mirrors the preload binding: (videoPath, queryTitle, skipSubtitleSource, langs)
+    ipcMain.handle('find-subtitles', async (event, videoPath, queryTitle, skipSubtitleSource, langs) => {
         const local = findLocalSidecars(videoPath);
-        if (!skipOpenSubtitles && queryTitle) {
+        if (!skipSubtitleSource && queryTitle) {
             const apiKey = apiKeyFrom(loadSettings);
-            if (apiKey) return [...local, ...await searchOpenSubtitles(apiKey, { query: queryTitle, langs })];
+            if (apiKey) return [...local, ...await searchSubtitleSource(apiKey, { query: queryTitle, langs })];
         }
         return local;
     });
 
-    // OpenSubtitles for the title being played, matched by IMDb id (a film; a series + season + episode), falling
+    // The subtitle source for the title being played, matched by imdbId (a film; a series + season + episode), falling
     // back to its name and year: { success, results: [...best first], imdbId } or { success: false, error }.
     ipcMain.handle('subtitles:search', (_e, p = {}) => searchSubtitles(p));
 
     async function searchSubtitles(p = {}) {
         const apiKey = apiKeyFrom(loadSettings);
-        if (!apiKey && !wyzie.hasKey()) return { success: false, error: 'No OpenSubtitles API key configured (Settings).' };
+        if (!apiKey && !backupSubtitles.hasKey()) return { success: false, error: 'No subtitles API key configured (Settings).' };
         try {
             const isTv = p.mediaType === 'tv';
             const season = isTv ? p.season : null;
@@ -486,22 +486,22 @@ function registerSubtitlesIpc(ipcMain, _settingsPath, loadSettings) {
             if (apiKey && isTv && p.tmdbId && p.season != null && p.episode != null) {
                 const epImdbId = await episodeImdbIdIfLocked(p.tmdbId, p.season, p.episode);
                 if (epImdbId) {
-                    const epResults = await searchOpenSubtitles(apiKey, {
+                    const epResults = await searchSubtitleSource(apiKey, {
                         imdbId: epImdbId, langs: p.langs, limit: p.limit || 20,
                     });
                     if (epResults.length) {
-                        const results = await withWyzieBackup(epResults, { id: epImdbId, langs: p.langs, limit: p.limit || 20 });
+                        const results = await withBackupSubtitles(epResults, { id: epImdbId, langs: p.langs, limit: p.limit || 20 });
                         return { success: true, results, imdbId: epImdbId };
                     }
                 }
             }
-            const { imdbIdFor } = require('../realdebrid/search');
+            const { imdbIdFor } = require('../debrid/search');
             const imdbId = p.tmdbId ? await imdbIdFor(p.tmdbId, isTv ? 'tv' : 'movie') : null;
-            const os = apiKey ? await searchOpenSubtitles(apiKey, {
+            const os = apiKey ? await searchSubtitleSource(apiKey, {
                 imdbId, langs: p.langs, limit: p.limit || 20, season, episode,
                 query: p.title || null, year: p.year || null,
             }) : [];
-            const results = await withWyzieBackup(os, {
+            const results = await withBackupSubtitles(os, {
                 id: imdbId || p.tmdbId || null, season, episode, langs: p.langs, limit: p.limit || 20,
             });
             return { success: true, results, imdbId };
@@ -582,18 +582,18 @@ function registerSubtitlesIpc(ipcMain, _settingsPath, loadSettings) {
         }
     }
 
-    // Download a remote OpenSubtitles track by fileId -> a .vtt in the subtitle cache (UTF-8, whatever the source
+    // Download a remote the subtitle source track by fileId -> a .vtt in the subtitle cache (UTF-8, whatever the source
     // encoding). Streams and library files alike: the cache is keyed by file id, nothing is written beside videos.
     ipcMain.handle('download-subtitle-track', (_event, { fileId, apiKey } = {}) => downloadTrack(fileId, apiKey));
 
     async function downloadTrack(fileId, apiKey) {
-        // a Wyzie result (the backup source): its own link, no OpenSubtitles key or quota needed
-        if (wyzie.isWyzieId(fileId)) {
+        // a backup subtitle source result (the backup source): its own link, no subtitle source key or quota needed
+        if (backupSubtitles.isBackupSubtitleId(fileId)) {
             const safeId = String(fileId).slice(6).replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 120);
-            const cachedW = path.join(subtitleCacheDir(), `wyzie-${safeId}.vtt`);
+            const cachedW = path.join(subtitleCacheDir(), `backup-subtitle-${safeId}.vtt`);
             if (fs.existsSync(cachedW)) return { success: true, path: cachedW, cached: true };
             try {
-                const text = decodeSubtitle(await wyzie.downloadWyzie(fileId));
+                const text = decodeSubtitle(await backupSubtitles.downloadBackupSubtitle(fileId));
                 const vtt = /^\s*WEBVTT/.test(text) ? text : srtToVtt(text);
                 if (!/-->/.test(vtt)) return { success: false, error: 'The downloaded file has no subtitle cues' };
                 fs.writeFileSync(cachedW, vtt, 'utf8');
@@ -603,12 +603,12 @@ function registerSubtitlesIpc(ipcMain, _settingsPath, loadSettings) {
             }
         }
         const key = apiKey || apiKeyFrom(loadSettings);
-        if (!key) return { success: false, error: 'No OpenSubtitles API key configured' };
+        if (!key) return { success: false, error: 'No subtitles API key configured' };
         if (!fileId) return { success: false, error: 'No subtitle file id' };
         const cached = path.join(subtitleCacheDir(), `os-${fileId}.vtt`);
         if (fs.existsSync(cached)) return { success: true, path: cached, cached: true };
 
-        const result = await downloadOpenSubtitles(key, fileId);
+        const result = await downloadSubtitleSource(key, fileId);
         if (!result.success) return result;
         try {
             const text = decodeSubtitle(await fetchBuffer(result.link));
@@ -683,6 +683,6 @@ function registerSubtitlesIpc(ipcMain, _settingsPath, loadSettings) {
     console.log('[subtitles] IPC handlers registered (find-subtitles, subtitles:search, subtitles:transcript, subtitles:ai-translated, subtitles:ai-from-catalog, download-subtitle-track).');
 }
 
-module.exports = { registerSubtitlesIpc, _decodeSubtitle: decodeSubtitle, _cuesToVtt: cuesToVtt, _translateCues: translateCues, _searchOpenSubtitles: searchOpenSubtitles, _episodeImdbIdIfLocked: episodeImdbIdIfLocked,
-                   _withWyzieBackup: withWyzieBackup, _capPerLanguage: capPerLanguage,
+module.exports = { registerSubtitlesIpc, _decodeSubtitle: decodeSubtitle, _cuesToVtt: cuesToVtt, _translateCues: translateCues, _searchSubtitleSource: searchSubtitleSource, _episodeImdbIdIfLocked: episodeImdbIdIfLocked,
+                   _withBackupSubtitles: withBackupSubtitles, _capPerLanguage: capPerLanguage,
                    _vttToCues: vttToCues, _pickCatalogSource: pickCatalogSource };

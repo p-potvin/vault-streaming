@@ -848,7 +848,7 @@ public final class PlayerViewModel: NSObject, ObservableObject {
                 if resolved.success == true, let uStr = resolved.streamUrl, let url = URL(string: uStr) {
                     opened = url
                 } else if resolved.notCachedYet == true || resolved.notCached == true {
-                    failure = tr("This source is not ready on Real-Debrid yet.", "Cette source n'est pas encore prête sur Real-Debrid.")
+                    failure = tr("This source is not ready on the debrid service yet.", "Cette source n'est pas encore prête sur le service debrid.")
                 } else {
                     failure = resolved.error
                 }

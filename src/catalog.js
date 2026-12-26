@@ -1,4 +1,4 @@
-// src/tmdb.js - Exposes real-time TMDB Search and Trending API handlers using process.env secrets
+// src/catalog.js - Exposes real-time online catalog Search and Trending API handlers using process.env secrets
 
 const fs = require('fs');
 const path = require('path');
@@ -54,38 +54,38 @@ try {
     }
     }
 } catch (e) {
-    console.error('[TMDB] Failed to load .env file:', e);
+    console.error('[Catalog] Failed to load .env file:', e);
 }
 
 const TMDB_BEARER_TOKEN = process.env.TMDB_BEARER_TOKEN || envConfig.TMDB_BEARER_TOKEN;
 const TMDB_API_TOKEN = process.env.TMDB_API_TOKEN || envConfig.TMDB_API_TOKEN;
 
-let KINOCHECK_API_KEY = '';
+let TRAILER_API_KEY = '';
 try {
     // .access sits beside the repos (Github Repos/.access); resolved from this file so it works under any account.
     const keyPath = path.join(process.env.VW_ACCESS_DIR || path.resolve(__dirname, '..', '..', '.access'), 'kinocheck_api.txt');
     if (fs.existsSync(keyPath)) {
-        KINOCHECK_API_KEY = fs.readFileSync(keyPath, 'utf8').trim();
-        console.log('[KinoCheck] Successfully loaded premium API key.');
+        TRAILER_API_KEY = fs.readFileSync(keyPath, 'utf8').trim();
+        console.log('[Trailer] Successfully loaded premium API key.');
     } else {
-        console.warn('[KinoCheck] API key not found at:', keyPath);
+        console.warn('[Trailer] API key not found at:', keyPath);
     }
 } catch (e) {
-    console.error('[KinoCheck] Failed to load API key:', e);
+    console.error('[Trailer] Failed to load API key:', e);
 }
 
-/** KinoCheck's trailer for a TMDB id: { key, title, thumbnail }, null when KinoCheck answered without one, undefined
+/** The trailer source's trailer for a tmdbId: { key, title, thumbnail }, null when the trailer source answered without one, undefined
  *  when it did not answer (network, 429, 5xx: the caller must not remember that as "no trailer"). One request. */
-async function fetchKinoCheckTrailer(tmdbId, category, language) {
-    if (!KINOCHECK_API_KEY || !tmdbId) return null;
+async function fetchSourceTrailer(tmdbId, category, language) {
+    if (!TRAILER_API_KEY || !tmdbId) return null;
     const type = category === 'tv' ? 'shows' : 'movies';
-    // KinoCheck takes a bare language code (fr or en)
+    // The trailer source takes a bare language code (fr or en)
     const kcLang = String(language || 'en').slice(0, 2).toLowerCase() === 'fr' ? 'fr' : 'en';
     try {
         const res = await fetchWithTimeout(`https://api.kinocheck.com/${type}?tmdb_id=${tmdbId}&language=${kcLang}`,
-            { headers: { 'X-Api-Key': KINOCHECK_API_KEY, Accept: 'application/json' } });
+            { headers: { 'X-Api-Key': TRAILER_API_KEY, Accept: 'application/json' } });
         if (!res.ok) {
-            console.warn(`[KinoCheck] ${type} ${tmdbId} -> HTTP ${res.status}`);
+            console.warn(`[Trailer] ${type} ${tmdbId} -> HTTP ${res.status}`);
             return (res.status === 429 || res.status >= 500) ? undefined : null;
         }
         const data = await res.json();
@@ -97,12 +97,12 @@ async function fetchKinoCheckTrailer(tmdbId, category, language) {
         }
         return null;
     } catch (e) {
-        console.warn(`[KinoCheck] ${type} ${tmdbId} failed (${e.message})`);
+        console.warn(`[Trailer] ${type} ${tmdbId} failed (${e.message})`);
         return undefined;
     }
 }
 
-// Map TMDB genre IDs to human-readable strings
+// Map online catalog genre IDs to human-readable strings
 const GENRE_MAP = {
     28: "Action", 12: "Adventure", 16: "Animation", 35: "Comedy", 80: "Crime",
     99: "Documentary", 18: "Drama", 10751: "Family", 14: "Fantasy", 36: "History",
@@ -112,14 +112,14 @@ const GENRE_MAP = {
     10765: "Sci-Fi & Fantasy", 10766: "Soap", 10767: "Talk", 10768: "War & Politics"
 };
 
-// ── TMDB configuration, fetched once and cached ──────────────────────────────
-// Both of these were hardcoded lists that drifted from what TMDB actually
-// supports. Fetch them instead, and fall back to the old constants if TMDB is
+// ── the online catalog configuration, fetched once and cached ──────────────────────────────
+// Both of these were hardcoded lists that drifted from what the online catalog actually
+// supports. Fetch them instead, and fall back to the old constants if the online catalog is
 // unreachable so Discover still works offline.
 const CONFIG_TTL_MS = 24 * 60 * 60 * 1000;
 const _configCache = new Map(); // url -> { value, ts }
 
-async function fetchTmdbConfig(pathname, fallback) {
+async function fetchCatalogConfig(pathname, fallback) {
     const cached = _configCache.get(pathname);
     if (cached && (Date.now() - cached.ts) < CONFIG_TTL_MS) return cached.value;
     try {
@@ -131,22 +131,22 @@ async function fetchTmdbConfig(pathname, fallback) {
         _configCache.set(pathname, { value, ts: Date.now() });
         return value;
     } catch (e) {
-        console.warn(`[TMDB] config ${pathname} failed (${e.message}); using fallback`);
+        console.warn(`[Catalog] config ${pathname} failed (${e.message}); using fallback`);
         return fallback;
     }
 }
 
-// Every language TMDB has a primary translation for, as ISO-639-1 codes.
+// Every language the online catalog has a primary translation for, as ISO-639-1 codes.
 // Replaces a hardcoded `en|fr|ja|ko`, which silently hid everything else.
 const ORIGINAL_LANGUAGE_FALLBACK = 'en|fr|ja|ko';
 async function originalLanguageFilter() {
-    const list = await fetchTmdbConfig('/configuration/primary_translations', null);
+    const list = await fetchCatalogConfig('/configuration/primary_translations', null);
     if (!Array.isArray(list) || !list.length) return ORIGINAL_LANGUAGE_FALLBACK;
     const bases = [...new Set(list.map((l) => String(l).split('-')[0]).filter(Boolean))];
     return bases.join('|');
 }
 
-// TMDB ignores with_watch_providers unless watch_region is also set — verified:
+// The online catalog ignores with_watch_providers unless watch_region is also set — verified:
 // provider 8 with no region returns 1,170,829 results (the whole catalogue),
 // versus 4,708 with watch_region=CA. So a region is required, not optional.
 const DEFAULT_WATCH_REGION = 'US';
@@ -177,28 +177,28 @@ async function geoWatchRegion() {
             const code = String(provider.pick(data) || '').toUpperCase();
             if (/^[A-Z]{2}$/.test(code)) {
                 _geoRegion = code;
-                console.log(`[TMDB] watch region from geo IP: ${code} (${new URL(provider.url).host})`);
+                console.log(`[Catalog] watch region from geo IP: ${code} (${new URL(provider.url).host})`);
                 return _geoRegion;
             }
         } catch (e) {
-            console.warn(`[TMDB] geo lookup via ${new URL(provider.url).host} failed: ${e.message}`);
+            console.warn(`[Catalog] geo lookup via ${new URL(provider.url).host} failed: ${e.message}`);
         }
     }
     _geoRegion = null;
-    console.warn('[TMDB] no geo provider answered; falling back to', DEFAULT_WATCH_REGION);
+    console.warn('[Catalog] no geo provider answered; falling back to', DEFAULT_WATCH_REGION);
     return _geoRegion;
 }
  
-// ── Search & Details Waterfall: Local Catalog -> TMDB -> OMDb ───────────────
-// The local catalog (vault-raggae, 1.1 M films and 0.4 M series from IMDb) is asked first. TMDB is still asked
+// ── Search & Details Waterfall: Local Catalog -> the online catalog -> the ratings source ───────────────
+// The local catalog (vault-raggae, 1.1 M films and 0.4 M series) is asked first. The online catalog is still asked
 // when the local answer is thin (fewer than LOCAL_ENOUGH hits, or none with LOCAL_POPULAR votes), and its results
 // fill in after the local ones. Outside details are written back to the catalog (raggae.ingest): new titles are
-// added, known ones only get their empty fields filled. Search hits from TMDB are not ingested: they carry no IMDb
-// id, so they would come back as `tmdb:` duplicates of the IMDb items the catalog already has.
+// added, known ones only get their empty fields filled. Search hits from the online catalog are not ingested: they carry no imdb
+// id, so they would come back as `catalog:` duplicates of the public items the catalog already has.
 
-// The OMDb key comes from .env (OMDB_API_KEY); without it the OMDb leg is skipped.
+// The ratings source key comes from .env (OMDB_API_KEY); without it the ratings source leg is skipped.
 const OMDB_API_KEY = process.env.OMDB_API_KEY || envConfig.OMDB_API_KEY || '';
-const OMDB_BASE = 'https://www.omdbapi.com/';
+const RATINGS_BASE = 'https://www.omdbapi.com/';
 const LOCAL_ENOUGH = 8;
 const LOCAL_POPULAR = 1000;
 const PLACEHOLDER_POSTER = 'public/poster_placeholder.svg';
@@ -256,12 +256,12 @@ function redact(url) {
     return String(url).replace(/([?&](?:apikey|api_key|token)=)[^&]+/gi, '$1***');
 }
 
-function tmdbHeaders() {
+function catalogHeaders() {
     return { accept: 'application/json', Authorization: `Bearer ${TMDB_BEARER_TOKEN}` };
 }
 
-/** A local catalog item as the renderer's card / modal expect it. `id` is the TMDB id when the catalog knows it,
- *  else the bare IMDb id (tt…), which the TMDB handlers below map to a TMDB id on demand. */
+/** A local catalog item as the renderer's card / modal expect it. `id` is the tmdbId when the catalog knows it,
+ *  else the bare imdbId (tt…), which the online catalog handlers below map to a tmdbId on demand. */
 function catalogToCard(item, language = null) {
     const ext = item.external_ids || {};
     const imdb = ext.imdb || (String(item.catalog_id || '').startsWith('imdb:') ? item.catalog_id.slice(5) : null);
@@ -280,7 +280,7 @@ function catalogToCard(item, language = null) {
         votes: item.votes || 0,
         source: 'raggae'
     };
-    const b = isLocalized(language) ? tmdbBlob(item, language) : null;
+    const b = isLocalized(language) ? catalogBlob(item, language) : null;
     return b ? applyLanguageBlob(card, b, language) : card;
 }
 
@@ -288,7 +288,7 @@ function isLocalized(language) {
     return !!language && language !== 'en-US';
 }
 
-/** A card with the title, overview, genres and poster of the catalog's TMDB copy in another language. */
+/** A card with the title, overview, genres and poster of the catalog's online catalog copy in another language. */
 function applyLanguageBlob(card, b, language) {
     const title = card.media_type === 'tv' ? (b.name || b.title) : (b.title || b.name);
     const genres = (Array.isArray(b.genres) && b.genres.length)
@@ -299,12 +299,12 @@ function applyLanguageBlob(card, b, language) {
         overview: b.overview || card.overview,
         genres: genres || card.genres,
         catalog_genres: card.catalog_genres || card.genres,   // as the catalog names them (the taste is in those names)
-        poster: b.poster_path ? tmdbImage(b.poster_path) : card.poster,
+        poster: b.poster_path ? catalogImage(b.poster_path) : card.poster,
         localized: language,
     };
 }
 
-// catalog id + language -> the few fields a card needs from that language's TMDB copy (null: there is none)
+// catalog id + language -> the few fields a card needs from that language's online catalog copy (null: there is none)
 const languageBlobCache = new Map();
 
 async function languageBlobFor(catalogId, language) {
@@ -313,7 +313,7 @@ async function languageBlobFor(catalogId, language) {
     let slim = null;
     try {
         const item = await raggae.getItem(catalogId, { raw: true });
-        const b = item && tmdbBlob(item, language);
+        const b = item && catalogBlob(item, language);
         if (b) slim = { title: b.title, name: b.name, overview: b.overview, poster_path: b.poster_path, genres: b.genres };
     } catch (_) {
         return null;   // not remembered: the gateway may answer next time
@@ -324,7 +324,7 @@ async function languageBlobFor(catalogId, language) {
 }
 
 /**
- * Cards in `language`. Browse and search rows come without the catalog's raw TMDB copies (only the stored lists
+ * Cards in `language`. Browse and search rows come without the catalog's raw the online catalog copies (only the stored lists
  * carry them), so each card not localized yet is looked up once by its catalog id (cached).
  */
 async function localizeCards(cards, language) {
@@ -345,7 +345,7 @@ async function similarCards(params = {}) {
 
 /**
  * The Ask bar's cards (raggae.ask), shaped and localized like every other catalog row; titles without a poster go
- * last, in their rank order. Resolves { success, results } like searchTMDB, success false when the gateway is down.
+ * last, in their rank order. Resolves { success, results } like searchCatalog, success false when the gateway is down.
  */
 async function askCards(params = {}) {
     const items = await raggae.ask(params);
@@ -367,7 +367,7 @@ function localIsEnough(cards) {
     return cards.length >= LOCAL_ENOUGH || cards.some(c => (c.votes || 0) >= LOCAL_POPULAR);
 }
 
-/** Outside results after the local ones, without titles the local list already has (same IMDb id, or same title
+/** Outside results after the local ones, without titles the local list already has (same imdbId, or same title
  *  and year). */
 function mergeAfterLocal(local, outside) {
     const key = c => `${raggae._norm(c.title)}|${c.year}`;
@@ -391,35 +391,35 @@ async function withMeaning(query, results, language) {
     return mergeAfterLocal(results, cards.filter(hasPoster));
 }
 
-const tmdbIdCache = new Map();
+const catalogIdCache = new Map();
 
-/** The TMDB id for an id the renderer holds: a TMDB id as is; an IMDb id (tt…, imdb:tt…) through TMDB /find,
+/** The tmdbId for an id the renderer holds: a tmdbId as is; an imdbId (tt…, imdb:tt…) through the online catalog /find,
  *  remembered, and written back to the catalog item so the next local search carries it. Null when unknown. */
-async function toTmdbId(id, mediaType = 'movie') {
-    const ref = await toTmdbRef(id, mediaType);
+async function toCatalogId(id, mediaType = 'movie') {
+    const ref = await toCatalogRef(id, mediaType);
     return ref ? ref.id : null;
 }
 
-/** Like toTmdbId, with TMDB's own type for the id: { id, type: 'movie' | 'tv' }. IMDb and TMDB file some titles
- *  differently (an IMDb TV special is a TMDB movie), so /find's other list is taken when the asked one is empty, and
- *  the id is then fetched as that type (Thu, 19 Nov 2026: a catalog series holding a TMDB movie id 404'd as /tv/). */
-async function toTmdbRef(id, mediaType = 'movie', { remember = true } = {}) {
+/** Like toCatalogId, with the online catalog's own type for the id: { id, type: 'movie' | 'tv' }. the two id systems file some titles
+ *  differently (a TV special in one is a movie in the other), so /find's other list is taken when the asked one is empty, and
+ *  the id is then fetched as that type (Thu, 19 Nov 2026: a catalog series holding an online catalog movie id 404'd as /tv/). */
+async function toCatalogRef(id, mediaType = 'movie', { remember = true } = {}) {
     if (id === null || id === undefined || id === '') return null;
     if (/^\d+$/.test(String(id))) return { id: Number(id), type: mediaType };
     const imdb = String(id).replace(/^imdb:/, '');
     if (!/^tt\d+$/.test(imdb) || !TMDB_BEARER_TOKEN) return null;
     const cacheKey = `${mediaType}:${imdb}`;
-    if (tmdbIdCache.has(cacheKey)) return tmdbIdCache.get(cacheKey);
+    if (catalogIdCache.has(cacheKey)) return catalogIdCache.get(cacheKey);
     try {
         const res = await fetchWithTimeout(`https://api.themoviedb.org/3/find/${imdb}?external_source=imdb_id`,
-            { headers: tmdbHeaders() }, 8000);
+            { headers: catalogHeaders() }, 8000);
         if (!res.ok) return null;
         const data = await res.json();
         const asked = (mediaType === 'tv' ? data.tv_results : data.movie_results)?.[0];
         const other = asked ? null : (mediaType === 'tv' ? data.movie_results : data.tv_results)?.[0];
         const hit = asked || other;
         const ref = hit ? { id: hit.id, type: asked ? (mediaType === 'tv' ? 'tv' : 'movie') : (mediaType === 'tv' ? 'movie' : 'tv') } : null;
-        tmdbIdCache.set(cacheKey, ref);
+        catalogIdCache.set(cacheKey, ref);
         if (ref && remember) {
             // the catalog item keeps the category it was asked under; tmdb_type says how to fetch the id
             ingestOutside({ category: mediaType === 'tv' ? 'tv' : 'movie', title: hit.title || hit.name,
@@ -427,7 +427,7 @@ async function toTmdbRef(id, mediaType = 'movie', { remember = true } = {}) {
         }
         return ref;
     } catch (e) {
-        console.warn(`[TMDB] find ${imdb} failed (${e.message})`);
+        console.warn(`[Catalog] find ${imdb} failed (${e.message})`);
         return null;
     }
 }
@@ -437,11 +437,11 @@ function ingestOutside(items) {
     raggae.ingest(items).catch(e => console.warn('[raggae] ingest failed:', e.message));
 }
 
-async function searchTmdbApi(query, page = 1, language = 'en-US') {
+async function searchCatalogApi(query, page = 1, language = 'en-US') {
     if (!TMDB_BEARER_TOKEN || !query) return [];
     try {
         const urlFor = q => `https://api.themoviedb.org/3/search/multi?query=${encodeURIComponent(q)}&include_adult=false&language=${language}&page=${page}`;
-        let response = await fetchWithTimeout(urlFor(query), { method: 'GET', headers: tmdbHeaders() });
+        let response = await fetchWithTimeout(urlFor(query), { method: 'GET', headers: catalogHeaders() });
         if (!response.ok) return [];
         let data = await response.json();
 
@@ -450,23 +450,23 @@ async function searchTmdbApi(query, page = 1, language = 'en-US') {
             const langPattern = /\b(in\s+french|in\s+english|en\s+francais|en\s+français|french|francais|français|vf|vff|vfq|vostfr|subfrench)\b/gi;
             const cleanedQuery = query.replace(langPattern, '').replace(/\s+/g, ' ').trim();
             if (cleanedQuery && cleanedQuery.toLowerCase() !== query.toLowerCase()) {
-                console.log(`[TMDB] Retrying search with sanitized query: "${cleanedQuery}" (original was "${query}")`);
-                const retryRes = await fetchWithTimeout(urlFor(cleanedQuery), { method: 'GET', headers: tmdbHeaders() });
+                console.log(`[Catalog] Retrying search with sanitized query: "${cleanedQuery}" (original was "${query}")`);
+                const retryRes = await fetchWithTimeout(urlFor(cleanedQuery), { method: 'GET', headers: catalogHeaders() });
                 if (retryRes.ok) data = await retryRes.json();
             }
         }
 
         return (data.results || [])
             .filter(item => item.media_type !== 'person')
-            .map(tmdbItemToCard);
+            .map(catalogItemToCard);
     } catch (e) {
-        console.warn(`[TMDB] search failed (${e.message})`);
+        console.warn(`[Catalog] search failed (${e.message})`);
         return [];
     }
 }
 
-/** A TMDB list entry (search, credits) as a card. */
-function tmdbItemToCard(item) {
+/** An online catalog list entry (search, credits) as a card. */
+function catalogItemToCard(item) {
     const dateStr = item.release_date || item.first_air_date || '';
     return {
         id: item.id,
@@ -483,9 +483,9 @@ function tmdbItemToCard(item) {
 
 /**
  * A person's titles (the details modal's director / actor names), from vault-raggae's cast catalog: the person by
- * their TMDB id (the modal has it from the title's credits), else by name; their credits, then the titles' catalog
+ * their tmdbId (the modal has it from the title's credits), else by name; their credits, then the titles' catalog
  * items (GET /v1/catalog/items) for the cards, the most voted first. `role` 'director' keeps what they directed or
- * created, otherwise what they played in (guest spots left out). No TMDB request: the catalog holds it all.
+ * created, otherwise what they played in (guest spots left out). No the online catalog request: the catalog holds it all.
  */
 async function personCredits({ id, name, role, language = 'en-US', limit = 60 } = {}) {
     let person = id ? await raggae.castPerson(`tmdb:${String(id).replace(/^tmdb:/, '')}`) : null;
@@ -520,11 +520,11 @@ async function personCredits({ id, name, role, language = 'en-US', limit = 60 } 
     return { success: true, source: 'raggae', person: { id: person.person_id, name: person.name || name }, results };
 }
 
-async function searchOmdbApi(query, page = 1) {
+async function searchRatingsApi(query, page = 1) {
     if (!query || !OMDB_API_KEY) return [];
     try {
-        const url = `${OMDB_BASE}?s=${encodeURIComponent(query)}&page=${page}&apikey=${OMDB_API_KEY}`;
-        console.log(`[OMDb] Searching: ${redact(url)}`);
+        const url = `${RATINGS_BASE}?s=${encodeURIComponent(query)}&page=${page}&apikey=${OMDB_API_KEY}`;
+        console.log(`[Ratings] Searching: ${redact(url)}`);
         const response = await fetchWithTimeout(url, {}, 8000);
         if (!response.ok) return [];
         const data = await response.json();
@@ -538,11 +538,11 @@ async function searchOmdbApi(query, page = 1) {
             rating: '—',
             genres: item.Type ? item.Type.toUpperCase() : 'General',
             poster: (item.Poster && item.Poster !== 'N/A') ? item.Poster : PLACEHOLDER_POSTER,
-            overview: `IMDb ID: ${item.imdbID}. Use standard RD stream search to look up this title.`,
+            overview: `imdbId: ${item.imdbID}. Use the stream search to look up this title.`,
             source: 'omdb'
         }));
-        // OMDb hits carry their IMDb id, so they land on (or create) the right catalog item. Only real facts go in:
-        // not the display placeholders above (the "IMDb ID: …" overview, the MOVIE / SERIES "genre").
+        // The ratings source hits carry their imdbId, so they land on (or create) the right catalog item. Only real facts go in:
+        // not the display placeholders above (the "imdbId: …" overview, the MOVIE / SERIES "genre").
         ingestOutside(results.map(item => ({
             category: item.media_type,
             title: item.title,
@@ -553,14 +553,14 @@ async function searchOmdbApi(query, page = 1) {
         })));
         return results;
     } catch (e) {
-        console.warn(`[OMDb] search failed (${e.message})`);
+        console.warn(`[Ratings] search failed (${e.message})`);
         return [];
     }
 }
 
-async function fetchOmdbDetails({ imdbId, title, year }) {
+async function fetchRatingsDetails({ imdbId, title, year }) {
     if (!OMDB_API_KEY) return null;
-    let url = `${OMDB_BASE}?apikey=${OMDB_API_KEY}&plot=full`;
+    let url = `${RATINGS_BASE}?apikey=${OMDB_API_KEY}&plot=full`;
     if (imdbId) {
         url += `&i=${encodeURIComponent(imdbId)}`;
     } else if (title) {
@@ -570,7 +570,7 @@ async function fetchOmdbDetails({ imdbId, title, year }) {
         return null;
     }
     try {
-        console.log(`[OMDb] Fetching details: ${redact(url)}`);
+        console.log(`[Ratings] Fetching details: ${redact(url)}`);
         const response = await fetchWithTimeout(url, {}, 8000);
         if (!response.ok) return null;
         const data = await response.json();
@@ -613,41 +613,41 @@ async function fetchOmdbDetails({ imdbId, title, year }) {
         }
         return formatted;
     } catch (e) {
-        console.warn(`[OMDb] fetch details failed (${e.message})`);
+        console.warn(`[Ratings] fetch details failed (${e.message})`);
         return null;
     }
 }
 
 /**
- * One season's episodes as IMDb rates them, from OMDb: a single request answers the whole season, kept a day (a failure
- * ten minutes). [{ episode, title, released, rating }], rating null when IMDb has none; null when OMDb gave no answer.
+ * One season's episodes with their public ratings, from the ratings source: a single request answers the whole season, kept a day (a failure
+ * ten minutes). [{ episode, title, released, rating }], rating null when it has none; null when the ratings source gave no answer.
  */
-const omdbSeasons = new Map();   // "tt…:season" -> { until, answer: Promise }
-function fetchOmdbSeason(imdbId, season) {
+const ratingsSeasons = new Map();   // "tt…:season" -> { until, answer: Promise }
+function fetchRatingsSeason(imdbId, season) {
     if (!OMDB_API_KEY || !/^tt\d+$/.test(String(imdbId)) || !Number.isInteger(season) || season < 0) return Promise.resolve(null);
     const key = `${imdbId}:${season}`;
-    const hit = omdbSeasons.get(key);
+    const hit = ratingsSeasons.get(key);
     if (hit && hit.until > Date.now()) return hit.answer;
-    if (omdbSeasons.size > 300) omdbSeasons.clear();
+    if (ratingsSeasons.size > 300) ratingsSeasons.clear();
     const entry = { until: Date.now() + 86400000 };
     entry.answer = (async () => {
         try {
-            console.log(`[OMDb] Season ${season} of ${imdbId}`);
-            const res = await fetchWithTimeout(`${OMDB_BASE}?apikey=${OMDB_API_KEY}&i=${imdbId}&Season=${season}`, {}, 8000);
+            console.log(`[Ratings] Season ${season} of ${imdbId}`);
+            const res = await fetchWithTimeout(`${RATINGS_BASE}?apikey=${OMDB_API_KEY}&i=${imdbId}&Season=${season}`, {}, 8000);
             const data = res.ok ? await res.json() : null;
             if (data && data.Response !== 'False' && Array.isArray(data.Episodes)) {
                 return data.Episodes.map(e => ({ episode: Number(e.Episode), title: e.Title || '', released: e.Released || null,
                     rating: parseFloat(e.imdbRating) || null })).filter(e => Number.isInteger(e.episode));
             }
-        } catch (e) { console.warn(`[OMDb] season not read (${redact(e.message)})`); }
+        } catch (e) { console.warn(`[Ratings] season not read (${redact(e.message)})`); }
         entry.until = Date.now() + 600000;
         return null;
     })();
-    omdbSeasons.set(key, entry);
+    ratingsSeasons.set(key, entry);
     return entry.answer;
 }
 
-/** The catalog's "popular" page (most voted films and series), when TMDB trending is not available. */
+/** The catalog's "popular" page (most voted films and series), when the online catalog trending is not available. */
 async function localPopular(page = 1, language = 'en-US') {
     const per = 10;
     const pageOf = category => filteredPage(`popular:${category}:${language}`, page, per,
@@ -662,8 +662,8 @@ async function localPopular(page = 1, language = 'en-US') {
     return out;
 }
 
-/** A local catalog item in the TMDB movie / tv details shape the modal reads, for titles TMDB cannot give. */
-function catalogToTmdbShape(item, mediaType) {
+/** A local catalog item in the online catalog movie / tv details shape the modal reads, for titles the online catalog cannot give. */
+function catalogToCatalogShape(item, mediaType) {
     const card = catalogToCard(item);
     const date = item.release_date || (item.year ? String(item.year) : '');
     const base = {
@@ -692,15 +692,15 @@ async function catalogItemFor(id) {
     return null;
 }
 
-// ── Read-through: the catalog serves every detail; TMDB only fills it ────────
-// A details request is answered from the catalog item (its own fields + raw_enrichment.tmdb[<language>], where TMDB's
-// seasons, videos, backdrop… are kept). Only when the item is missing or its TMDB copy is older than its TTL is TMDB
+// ── Read-through: the catalog serves every detail; the online catalog only fills it ────────
+// A details request is answered from the catalog item (its own fields + raw_enrichment.tmdb[<language>], where the online catalog's
+// seasons, videos, backdrop… are kept). Only when the item is missing or its online catalog copy is older than its TTL is the online catalog
 // asked, once: the answer is ingested and the catalog's copy is read back and served. When the gateway cannot store
-// it (down, writes off) the TMDB answer is served as is, so the app still works.
+// it (down, writes off) the online catalog answer is served as is, so the app still works.
 const DETAILS_TTL_MS = { movie: 30 * 24 * 3600 * 1000, tv: 7 * 24 * 3600 * 1000 };
 const SEASON_TTL_MS = 7 * 24 * 3600 * 1000;
 
-function tmdbImage(p, size = 'w500') {
+function catalogImage(p, size = 'w500') {
     return p ? `https://image.tmdb.org/t/p/${size}${p}` : null;
 }
 
@@ -717,7 +717,7 @@ function slimVideos(videos) {
     };
 }
 
-/** What the app keeps of a TMDB movie / tv answer (raw_enrichment.tmdb[<language>]). */
+/** What the app keeps of an online catalog movie / tv answer (raw_enrichment.tmdb[<language>]). */
 function slimDetails(d, category) {
     const common = {
         id: d.id, overview: d.overview || null, tagline: d.tagline || null, status: d.status || null,
@@ -748,7 +748,7 @@ function slimDetails(d, category) {
 }
 
 /**
- * A person as TMDB lists them in a credit, with the TMDB person id kept so the cast catalog (vault-raggae) can join on
+ * A person as online catalog lists them in a credit, with the online catalog person id kept so the cast catalog (vault-raggae) can join on
  * it later (operator, Sat 21 Nov 2026). `extra` holds the credit's own fields (character / job, order, roles…).
  */
 function slimPerson(p, extra) {
@@ -760,7 +760,7 @@ function slimPerson(p, extra) {
 }
 
 /** A title's people: movie `credits` (cast with character / order, crew with job / department) or a series'
- *  `aggregate_credits` (every role / job across its episodes, with episode counts). null when TMDB sent none. */
+ *  `aggregate_credits` (every role / job across its episodes, with episode counts). null when the online catalog sent none. */
 function slimCredits(c, aggregate = false) {
     if (!c || (!Array.isArray(c.cast) && !Array.isArray(c.crew))) return null;
     const cast = (c.cast || []).map(p => slimPerson(p, aggregate
@@ -774,8 +774,8 @@ function slimCredits(c, aggregate = false) {
     return { cast, crew, aggregate, fetched_at: new Date().toISOString() };
 }
 
-/** A season and every field TMDB gives its episodes (operator, Sat 21 Nov 2026: "everything TMDB has"), the episode's
- *  crew and guest stars included, people with their TMDB ids. */
+/** A season and every field the online catalog gives its episodes (operator, Sat 21 Nov 2026: "everything the online catalog has"), the episode's
+ *  crew and guest stars included, people with their tmdbIds. */
 function slimSeason(d) {
     return {
         id: d.id || null, name: d.name || null, overview: d.overview || null, air_date: d.air_date || null,
@@ -791,7 +791,7 @@ function slimSeason(d) {
     };
 }
 
-/** The catalog item behind any id the renderer holds: a TMDB id (number), tt… / imdb:tt…, or a catalog id. */
+/** The catalog item behind any id the renderer holds: a tmdbId (number), tt… / imdb:tt…, or a catalog id. */
 async function findCatalogItem(id, category, raw = true) {
     const sid = String(id === undefined || id === null ? '' : id);
     if (!sid) return null;
@@ -801,14 +801,14 @@ async function findCatalogItem(id, category, raw = true) {
     return null;
 }
 
-function tmdbBlob(item, language) {
-    const tmdb = item && item.raw_enrichment && item.raw_enrichment.tmdb;
-    if (!tmdb || typeof tmdb !== 'object') return null;
+function catalogBlob(item, language) {
+    const catalog = item && item.raw_enrichment && item.raw_enrichment.tmdb;
+    if (!catalog || typeof catalog !== 'object') return null;
     // the backfill stores French under fr-FR (scripts/backfill-catalog.js); a fr-CA client reads that copy
-    return tmdb[language] || (/^fr/i.test(String(language)) ? (tmdb['fr-FR'] || tmdb['fr-CA']) : null) || null;
+    return catalog[language] || (/^fr/i.test(String(language)) ? (catalog['fr-FR'] || catalog['fr-CA']) : null) || null;
 }
 
-/** A catalog item (+ its TMDB copy in `language`, when there is one) in the TMDB details shape the modal reads. */
+/** A catalog item (+ its online catalog copy in `language`, when there is one) in the online catalog details shape the modal reads. */
 function catalogDetails(item, blob, category) {
     const card = catalogToCard(item);
     const ext = item.external_ids || {};
@@ -821,14 +821,14 @@ function catalogDetails(item, blob, category) {
         id: ext.tmdb || b.id || card.id,
         catalog_id: item.catalog_id,
         imdb_id: card.imdb_id || b.imdb_id || null,
-        // the catalog's own facts first; the localised overview from the TMDB copy when the UI language has one
+        // the catalog's own facts first; the localised overview from the online catalog copy when the UI language has one
         overview: b.overview || item.overview || card.overview,
         vote_average: item.rating || b.vote_average || 0,
         vote_count: item.votes || b.vote_count || 0,
         genres,
         poster: card.poster,
         poster_path: b.poster_path || null,
-        backdrop: tmdbImage(b.backdrop_path, 'w1280'),
+        backdrop: catalogImage(b.backdrop_path, 'w1280'),
         runtime: item.runtime_mins || b.runtime || null,
         videos: b.videos || { results: [] },
         credits: (item.raw_enrichment && item.raw_enrichment.tmdb && item.raw_enrichment.tmdb.credits) || null,
@@ -843,27 +843,27 @@ function catalogDetails(item, blob, category) {
         : { ...base, title: b.title || card.title, release_date: date };
 }
 
-/** The TMDB details call (one request): the answer, null when TMDB does not know the title, undefined when it did not
+/** The online catalog details call (one request): the answer, null when the online catalog does not know the title, undefined when it did not
  *  answer (network, 429, 5xx). */
-async function fetchTmdbDetails(tmdbId, category, language) {
+async function fetchCatalogDetails(tmdbId, category, language) {
     if (!TMDB_BEARER_TOKEN || !tmdbId) return null;
     const lang2 = String(language || 'en').slice(0, 2);
     const url = `https://api.themoviedb.org/3/${category}/${tmdbId}?append_to_response=videos,external_ids` +
         `&language=${language}&include_video_language=${lang2},en,null`;
     try {
-        const res = await fetchWithTimeout(url, { headers: tmdbHeaders() });
+        const res = await fetchWithTimeout(url, { headers: catalogHeaders() });
         if (!res.ok) {
-            console.warn(`[TMDB] ${category} ${tmdbId} -> HTTP ${res.status}`);
+            console.warn(`[Catalog] ${category} ${tmdbId} -> HTTP ${res.status}`);
             return (res.status === 429 || res.status >= 500) ? undefined : null;
         }
         return await res.json();
     } catch (e) {
-        console.warn(`[TMDB] ${category} ${tmdbId} failed (${e.message})`);
+        console.warn(`[Catalog] ${category} ${tmdbId} failed (${e.message})`);
         return undefined;
     }
 }
 
-/** A TMDB details answer as a catalog ingest item. Plain fields only fill what the catalog lacks. */
+/** An online catalog details answer as a catalog ingest item. Plain fields only fill what the catalog lacks. */
 function detailsToIngest(data, slim, category, language, catalogId) {
     const date = category === 'tv' ? data.first_air_date : data.release_date;
     const imdb = data.imdb_id || (data.external_ids && data.external_ids.imdb_id) || null;
@@ -879,8 +879,8 @@ function detailsToIngest(data, slim, category, language, catalogId) {
         rating: data.vote_average ? parseFloat(data.vote_average.toFixed(1)) : null,
         votes: data.vote_count || null,
         genres: english && Array.isArray(data.genres) ? data.genres.map(g => g.name).filter(Boolean) : [],
-        poster_url: tmdbImage(data.poster_path),
-        // the catalog's overview is language-neutral English (IMDb); only an English answer fills it
+        poster_url: catalogImage(data.poster_path),
+        // the catalog's overview is language-neutral English; only an English answer fills it
         overview: english ? (data.overview || null) : null,
         external_ids: { tmdb: data.id, tmdb_type: category, imdb: imdb },
         raw_enrichment: { tmdb: { [language]: slim } },
@@ -897,59 +897,59 @@ async function ingestAndReadBack(ingestItem) {
 
 /**
  * Details for a movie or series, read through the catalog. Resolves { success, source, data }, null (unknown
- * everywhere) or undefined (TMDB did not answer and nothing is local).
+ * everywhere) or undefined (the online catalog did not answer and nothing is local).
  */
 async function readThroughDetails(id, category, language = 'en-US') {
     let item = await findCatalogItem(id, category);
-    let blob = tmdbBlob(item, language);
+    let blob = catalogBlob(item, language);
     if (item && blob && (blob.order_locked || isFresh(blob, DETAILS_TTL_MS[category]))) {
         return { success: true, source: 'raggae', data: catalogDetails(item, blob, category) };
     }
 
-    // catalog miss (or its TMDB copy is stale): TMDB once, then the catalog's copy
+    // catalog miss (or its online catalog copy is stale): the online catalog once, then the catalog's copy
     const ext = (item && item.external_ids) || {};
-    // A numeric id is the card's TMDB id: when the catalog item holding it says which TMDB type it is (a TV special
-    // stored on a series is a TMDB movie), fetch that type: the same number in the other type is another title
+    // A numeric id is the card's tmdbId: when the catalog item holding it says which online catalog type it is (a TV special
+    // stored on a series is an online catalog movie), fetch that type: the same number in the other type is another title
     const numeric = /^\d+$/.test(String(id));
     const storedType = ext.tmdb && (!numeric || Number(ext.tmdb) === Number(id)) ? ext.tmdb_type : null;
     const ref = numeric ? { id: Number(id), type: storedType || category }
-        : ext.tmdb ? { id: ext.tmdb, type: storedType || category } : await toTmdbRef(id, category);
+        : ext.tmdb ? { id: ext.tmdb, type: storedType || category } : await toCatalogRef(id, category);
     let tmdbId = ref && ref.id;
-    let tmdbType = (ref && ref.type) || category;
-    let data = tmdbId ? await fetchTmdbDetails(tmdbId, tmdbType, language) : null;
+    let catalogType = (ref && ref.type) || category;
+    let data = tmdbId ? await fetchCatalogDetails(tmdbId, catalogType, language) : null;
     const imdbOfItem = item && (ext.imdb || (String(item.catalog_id || '').startsWith('imdb:') ? item.catalog_id.slice(5) : null));
     if (data === null && ext.tmdb && !ext.tmdb_type && imdbOfItem) {
-        // an id stored before tmdb_type existed may be of the other type: ask TMDB which title the IMDb id is
+        // an id stored before tmdb_type existed may be of the other type: ask the online catalog which title the imdbId is
         // (/find) rather than trusting whatever the same number is in the other type
         // only the same number of the other type is taken: the catalog fills empty keys only, so a different id
         // would leave the old id beside the new id's type
-        const found = await toTmdbRef(`imdb:${imdbOfItem}`, category, { remember: false });
-        if (found && Number(found.id) === Number(tmdbId) && found.type !== tmdbType) {
-            const retry = await fetchTmdbDetails(found.id, found.type, language);
-            if (retry) { data = retry; tmdbId = found.id; tmdbType = found.type; }
+        const found = await toCatalogRef(`imdb:${imdbOfItem}`, category, { remember: false });
+        if (found && Number(found.id) === Number(tmdbId) && found.type !== catalogType) {
+            const retry = await fetchCatalogDetails(found.id, found.type, language);
+            if (retry) { data = retry; tmdbId = found.id; catalogType = found.type; }
         }
     }
     if (!data) {
-        // TMDB unknown / down: whatever the catalog has (a stale copy included)
+        // The online catalog unknown / down: whatever the catalog has (a stale copy included)
         if (item) return { success: true, source: 'raggae', data: catalogDetails(item, blob, category) };
-        // undefined: TMDB did not answer (callers must not remember it as "unknown"); null: nobody knows the title
+        // undefined: the online catalog did not answer (callers must not remember it as "unknown"); null: nobody knows the title
         return tmdbId && data === undefined ? undefined : null;
     }
-    const slim = slimDetails(data, tmdbType);
-    if (tmdbType !== category) {
-        // a TMDB movie read as a catalog series (or the reverse): the renderer reads name or title by category
+    const slim = slimDetails(data, catalogType);
+    if (catalogType !== category) {
+        // an online catalog movie read as a catalog series (or the reverse): the renderer reads name or title by category
         slim.name = slim.name || slim.title;
         slim.title = slim.title || slim.name;
     }
-    const ingestItem = detailsToIngest(data, slim, tmdbType, language, item && item.catalog_id);
+    const ingestItem = detailsToIngest(data, slim, catalogType, language, item && item.catalog_id);
     ingestItem.category = category;
     const saved = await ingestAndReadBack(ingestItem);
-    if (saved && tmdbBlob(saved, language)) {
-        console.log(`[Catalog] ${category} ${tmdbId}: filled from TMDB, served from the catalog (${saved.catalog_id})`);
-        return { success: true, source: 'raggae', data: catalogDetails(saved, tmdbBlob(saved, language), category) };
+    if (saved && catalogBlob(saved, language)) {
+        console.log(`[Catalog] ${category} ${tmdbId}: filled from the online catalog, served from the catalog (${saved.catalog_id})`);
+        return { success: true, source: 'raggae', data: catalogDetails(saved, catalogBlob(saved, language), category) };
     }
-    console.warn(`[Catalog] ${category} ${tmdbId}: the gateway did not store the TMDB copy; serving it directly`);
-    const direct = { ...slim, poster: tmdbImage(slim.poster_path) || PLACEHOLDER_POSTER, source: 'tmdb' };
+    console.warn(`[Catalog] ${category} ${tmdbId}: the gateway did not store the online catalog copy; serving it directly`);
+    const direct = { ...slim, poster: catalogImage(slim.poster_path) || PLACEHOLDER_POSTER, source: 'tmdb' };
     delete direct.fetched_at;
     return { success: true, source: 'tmdb', data: direct };
 }
@@ -965,32 +965,32 @@ async function readThroughSeason(id, seasonNumber, language = 'en-US') {
         item = await findCatalogItem(id, 'tv');
     }
     // the requested language's episodes, else the backfill's English ones (scripts/backfill-catalog.js keeps episodes
-    // in en-US only): English episode names rather than another TMDB request
-    const seasonIn = lang => { const b = tmdbBlob(item, lang); return b && b.season_details && b.season_details[n]; };
+    // in en-US only): English episode names rather than another the online catalog request
+    const seasonIn = lang => { const b = catalogBlob(item, lang); return b && b.season_details && b.season_details[n]; };
     const cached = seasonIn(language) || (language !== 'en-US' ? seasonIn('en-US') : null);
     const orderLocked = !!(
         (cached && cached.order_locked) ||
-        (tmdbBlob(item, language) && tmdbBlob(item, language).order_locked) ||
-        (tmdbBlob(item, 'en-US') && tmdbBlob(item, 'en-US').order_locked)
+        (catalogBlob(item, language) && catalogBlob(item, language).order_locked) ||
+        (catalogBlob(item, 'en-US') && catalogBlob(item, 'en-US').order_locked)
     );
     if (cached && (orderLocked || isFresh(cached, SEASON_TTL_MS))) {
         return { success: true, source: 'raggae', data: { ...cached, season_number: Number(n) } };
     }
     const ext = (item && item.external_ids) || {};
-    const tmdbId = /^\d+$/.test(String(id)) ? Number(id) : (ext.tmdb || await toTmdbId(id, 'tv'));
-    // a catalog series that TMDB files as a movie (a TV special) has no seasons there
-    const notASeries = ext.tmdb_type === 'movie' || (!ext.tmdb && tmdbIdCache.get(`tv:${String(id).replace(/^imdb:/, '')}`)?.type === 'movie');
+    const tmdbId = /^\d+$/.test(String(id)) ? Number(id) : (ext.tmdb || await toCatalogId(id, 'tv'));
+    // a catalog series that the online catalog files as a movie (a TV special) has no seasons there
+    const notASeries = ext.tmdb_type === 'movie' || (!ext.tmdb && catalogIdCache.get(`tv:${String(id).replace(/^imdb:/, '')}`)?.type === 'movie');
     if (!tmdbId || !TMDB_BEARER_TOKEN || notASeries) {
         return cached ? { success: true, source: 'raggae', data: { ...cached, season_number: Number(n) } } : null;
     }
     let data = null;
     try {
         const res = await fetchWithTimeout(`https://api.themoviedb.org/3/tv/${tmdbId}/season/${n}?language=${language}`,
-            { headers: tmdbHeaders() });
+            { headers: catalogHeaders() });
         if (res.ok) data = await res.json();
-        else console.warn(`[TMDB] tv ${tmdbId} season ${n} -> HTTP ${res.status}`);
+        else console.warn(`[Catalog] tv ${tmdbId} season ${n} -> HTTP ${res.status}`);
     } catch (e) {
-        console.warn(`[TMDB] tv ${tmdbId} season ${n} failed (${e.message})`);
+        console.warn(`[Catalog] tv ${tmdbId} season ${n} failed (${e.message})`);
     }
     if (!data) return cached ? { success: true, source: 'raggae', data: { ...cached, season_number: Number(n) } } : null;
     const slim = slimSeason(data);
@@ -1000,7 +1000,7 @@ async function readThroughSeason(id, seasonNumber, language = 'en-US') {
             external_ids: { tmdb: tmdbId },
             raw_enrichment: { tmdb: { [language]: { season_details: { [n]: slim } } } }
         });
-        const back = saved && tmdbBlob(saved, language) && (tmdbBlob(saved, language).season_details || {})[n];
+        const back = saved && catalogBlob(saved, language) && (catalogBlob(saved, language).season_details || {})[n];
         if (back) return { success: true, source: 'raggae', data: { ...back, season_number: Number(n) } };
     }
     return { success: true, source: 'tmdb', data: { ...slim, season_number: Number(n) } };
@@ -1016,14 +1016,14 @@ function ingestTrailerKey(item, language, key, provider) {
 }
 
 // ── Discover / trending from the catalog's lists ─────────────────────────────
-// scripts/ingest-front-page.js copies TMDB's trending and per-provider discover pages into the catalog (items +
+// scripts/ingest-front-page.js copies the online catalog's trending and per-provider discover pages into the catalog (items +
 // ordered lists) on a schedule; these handlers only read the lists. List keys are shared with that script.
 const listKeys = require('./front-page-keys');
 
-/** Filter codes of the Discover genre <select> -> the catalog's (IMDb) genre names. Codes with no catalog genre
+/** Filter codes of the Discover genre <select> -> the catalog's genre names. Codes with no catalog genre
  *  (curated picks such as "Jodorowsky") are not filtered. */
 const GENRE_CODES = {
-    // the Discover dropdown (js/tmdb.js MOVIE_GENRES / TV_GENRES) sends TMDB genre ids; the catalog holds IMDb names.
+    // the Discover dropdown (js/catalog.js MOVIE_GENRES / TV_GENRES) sends online catalog genre ids; the catalog holds its own names.
     // `any`: one of them is enough ("Action & Adventure"); `all`: every one is needed.
     28: { any: ['Action'] }, 12: { any: ['Adventure'] }, 16: { any: ['Animation'] }, 35: { any: ['Comedy'] },
     80: { any: ['Crime'] }, 99: { any: ['Documentary'] }, 18: { any: ['Drama'] }, 10751: { any: ['Family'] },
@@ -1039,7 +1039,7 @@ const GENRE_CODES = {
     thr: { any: ['Thriller'] }, noi: { any: ['Film-Noir'] }, tru: { all: ['Crime', 'Documentary'] },
     car: { any: ['Animation'] }, kid: { any: ['Family'] }, adv: { any: ['Adventure'] }, nat: { any: ['Documentary'] }
 };
-// TMDB's "TV Movie" (10770) and the curated picks (Jodorowsky…) have no catalog genre: not filtered.
+// The online catalog's "TV Movie" (10770) and the curated picks (Jodorowsky…) have no catalog genre: not filtered.
 
 function genreSpec(withGenres) {
     if (!withGenres || withGenres === 'all') return null;
@@ -1080,7 +1080,7 @@ const browseCache = new Map(); // filtered catalog browse (slow on the gateway) 
 const LIST_CACHE_MS = 10 * 60 * 1000;
 
 // The front-page lists change twice a day (scripts/ingest-front-page.js), but the gateway takes 9 s to send one
-// (500 titles) and 15 s with the TMDB copies a French page needs (11 MB; measured Tue 08 Dec 2026), so opening Movies
+// (500 titles) and 15 s with the online catalog copies a French page needs (11 MB; measured Tue 08 Dec 2026), so opening Movies
 // or Series waited on it whenever the 10-minute memory copy had expired. The last copy is now also kept on disk
 // (userData/catalog-lists) and answered at once; one older than LIST_CACHE_MS is fetched again in the background
 // (one fetch per list at a time). Only a list never fetched on this device waits for the gateway.
@@ -1182,7 +1182,7 @@ async function discoverFromCatalog({ providerId, mediaType, page = 1, language =
     if (!items && wr !== DEFAULT_WATCH_REGION) items = await cachedList(listKeys.discover(category, provider, DEFAULT_WATCH_REGION), { raw: needRaw });
 
     if (items && (provider !== 'all' || !filtered || origin)) {
-        // the stored lists come from TMDB's pages; a title the catalog has no poster for yet is left out
+        // the stored lists come from the online catalog's pages; a title the catalog has no poster for yet is left out
         let rows = items.filter(it => listItemMatches(it, { genreNames, range, origin }) && hasPoster(catalogToCard(it, language)));
         if (sort && sort.startsWith('vote_average')) rows = [...rows].sort((a, b) => (b.rating || 0) - (a.rating || 0));
         else if (bySort) {
@@ -1242,14 +1242,14 @@ async function trendingFromCatalog(page = 1, language = 'en-US') {
     return { success: true, source: 'raggae', results: await localPopular(page, language) };
 }
 
-/** TMDB search hits the catalog already holds (by TMDB id) are served as the catalog's cards. */
+/** Online catalog search hits the catalog already holds (by tmdbId) are served as the catalog's cards. */
 async function preferCatalogCards(outside, language = 'en-US') {
     return Promise.all(outside.map(async card => {
         if (card.source !== 'tmdb' || !/^\d+$/.test(String(card.id))) return card;
         const item = await raggae.byExternal('tmdb', card.media_type === 'tv' ? 'tv' : 'movie', card.id, { raw: language !== 'en-US' });
         if (!item) return card;
         const local = catalogToCard(item, language);
-        // a catalog item with no poster yet keeps the TMDB card's
+        // a catalog item with no poster yet keeps the online catalog card's
         if (local.poster === PLACEHOLDER_POSTER && card.poster !== PLACEHOLDER_POSTER) local.poster = card.poster;
         return { ...local, id: card.id };
     }));
@@ -1267,7 +1267,7 @@ async function localHitsFor(query, language = 'en-US') {
     return hits;
 }
 
-function registerTmdbHandlers(ipcMain) {
+function registerCatalogHandlers(ipcMain) {
     // Discover's first page (Movies and Series, every provider) is read once soon after start, so a device that has
     // never opened them does not wait on the gateway either (two list reads; nothing when there is no disk cache).
     if (listCacheDir()) {
@@ -1301,16 +1301,16 @@ function registerTmdbHandlers(ipcMain) {
         }
     });
 
-    ipcMain.handle('tmdb-person-credits', async (event, arg) => {
+    ipcMain.handle('catalog-person-credits', async (event, arg) => {
         try {
             return await personCredits(arg || {});
         } catch (e) {
-            console.error('[TMDB] tmdb-person-credits failed:', e.message);
+            console.error('[Catalog] catalog-person-credits failed:', e.message);
             return { success: false, error: e.message };
         }
     });
 
-    ipcMain.handle('search-tmdb', async (event, arg) => {
+    ipcMain.handle('search-catalog', async (event, arg) => {
         try {
             let query = '';
             let page = 1;
@@ -1323,13 +1323,13 @@ function registerTmdbHandlers(ipcMain) {
                 query = arg.trim();
             }
 
-            // Waterfall for search queries: 1. Local Catalog -> 2. TMDB -> 3. OMDb.
-            // Page 1 is the local hits, with TMDB's after them when the local answer is thin. "Load more" then
-            // pages through TMDB (OMDb when TMDB has nothing), never repeating a title page 1 showed.
+            // Waterfall for search queries: 1. Local Catalog -> 2. The online catalog -> 3. The ratings source.
+            // Page 1 is the local hits, with the online catalog's after them when the local answer is thin. "Load more" then
+            // pages through the online catalog (the ratings source when the online catalog has nothing), never repeating a title page 1 showed.
             if (query) {
                 page = Math.max(1, parseInt(page) || 1);
                 const hits = await localHitsFor(query, language);
-                // local hits with a poster lead; the ones without come last on page 1, after TMDB's (which may have
+                // local hits with a poster lead; the ones without come last on page 1, after the online catalog's (which may have
                 // the same title with a poster: that one is shown instead)
                 const local = hits.filter(hasPoster);
                 const bare = hits.filter(c => !hasPoster(c));
@@ -1344,10 +1344,10 @@ function registerTmdbHandlers(ipcMain) {
                     return { success: true, source: 'raggae', results: await withMeaning(query, withBare(local), language) };
                 }
                 const outsidePage = enough ? page - 1 : page;
-                let outside = await preferCatalogCards(await searchTmdbApi(query, outsidePage, language), language);
+                let outside = await preferCatalogCards(await searchCatalogApi(query, outsidePage, language), language);
                 let source = 'tmdb';
                 if (!outside.length) {
-                    outside = await searchOmdbApi(query, outsidePage);
+                    outside = await searchRatingsApi(query, outsidePage);
                     source = 'omdb';
                 }
                 const merged = mergeAfterLocal(local, outside);
@@ -1365,7 +1365,7 @@ function registerTmdbHandlers(ipcMain) {
         }
     });
 
-    ipcMain.handle('get-tmdb-movie', async (event, arg) => {
+    ipcMain.handle('get-catalog-movie', async (event, arg) => {
         try {
             let id;
             let language = 'en-US';
@@ -1376,17 +1376,17 @@ function registerTmdbHandlers(ipcMain) {
                 id = arg;
             }
 
-            // Read through the catalog: served from it, TMDB asked only to fill it
+            // Read through the catalog: served from it, the online catalog asked only to fill it
             const result = await readThroughDetails(id, 'movie', language);
             if (result) return result;
-            throw new Error('not in the catalog and TMDB has nothing');
+            throw new Error('not in the catalog, online catalog has nothing');
         } catch (e) {
-            console.error('[TMDB] get-tmdb-movie failed:', e.message);
+            console.error('[Catalog] get-catalog-movie failed:', e.message);
             return { success: false, error: e.message };
         }
     });
 
-    ipcMain.handle('get-tmdb-tv', async (event, arg) => {
+    ipcMain.handle('get-catalog-tv', async (event, arg) => {
         try {
             let id;
             let language = 'en-US';
@@ -1399,14 +1399,14 @@ function registerTmdbHandlers(ipcMain) {
 
             const result = await readThroughDetails(id, 'tv', language);
             if (result) return result;
-            throw new Error('not in the catalog and TMDB has nothing');
+            throw new Error('not in the catalog, online catalog has nothing');
         } catch (e) {
-            console.error('[TMDB] get-tmdb-tv failed:', e.message);
+            console.error('[Catalog] get-catalog-tv failed:', e.message);
             return { success: false, error: e.message };
         }
     });
 
-    ipcMain.handle('get-tmdb-tv-season', async (event, arg) => {
+    ipcMain.handle('get-catalog-tv-season', async (event, arg) => {
         try {
             let id;
             let seasonNumber;
@@ -1421,17 +1421,17 @@ function registerTmdbHandlers(ipcMain) {
 
             const result = await readThroughSeason(id, seasonNumber, language);
             if (result) return result;
-            throw new Error('season not in the catalog and TMDB has nothing');
+            throw new Error('season not in the catalog, online catalog has nothing');
         } catch (e) {
-            console.error('[TMDB] get-tmdb-tv-season failed:', e.message);
+            console.error('[Catalog] get-catalog-tv-season failed:', e.message);
             return { success: false, error: e.message };
         }
     });
 
-    // Regions TMDB can answer watch-provider queries for; drives the settings
+    // Regions the online catalog can answer watch-provider queries for; drives the settings
     // dropdown so the list can't drift from what the API supports.
     ipcMain.handle('get-watch-regions', async () => {
-        const data = await fetchTmdbConfig('/watch/providers/regions?language=en-US', null);
+        const data = await fetchCatalogConfig('/watch/providers/regions?language=en-US', null);
         const results = (data && data.results) || [];
         if (!results.length) {
             return { success: true, regions: [{ code: DEFAULT_WATCH_REGION, name: 'United States' }], fallback: true };
@@ -1444,8 +1444,8 @@ function registerTmdbHandlers(ipcMain) {
         };
     });
 
-    // ── Trailer key (KinoCheck, then the catalog's TMDB videos), remembered by src/trailers.js ──
-    ipcMain.handle('get-kinocheck-trailer', async (event, { tmdbId, mediaType, language } = {}) => {
+    // ── Trailer key (the trailer source, then the catalog's the online catalog videos), remembered by src/trailers.js ──
+    ipcMain.handle('get-title-trailer', async (event, { tmdbId, mediaType, language } = {}) => {
         try {
             return await trailers.resolveKey({ id: tmdbId, mediaType, language });
         } catch (err) {
@@ -1454,39 +1454,39 @@ function registerTmdbHandlers(ipcMain) {
         }
     });
 
-    ipcMain.handle('discover-tmdb', async (event, { providerId, mediaType, page = 1, language = 'en-US', withGenres, decade, region, sort, watchRegion }) => {
+    ipcMain.handle('discover-catalog', async (event, { providerId, mediaType, page = 1, language = 'en-US', withGenres, decade, region, sort, watchRegion }) => {
         try {
-            // From the catalog's front-page lists (scripts/ingest-front-page.js), never live TMDB
+            // From the catalog's front-page lists (scripts/ingest-front-page.js), never live the online catalog
             return await discoverFromCatalog({ providerId, mediaType, page, language, withGenres, decade, region, sort, watchRegion });
         } catch (e) {
-            console.error('[TMDB] discover-tmdb failed:', e);
+            console.error('[Catalog] discover-catalog failed:', e);
             return { success: false, error: e.message };
         }
     });
 
-    // ── OMDb API Support & Details Waterfall ─────────────────────────────────
-    ipcMain.handle('search-omdb', async (event, { query, page = 1 }) => {
+    // ── ratings source API Support & Details Waterfall ─────────────────────────────────
+    ipcMain.handle('search-ratings', async (event, { query, page = 1 }) => {
         try {
-            const results = await searchOmdbApi(query, page);
+            const results = await searchRatingsApi(query, page);
             return { success: true, results, totalResults: results.length };
         } catch (err) {
-            console.error('[OMDb] Search error:', err);
+            console.error('[Ratings] Search error:', err);
             return { success: false, error: err.message };
         }
     });
 
-    ipcMain.handle('get-omdb-details', async (event, { imdbId, title, year, season }) => {
+    ipcMain.handle('get-rating-details', async (event, { imdbId, title, year, season }) => {
         try {
-            if (season != null) {   // a season of the series `imdbId`: its episodes' IMDb ratings
-                const episodes = await fetchOmdbSeason(imdbId, Number(season));
-                return episodes ? { success: true, source: 'omdb', episodes } : { success: false, error: 'No answer from OMDb' };
+            if (season != null) {   // a season of the series `imdbId`: its episodes' public ratings
+                const episodes = await fetchRatingsSeason(imdbId, Number(season));
+                return episodes ? { success: true, source: 'omdb', episodes } : { success: false, error: 'No answer from the ratings source' };
             }
             const queryText = title || imdbId;
             if (!queryText) {
                 return { success: false, error: 'Either imdbId or title must be provided' };
             }
 
-            // STEP 1: Local catalog. An IMDb id names exactly one item; a bare title is resolved with its year,
+            // STEP 1: Local catalog. An imdbId names exactly one item; a bare title is resolved with its year,
             // and only a film or series counts (resolve also knows music, books and scenes).
             let item = imdbId ? await raggae.getItem(`imdb:${String(imdbId).replace(/^imdb:/, '')}`) : null;
             if (!item && !imdbId && title) {
@@ -1515,10 +1515,10 @@ function registerTmdbHandlers(ipcMain) {
                 };
             }
 
-            // STEP 2: TMDB second
+            // STEP 2: the online catalog second
             if (TMDB_BEARER_TOKEN) {
                 try {
-                    let tmdbHit = null;
+                    let catalogHit = null;
                     if (imdbId) {
                         const findUrl = `https://api.themoviedb.org/3/find/${imdbId}?external_source=imdb_id`;
                         const res = await fetchWithTimeout(findUrl, {
@@ -1526,32 +1526,32 @@ function registerTmdbHandlers(ipcMain) {
                         }, 5000);
                         if (res.ok) {
                             const findData = await res.json();
-                            tmdbHit = (findData.movie_results && findData.movie_results[0]) || (findData.tv_results && findData.tv_results[0]);
+                            catalogHit = (findData.movie_results && findData.movie_results[0]) || (findData.tv_results && findData.tv_results[0]);
                         }
                     }
-                    if (!tmdbHit && title) {
+                    if (!catalogHit && title) {
                         const sUrl = `https://api.themoviedb.org/3/search/multi?query=${encodeURIComponent(title)}&include_adult=false`;
                         const res = await fetchWithTimeout(sUrl, {
                             headers: { accept: 'application/json', Authorization: `Bearer ${TMDB_BEARER_TOKEN}` }
                         }, 5000);
                         if (res.ok) {
                             const sData = await res.json();
-                            if (sData.results && sData.results.length > 0) tmdbHit = sData.results[0];
+                            if (sData.results && sData.results.length > 0) catalogHit = sData.results[0];
                         }
                     }
-                    if (tmdbHit) {
+                    if (catalogHit) {
                         return {
                             success: true,
                             source: 'tmdb',
                             data: {
-                                id: tmdbHit.id,
+                                id: catalogHit.id,
                                 imdb_id: imdbId || null,
-                                title: tmdbHit.title || tmdbHit.name || 'Untitled',
-                                year: (tmdbHit.release_date || tmdbHit.first_air_date || '—').substring(0, 4),
-                                rating: tmdbHit.vote_average ? tmdbHit.vote_average.toFixed(1) : '—',
-                                genres: (tmdbHit.genre_ids || []).map(id => GENRE_MAP[id]).filter(Boolean).slice(0, 3).join(', ') || 'General',
-                                poster: tmdbHit.poster_path ? `https://image.tmdb.org/t/p/w500${tmdbHit.poster_path}` : 'public/poster_placeholder.svg',
-                                overview: tmdbHit.overview || 'No description available.',
+                                title: catalogHit.title || catalogHit.name || 'Untitled',
+                                year: (catalogHit.release_date || catalogHit.first_air_date || '—').substring(0, 4),
+                                rating: catalogHit.vote_average ? catalogHit.vote_average.toFixed(1) : '—',
+                                genres: (catalogHit.genre_ids || []).map(id => GENRE_MAP[id]).filter(Boolean).slice(0, 3).join(', ') || 'General',
+                                poster: catalogHit.poster_path ? `https://image.tmdb.org/t/p/w500${tmdbHit.poster_path}` : 'public/poster_placeholder.svg',
+                                overview: catalogHit.overview || 'No description available.',
                                 director: '—',
                                 writer: '—',
                                 actors: '—',
@@ -1560,18 +1560,18 @@ function registerTmdbHandlers(ipcMain) {
                             }
                         };
                     }
-                } catch (tmdbErr) {
-                    console.warn('[Details] TMDB lookup error:', tmdbErr.message);
+                } catch (catalogErr) {
+                    console.warn('[Details] online catalog lookup error:', catalogErr.message);
                 }
             }
 
-            // STEP 3: OMDb third
-            const omdbData = await fetchOmdbDetails({ imdbId, title, year });
-            if (omdbData) {
-                return { success: true, source: 'omdb', data: omdbData };
+            // STEP 3: the ratings source third
+            const ratingsData = await fetchRatingsDetails({ imdbId, title, year });
+            if (ratingsData) {
+                return { success: true, source: 'omdb', data: ratingsData };
             }
 
-            return { success: false, error: 'Media details not found across Local Catalog, TMDB, or OMDb' };
+            return { success: false, error: 'Media details not found' };
         } catch (err) {
             console.error('[Details] Error getting details:', err);
             return { success: false, error: err.message };
@@ -1580,18 +1580,18 @@ function registerTmdbHandlers(ipcMain) {
 }
 
 // the trailer module asks these (it is required above, so hand them over instead of a circular require)
-trailers.configure({ readThroughDetails, fetchKinoCheckTrailer, findCatalogItem, ingestTrailerKey });
+trailers.configure({ readThroughDetails, fetchSourceTrailer, findCatalogItem, ingestTrailerKey });
 
 module.exports = {
-    registerTmdbHandlers,
+    registerCatalogHandlers,
     readThroughDetails,
     readThroughSeason,
     findCatalogItem,
     similarCards,
     askCards,
     // for tests/test_raggae_integration.js
-    _internals: { catalogToCard, localIsEnough, mergeAfterLocal, redact, toTmdbId, toTmdbRef, localSearchCache, tmdbIdCache,
+    _internals: { catalogToCard, localIsEnough, mergeAfterLocal, redact, toCatalogId, toCatalogRef, localSearchCache, catalogIdCache,
                   slimDetails, slimSeason, slimCredits, slimPerson, catalogDetails, listItemMatches, GENRE_CODES, genreSpec, isReleased, decadeRange, discoverFromCatalog, cachedList, listCache, personCredits,
-                  trendingFromCatalog, detailsToIngest, tmdbImage,
-                  localizeCards, fetchWithTimeout, tmdbHeaders }
+                  trendingFromCatalog, detailsToIngest, catalogImage,
+                  localizeCards, fetchWithTimeout, catalogHeaders }
 };

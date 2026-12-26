@@ -1,7 +1,7 @@
 import Foundation
 
 /// Ports the web client's stream ranking, filtering, and play-queue rules (`js/streaming/ranking.js`)
-/// along with `rd-stream-torrent` + `deepbrid-stream` resolution (`js/streaming/rd-flow.js`).
+/// along with `rd-stream-torrent` + `deepbrid-stream` resolution (`js/streaming/stream-flow.js`).
 public enum StreamPicker {
     public static let playQueueMax = 8
     public static let playQueueBudgetSeconds: TimeInterval = 120
@@ -405,7 +405,7 @@ public final class StreamResolver {
                 lastError = error.localizedDescription
             }
             // the same release through AllDebrid (or another service) when Real-Debrid refused it, as the desktop
-            // app does (rd-flow.js)
+            // app does (stream-flow.js)
             if let alt = candidate.altStream,
                let resolved = try? await Api.shared.resolveStream(alt),
                resolved.success == true, let uStr = resolved.streamUrl, let url = URL(string: uStr) {

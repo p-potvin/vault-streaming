@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// scripts/backfill-catalog.js — one-time TMDB backfill of the catalog's films and series (operator, Wed 18 Nov 2026),
-// so the app reads them from vault-raggae instead of asking TMDB on each first view.
+// scripts/backfill-catalog.js — one-time the online catalog backfill of the catalog's films and series (operator, Wed 18 Nov 2026),
+// so the app reads them from vault-raggae instead of asking the online catalog on each first view.
 //
 // Who: IMDb films with >= --movie-votes votes (default 600) and series with >= --tv-votes (default 600, lowered from
 // 1,000 on Sat 21 Nov 2026), most voted first. Every series also gets all its seasons' episodes, specials (season 0)
@@ -10,33 +10,33 @@
 // voted series (both 0 by default; until Sat 21 Nov 2026 they were 500 and 3000). A series stored before without all
 // its episodes is asked again for them: backfill-episodes-done-v2.txt lists the series whose episodes are stored.
 //
-// As much as possible per request (TMDB's append_to_response):
-//   1. GET /find/{imdb id}                      -> the TMDB id (skipped when the catalog already has it)
+// As much as possible per request (the online catalog's append_to_response):
+//   1. GET /find/{imdb id}                      -> the tmdbId (skipped when the catalog already has it)
 //   2. GET /movie|tv/{id}?append_to_response=videos,translations,external_ids,keywords,release_dates|content_ratings
 //      [+ season/1..season/N for the episode series: at most 20 appends a request, so a long series takes more]
-// Stored like the app's own read-through (src/tmdb.js slimDetails / slimSeason), through POST /v1/catalog/ingest
+// Stored like the app's own read-through (src/catalog.js slimDetails / slimSeason), through POST /v1/catalog/ingest
 // (fill-only for plain fields):
 //   - raw_enrichment.tmdb["en-US"]: the details, videos (trailer ids), season list, and season_details (episodes)
-//   - raw_enrichment.tmdb["fr-FR"] (the key js/utils.js tmdbLanguage() asks for): the same with TMDB's French title /
+//   - raw_enrichment.tmdb["fr-FR"] (the key js/utils.js catalogLanguage() asks for): the same with the online catalog's French title /
 //     overview / tagline from `translations` (Québec's, else France's), so a French UI needs no request either;
 //     episodes stay English (the app falls back to them)
 //   - raw_enrichment.tmdb.meta: keywords, certification, origin country, popularity
 //   - poster_url at w780 (1170 px tall: the 1080p poster; `python -m app.pictures catalog` in vault-raggae then keeps
 //     the file), overview / release date / runtime / external_ids.tmdb when the catalog has none
 //
-// Bounded (REQUEST_RATE_LIMITING): one request start every --interval-ms (default 100 ms: 10/s, TMDB allows ~40/s),
+// Bounded (REQUEST_RATE_LIMITING): one request start every --interval-ms (default 100 ms: 10/s, the online catalog allows ~40/s),
 // a hard --max-requests cap (default 200000) per run. A 429 waits its Retry-After; 3 in a row (no success between)
 // start a 5-minute cooldown, after which the run goes on; the 4th cooldown stops the run. No other retries. Resumable: done and missed titles are kept in %LOCALAPPDATA%\VaultWares\vault-streaming\
 // (backfill-done.txt, backfill-misses.txt) and skipped by the next run (--retry-misses asks the misses again).
 // --dry-run asks only the local gateway and prints the plan.
 //
 // Category mismatches (Thu, 19 Nov 2026: 1,917 of the first run's 1,918 misses): IMDb files TV specials and some TV
-// movies differently from TMDB (a tvSpecial is a TMDB movie). /find's other list is taken when the expected one is
-// empty; a stored TMDB id is fetched as its stored tmdb_type, and an untyped one that 404s is checked with /find (taken
-// as the other type only when /find gives the same number); the catalog keeps its own category, TMDB's is
+// movies differently from the online catalog (a tvSpecial is an online catalog movie). /find's other list is taken when the expected one is
+// empty; a stored tmdbId is fetched as its stored tmdb_type, and an untyped one that 404s is checked with /find (taken
+// as the other type only when /find gives the same number); the catalog keeps its own category, the online catalog's is
 // kept in raw_enrichment.tmdb.meta.tmdb_type. Each miss line carries its cause after a tab: find-empty,
-// find-season:<show id> / find-episode:<show id> (TMDB merged the title into that series), find-404, details-404:<type>/<id>, details-404-stale:<stored>-><found> (a stored id TMDB
-// no longer gives for that IMDb id).
+// find-season:<show id> / find-episode:<show id> (the online catalog merged the title into that series), find-404, details-404:<type>/<id>, details-404-stale:<stored>-><found> (a stored id the online catalog
+// no longer gives for that imdbId).
 // IMDb `video` titles (bonus features, deleted scenes) are left out (title.basics dump); --keep-video takes them.
 //
 //   node scripts/backfill-catalog.js --dry-run [--movie-votes 600] [--tv-votes 600] [--episodes-top 0]
@@ -46,7 +46,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-// .env first: src/raggae.js and src/tmdb.js read it at load (the token is never logged)
+// .env first: src/raggae.js and src/catalog.js read it at load (the token is never logged)
 (function loadEnv() {
     const envPath = path.join(__dirname, '..', '.env');
     if (!fs.existsSync(envPath)) return;
@@ -56,7 +56,7 @@ const path = require('path');
     }
 })();
 const raggae = require('../src/raggae');
-const { _internals: T } = require('../src/tmdb');
+const { _internals: T } = require('../src/catalog');
 
 // ── options ──────────────────────────────────────────────────────────────────
 function arg(name, fallback) {
@@ -95,14 +95,14 @@ const MISS_FILE = path.join(STATE_DIR, 'backfill-misses.txt');
 const EPISODES_DONE_FILE = path.join(STATE_DIR, 'backfill-episodes-done-v2.txt');
 const CREDITS_DONE_FILE = path.join(STATE_DIR, 'backfill-credits-done.txt');     // titles whose cast / crew are stored
 
-// ── bounded TMDB requests ────────────────────────────────────────────────────
+// ── bounded the online catalog requests ────────────────────────────────────────────────────
 let requests = 0;
 let lastAt = 0;
 let streak429 = 0;
 let cooldowns = 0;
 class Stop extends Error { }
 
-async function tmdb(route) {
+async function catalog(route) {
     if (requests >= MAX_REQUESTS) throw new Stop(`request cap reached (${MAX_REQUESTS})`);
     const wait = lastAt + INTERVAL_MS - Date.now();
     if (wait > 0) await new Promise(r => setTimeout(r, wait));
@@ -116,7 +116,7 @@ async function tmdb(route) {
         });
         if (res.status === 429) {
             if (++streak429 >= MAX_429_STREAK) {
-                if (++cooldowns >= MAX_COOLDOWNS) throw new Stop(`TMDB kept answering 429 after ${MAX_COOLDOWNS - 1} cooldowns: stopping this run`);
+                if (++cooldowns >= MAX_COOLDOWNS) throw new Stop(`The online catalog kept answering 429 after ${MAX_COOLDOWNS - 1} cooldowns: stopping this run`);
                 console.warn(`  ${streak429} 429s in a row: cooling down 5 min (${cooldowns}/${MAX_COOLDOWNS - 1})`);
                 streak429 = 0;
                 await new Promise(r => setTimeout(r, COOLDOWN_MS));
@@ -151,7 +151,7 @@ async function candidates(category, minVotes) {
             rows = await raggae.browse({ category, sort: 'votes', limit: 500, offset, minVotes, nullOnError: true, timeoutMs: 120000 });
         }
         // a failed page would silently end the list early: stop the run instead
-        if (rows === null) throw new Error(`catalog browse failed (${category}, offset ${offset}); nothing was asked of TMDB`);
+        if (rows === null) throw new Error(`catalog browse failed (${category}, offset ${offset}); nothing was asked of the online catalog`);
         if (!rows.length) break;
         for (const r of rows) if (String(r.catalog_id).startsWith('imdb:') && (r.votes || 0) >= minVotes) out.push(r);
         if (rows.length < 500 || (rows[rows.length - 1].votes || 0) < minVotes) break;
@@ -173,7 +173,7 @@ async function episodeCounts(ids) {
     return counts;
 }
 
-/** IMDb tconsts of the given ids whose title type is `video` (bonus features, deleted scenes, shorts: TMDB rarely
+/** IMDb tconsts of the given ids whose title type is `video` (bonus features, deleted scenes, shorts: the online catalog rarely
  *  has them, 329 of the first run's misses), from the local title.basics dump. */
 async function videoTitles(ids) {
     const zlib = require('zlib');
@@ -212,10 +212,10 @@ function certificationOf(data, category) {
     return c ? { country: r.iso_3166_1, rating: c.certification } : null;
 }
 
-/** `category` is TMDB's type for the data (movie | tv); `catalogCategory` the catalog item's, kept as is. */
+/** `category` is the online catalog's type for the data (movie | tv); `catalogCategory` the catalog item's, kept as is. */
 function buildIngest(item, data, category, seasons, catalogCategory = category) {
     const cross = category !== catalogCategory;
-    // a TMDB movie stored on a catalog series (or the reverse) answers to both name and title
+    // an online catalog movie stored on a catalog series (or the reverse) answers to both name and title
     const alias = blob => { if (cross) { blob.name = blob.name || blob.title; blob.title = blob.title || blob.name; } return blob; };
     const en = alias(T.slimDetails(data, category));
     if (seasons && Object.keys(seasons).length) en.season_details = seasons;
@@ -231,7 +231,7 @@ function buildIngest(item, data, category, seasons, catalogCategory = category) 
     const keywords = data.keywords && (data.keywords.keywords || data.keywords.results);
     const ingest = T.detailsToIngest(data, en, category, 'en-US', item.catalog_id);
     ingest.category = catalogCategory;
-    ingest.poster_url = T.tmdbImage(data.poster_path, 'w780');
+    ingest.poster_url = T.catalogImage(data.poster_path, 'w780');
     ingest.raw_enrichment = {
         tmdb: {
             'en-US': en,
@@ -242,7 +242,7 @@ function buildIngest(item, data, category, seasons, catalogCategory = category) 
                 origin_country: data.origin_country || (data.production_countries || []).map(c => c.iso_3166_1),
                 popularity: data.popularity || null, tmdb_type: category, backfilled_at: new Date().toISOString(),
             },
-            // the people (language-neutral), with their TMDB person ids: the cast catalog joins on them
+            // the people (language-neutral), with their the online catalog person ids: the cast catalog joins on them
             credits: T.slimCredits(category === 'tv' ? data.aggregate_credits : data.credits, category === 'tv'),
         },
     };
@@ -254,20 +254,20 @@ async function details(category, tmdbId, seasonNumbers) {
     const base = ['videos', 'translations', 'external_ids', 'keywords', category === 'tv' ? 'content_ratings' : 'release_dates',
                   category === 'tv' ? 'aggregate_credits' : 'credits'];
     const first = seasonNumbers.slice(0, 20 - base.length);
-    const data = await tmdb(`/${category}/${tmdbId}?language=en-US&include_video_language=en,fr,null` +
+    const data = await catalog(`/${category}/${tmdbId}?language=en-US&include_video_language=en,fr,null` +
         `&append_to_response=${[...base, ...first.map(n => `season/${n}`)].join(',')}`);
     if (!data || data.notFound) return data;
     const seasons = {};
     let incomplete = false;
     const take = (src, n) => { const s = src[`season/${n}`]; if (s && Array.isArray(s.episodes)) seasons[String(n)] = T.slimSeason(s); };
     first.forEach(n => take(data, n));
-    // a season TMDB lists (with episodes) but whose append came back empty: not done, asked again next run
+    // a season online catalog lists (with episodes) but whose append came back empty: not done, asked again next run
     const listed = (Array.isArray(data.seasons) ? data.seasons : [])
         .filter(s => s.season_number >= 1 && s.episode_count > 0).map(s => s.season_number);
     if (first.some(n => listed.includes(n) && !seasons[String(n)])) incomplete = true;
     for (let i = first.length; i < seasonNumbers.length; i += 20) {
         const chunk = seasonNumbers.slice(i, i + 20);
-        const more = await tmdb(`/tv/${tmdbId}?language=en-US&append_to_response=${chunk.map(n => `season/${n}`).join(',')}`);
+        const more = await catalog(`/tv/${tmdbId}?language=en-US&append_to_response=${chunk.map(n => `season/${n}`).join(',')}`);
         if (more && !more.notFound) chunk.forEach(n => take(more, n));
         else incomplete = true;
     }
@@ -314,7 +314,7 @@ async function main() {
         ` the 14th), one per ${INTERVAL_MS} ms: ~${((needFind + queue.length) * INTERVAL_MS / 3600000).toFixed(1)} h;` +
         ` cap ${MAX_REQUESTS}`);
     if (!EXECUTE) {
-        console.log('[backfill] dry run: nothing asked of TMDB (add --execute)');
+        console.log('[backfill] dry run: nothing asked of the online catalog (add --execute)');
         return;
     }
     if (!TOKEN) throw new Error('TMDB_BEARER_TOKEN is not set (.env)');
@@ -366,53 +366,53 @@ async function main() {
             const other = q.category === 'tv' ? 'movie' : 'tv';
             const storedId = q.item.external_ids && q.item.external_ids.tmdb;
             const storedType = storedId ? q.item.external_ids.tmdb_type : null;
-            // TMDB's answer for the IMDb id: { id, type }, { miss: cause }, or null when TMDB did not answer
+            // The online catalog's answer for the imdbId: { id, type }, { miss: cause }, or null when the online catalog did not answer
             const findRef = async () => {
-                const found = await tmdb(`/find/${imdb}?external_source=imdb_id`);
+                const found = await catalog(`/find/${imdb}?external_source=imdb_id`);
                 if (!found) return null;
                 if (found.notFound) return { miss: 'find-404' };
                 const list = type => (type === 'tv' ? found.tv_results : found.movie_results) || [];
                 if (list(q.category)[0]) return { id: list(q.category)[0].id, type: q.category };
                 if (list(other)[0]) return { id: list(other)[0].id, type: other };
-                // TMDB folded the title into a series (as a season or an episode): not a title of its own there
+                // The online catalog folded the title into a series (as a season or an episode): not a title of its own there
                 const season = (found.tv_season_results || [])[0];
                 const episode = (found.tv_episode_results || [])[0];
                 return { miss: season ? `find-season:${season.show_id}` : episode ? `find-episode:${episode.show_id}` : 'find-empty' };
             };
             // a stored id is fetched as its stored type: the same number in the other type is another title
             let tmdbId = storedId;
-            let tmdbType = storedType || q.category;
+            let catalogType = storedType || q.category;
             if (!tmdbId) {
                 const ref = await findRef();
                 if (!ref) continue;                         // not answered: stays to do
                 if (ref.miss) { miss(cid, ref.miss); continue; }
                 tmdbId = ref.id;
-                tmdbType = ref.type;
+                catalogType = ref.type;
             }
             // the season list comes with the details; ask for seasons 1..15 up front and the rest after
             // as many seasons as fit in the details request (20 appends less the 6 others: 14); the rest after
             const seasonsFor = type => (type === 'tv' && episodeSet.has(cid) ? Array.from({ length: FIRST_SEASONS }, (_, k) => k + 1) : []);
-            let seasonNumbers = seasonsFor(tmdbType);
-            let got = await details(tmdbType, tmdbId, seasonNumbers);
+            let seasonNumbers = seasonsFor(catalogType);
+            let got = await details(catalogType, tmdbId, seasonNumbers);
             if (got && got.notFound && storedId && !storedType) {
-                // an untyped stored id (from before tmdb_type) that 404s: /find says what the IMDb id is. Only the
+                // an untyped stored id (from before tmdb_type) that 404s: /find says what the imdbId is. Only the
                 // same number of the other type is taken; the catalog fills empty keys only, so a different id
                 // would sit beside the old one
                 const ref = await findRef();
                 if (!ref) continue;
-                if (!ref.miss && Number(ref.id) === Number(tmdbId) && ref.type !== tmdbType) {
-                    tmdbType = ref.type;
-                    seasonNumbers = seasonsFor(tmdbType);
-                    got = await details(tmdbType, tmdbId, seasonNumbers);
+                if (!ref.miss && Number(ref.id) === Number(tmdbId) && ref.type !== catalogType) {
+                    catalogType = ref.type;
+                    seasonNumbers = seasonsFor(catalogType);
+                    got = await details(catalogType, tmdbId, seasonNumbers);
                 } else if (!ref.miss) {
-                    miss(cid, `details-404-stale:${tmdbType}/${tmdbId}->${ref.type}/${ref.id}`);
+                    miss(cid, `details-404-stale:${catalogType}/${tmdbId}->${ref.type}/${ref.id}`);
                     continue;
                 }
             }
             if (!got) continue;
-            if (got.notFound) { miss(cid, `details-404:${tmdbType}/${tmdbId}`); continue; }
-            if (tmdbType !== q.category) crossed++;
-            // every season TMDB lists with episodes that the details request did not carry: those past the 14th,
+            if (got.notFound) { miss(cid, `details-404:${catalogType}/${tmdbId}`); continue; }
+            if (catalogType !== q.category) crossed++;
+            // every season online catalog lists with episodes that the details request did not carry: those past the 14th,
             // the specials (season 0), and any that came back empty; 20 a request. A series still missing one is
             // stored as far as it goes and not checkpointed (asked again by the next run)
             if (seasonNumbers.length) {
@@ -421,13 +421,13 @@ async function main() {
                 const missing = listed.filter(n => !got.seasons[String(n)]);
                 for (let j = 0; j < missing.length; j += 20) {
                     const chunk = missing.slice(j, j + 20);
-                    const more = await tmdb(`/tv/${tmdbId}?language=en-US&append_to_response=${chunk.map(n => `season/${n}`).join(',')}`);
+                    const more = await catalog(`/tv/${tmdbId}?language=en-US&append_to_response=${chunk.map(n => `season/${n}`).join(',')}`);
                     if (more && !more.notFound) chunk.forEach(n => { const s = more[`season/${n}`]; if (s && s.episodes) got.seasons[String(n)] = T.slimSeason(s); });
                 }
                 got.incomplete = listed.some(n => !got.seasons[String(n)]);
             }
-            const ingest = buildIngest(q.item, got.data, tmdbType, got.seasons, q.category);
-            // checkpointed for its people only when TMDB sent them (the credits append can be absent)
+            const ingest = buildIngest(q.item, got.data, catalogType, got.seasons, q.category);
+            // checkpointed for its people only when the online catalog sent them (the credits append can be absent)
             pending.push({ cid, incomplete: !!got.incomplete, episodes: seasonNumbers.length > 0,
                            credits: !!ingest.raw_enrichment.tmdb.credits, ingest });
             // 50 titles a call, or less when they are big (a long series with every episode's crew and guest stars
@@ -445,8 +445,8 @@ async function main() {
         }
     }
     await flush();
-    console.log(`[backfill] stored ${stored} (${crossed} under TMDB's other type), missed ${missed}` +
-        `${missed ? ` (${Object.entries(missCauses).map(([k, n]) => `${k} ${n}`).join(', ')})` : ''}, ${requests} TMDB requests, ` +
+    console.log(`[backfill] stored ${stored} (${crossed} under the online catalog's other type), missed ${missed}` +
+        `${missed ? ` (${Object.entries(missCauses).map(([k, n]) => `${k} ${n}`).join(', ')})` : ''}, ${requests} the online catalog requests, ` +
         `${((Date.now() - t0) / 60000).toFixed(1)} min${stop ? `; stopped: ${stop}` : ''}`);
     if (stop) process.exitCode = 2;
 }

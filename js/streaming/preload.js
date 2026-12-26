@@ -1,8 +1,8 @@
 // js/streaming/preload.js — the next episode, ready before it is needed. 30 s before the end of an episode (its credits
 // point when the series has one, js/player/series-controls.js), the next episode's source is found and resolved the way
-// a play would (its last source, else the search and the ranked queue: Real-Debrid / Comet only, no Deepbrid and no
+// a play would (its last source, else the search and the ranked queue: the debrid service / the stream resolver only, no backup debrid and no
 // waiting), its link kept warm, and its Moments read (embeddings + AI transcript, vault-raggae) queued right away.
-// Play next (the card, autoplay, the next button, the episodes panel) then opens it at once (rd-flow.js,
+// Play next (the card, autoplay, the next button, the episodes panel) then opens it at once (stream-flow.js,
 // takePreloadedEpisode). Nothing is shown while it works; a failure only means Play next searches as usual.
 
 (function () {
@@ -30,9 +30,9 @@
             .catch(() => null);
         const src = prog && prog.lastSource;
         if (!src || !src.url || prog.season !== season || prog.episode !== episode) return null;
-        const r = await window.electronAPI.streamRDTorrent({ url: src.url, hash: src.hash, name: src.name, cached: false }).catch(() => null);
+        const r = await window.electronAPI.streamDebridTorrent({ url: src.url, hash: src.hash, name: src.name, cached: false }).catch(() => null);
         if (!r || !r.success || !r.streamUrl || r.placeholder) return null;
-        const t = { ...src, isRDCached: true, cached: true, fit: 'exact', type: `⚡ ${src.name || ''}`, seeds: '—', peers: '—' };
+        const t = { ...src, isDebridCached: true, cached: true, fit: 'exact', type: `⚡ ${src.name || ''}`, seeds: '—', peers: '—' };
         return { streamUrl: r.streamUrl, source: t, list: [t] };
     }
 
@@ -44,13 +44,13 @@
             console.log(`[preload] search: ${res && res.success ? 'no sources' : `failed (${(res && res.error) || 'no answer'})`}`);
             return null;
         }
-        const scored = window.rankTorrents(torrents.map(t => ({ ...t, isUsenet: false, isRDCached: !!t.cached })));
+        const scored = window.rankTorrents(torrents.map(t => ({ ...t, isUsenet: false, isDebridCached: !!t.cached })));
         const queue = window.buildPlayQueue(scored, { max: Infinity });
         const list = [...queue, ...scored.filter(t => !queue.includes(t))];
         const rejected = window.isRejectedForAutoPlay || (() => false);
         const tries = queue.filter(t => t.url && !rejected(t) && t.fit !== 'other').slice(0, MAX_TRIES);
         for (const t of tries) {
-            const r = await window.electronAPI.streamRDTorrent({ magnet: t.magnet, hash: t.hash, url: t.url, name: t.name, cached: !!t.isRDCached })
+            const r = await window.electronAPI.streamDebridTorrent({ magnet: t.magnet, hash: t.hash, url: t.url, name: t.name, cached: !!t.isDebridCached })
                 .catch(() => null);
             if (r && r.success && r.streamUrl) return { streamUrl: r.streamUrl, source: t, list };
             console.log(`[preload] source not resolved (${(r && r.error) || 'no answer'}): ${String(t.desc || t.name || '').slice(0, 60)}`);
@@ -91,7 +91,7 @@
 
     /** Resolve `next` ({ season, episode }) of the series `show` (the playing media) ahead of time. */
     window.preloadNextEpisode = async function (show, next) {
-        if (!show || !next || !window.electronAPI || !window.electronAPI.streamRDTorrent) return;
+        if (!show || !next || !window.electronAPI || !window.electronAPI.streamDebridTorrent) return;
         const key = keyOf(show.tmdbId || show.title, next.season, next.episode);
         if (pending === key || (current && current.key === key)) return;
         pending = key;

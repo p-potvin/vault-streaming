@@ -11,7 +11,7 @@ const cache = require("./cache");
 function checkMessageIds(messageIds) {
     return new Promise((resolve, reject) => {
         if (!EASYNEWS_HOST || !EASYNEWS_USER || !EASYNEWS_PASS) {
-            return reject(new Error('Easynews configuration is incomplete. Host, user, and password are required.'));
+            return reject(new Error('The Usenet provider configuration is incomplete. Host, user, and password are required.'));
         }
 
         if (messageIds.length === 0) {

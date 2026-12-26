@@ -257,16 +257,16 @@ window.showPremiumHoverCard = function(card, movie) {
             window.renderLibrary();
         }
         
-        const matchedCards = document.querySelectorAll('.tmdb-movie-card');
+        const matchedCards = document.querySelectorAll('.catalog-movie-card');
         matchedCards.forEach(c => {
             const isMatch = c.getAttribute('data-id') === String(movie.id);
             if (isMatch) {
                 const isSavedNow = window.appSettings.library.some(item => item.id === movie.id && item.media_type === movie.media_type);
                 if (isSavedNow) {
-                    c.className = 'file-card tmdb-movie-card in-library';
+                    c.className = 'file-card catalog-movie-card in-library';
                     c.style.cssText = 'cursor: pointer; background: var(--vault-warm-card); border: 1.5px solid var(--vault-console-gold); border-radius: 6px; box-shadow: 0 0 12px rgba(214, 164, 65, 0.35); position: relative;';
                 } else {
-                    c.className = 'file-card tmdb-movie-card';
+                    c.className = 'file-card catalog-movie-card';
                     c.style.cssText = 'cursor: pointer; background: var(--vault-warm-card); border: 1px solid var(--vault-border); border-radius: 6px; position: relative;';
                 }
             }
@@ -399,7 +399,7 @@ window.showPremiumHoverCard = function(card, movie) {
 // Loads the hover trailer preview. Guarded against stale async resolutions:
 // each call bumps the generation token; if the token changes (another card was
 // hovered) or the popup detaches during a lookup, the resolved media is NOT
-// attached — killing the orphaned-background-audio bug. Uses the fast YouTube
+// attached — killing the orphaned-background-audio bug. Uses the fast the video site
 // yt-dlp direct stream as the PRIMARY source (bypasses embed error 152/4),
 // falling back to the youtube-nocookie iframe only if extraction fails.
 async function loadHoverTrailer(popup, movie, title, year) {
@@ -411,7 +411,7 @@ async function loadHoverTrailer(popup, movie, title, year) {
     const spinner = popup.querySelector('.premium-trailer-loading-spinner');
     if (spinner) spinner.style.display = 'block';
 
-    // The trailer's YouTube id and local copy in one call (src/trailers.js): outside services and YouTube are asked
+    // The trailer's the video site id and local copy in one call (src/trailers.js): outside services and the video site are asked
     // only the first time a title is hovered or opened; every later hover plays the file from disk.
     let trailerKey = '';
     let directUrl = '';
@@ -419,7 +419,7 @@ async function loadHoverTrailer(popup, movie, title, year) {
     if (movie.id && window.electronAPI && window.electronAPI.getTrailer) {
         try {
             const res = await window.electronAPI.getTrailer({ id: movie.id, mediaType: movie.media_type,
-                language: window.tmdbLanguage(), title: movie.title || movie.name || '' });
+                language: window.catalogLanguage(), title: movie.title || movie.name || '' });
             if (res && res.key) trailerKey = res.key;
             if (res && res.success) directUrl = window.trailerSrc(res);
             startAt = window.trailerStartAt ? window.trailerStartAt(res) : 0;
@@ -444,7 +444,7 @@ async function loadHoverTrailer(popup, movie, title, year) {
         vid.muted = _muteTrailers;
         vid.volume = 0.8;
         vid.autoplay = true;
-        // Loops back to the start offset, not 0, so a KinoCheck bumper is skipped on every loop too.
+        // Loops back to the start offset, not 0, so a trailer source bumper is skipped on every loop too.
         vid.loop = !(startAt > 0);
         if (startAt > 0) {
             vid.addEventListener('ended', () => { vid.currentTime = startAt; vid.play().catch(() => {}); });
@@ -462,7 +462,7 @@ async function loadHoverTrailer(popup, movie, title, year) {
     }
 
     // ── FALLBACK: iframe embed, only when the download failed (retried after a day). No key = no trailer: the
-    // old YouTube *search* embed queried YouTube on every hover, which the cache exists to stop.
+    // old the video site *search* embed queried the video site on every hover, which the cache exists to stop.
     if (!trailerKey) { if (spinner) spinner.style.display = 'none'; return; }
     const embedUrl = trailerKey
         ? `https://www.youtube-nocookie.com/embed/${trailerKey}?autoplay=1&mute=${(window.appSettings&&window.appSettings.muteTrailers)?1:0}&controls=0&modestbranding=1&rel=0&showinfo=0&iv_load_policy=3&disablekb=1${startAt > 0 ? `&start=${startAt}` : ''}`

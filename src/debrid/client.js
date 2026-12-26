@@ -1,4 +1,4 @@
-// src/realdebrid/client.js - shared HTTP helper, .env loading, API tokens, and RD cache check
+// src/debrid/client.js - shared HTTP helper, .env loading, API tokens, and RD cache check
 
 const fs = require('fs');
 const path = require('path');
@@ -52,13 +52,13 @@ try {
         }
     }
 } catch (e) {
-    console.error('[Real-Debrid] Failed to load .env file:', e);
+    console.error('[Debrid] Failed to load .env file:', e);
 }
 
 const RD_TOKEN = process.env.REAL_DEBRID_API_TOKEN || envConfig.REAL_DEBRID_API_TOKEN;
 const TMDB_BEARER_TOKEN = process.env.TMDB_BEARER_TOKEN || envConfig.TMDB_BEARER_TOKEN;
 
-function loadCometStreamBase() {
+function loadResolverStreamBase() {
     let raw = process.env.COMET_STREAM_BASE || envConfig.COMET_STREAM_BASE || '';
     if (!raw) {
         try {
@@ -67,7 +67,7 @@ function loadCometStreamBase() {
                 raw = fs.readFileSync(accessPath, 'utf8').trim().split(/\r?\n/)[0].trim();
             }
         } catch (e) {
-            console.error('[Comet] Failed to read .access/comet_config.txt:', e.message);
+            console.error('[Resolver] Failed to read .access/comet_config.txt:', e.message);
         }
     }
     if (!raw) return '';
@@ -75,16 +75,16 @@ function loadCometStreamBase() {
 }
 
 /**
- * Clear `languages.required` in the Comet config of a base URL (the base64 JSON path segment).
+ * Clear `languages.required` in the stream resolver config of a base URL (the base64 JSON path segment).
  *
- * With required = ["multi","en","fr"], Comet drops every release that names no language, which is how most English
+ * With required = ["multi","en","fr"], the stream resolver drops every release that names no language, which is how most English
  * releases are named. Measured Fri 20 Nov 2026 on American Dad S06E14: 7 streams (2 torrents, none cached, both
- * tagged "ENG"/"Eng") instead of 15, and the one Real-Debrid already had cached was among those dropped. Popular
+ * tagged "ENG"/"Eng") instead of 15, and the one debrid service already had cached was among those dropped. Popular
  * cartoons never played. `allowed` and `preferred` stay as configured (preferred still ranks multi/en/fr first).
  * Returns the base unchanged when it holds no readable config or nothing is required.
  */
-/** The Comet base URL with fields of its config replaced (`overrides`), or null when the base holds no config. */
-function cometBaseWith(base, overrides) {
+/** The stream resolver base URL with fields of its config replaced (`overrides`), or null when the base holds no config. */
+function resolverBaseWith(base, overrides) {
     try {
         const u = new URL(base);
         const segs = u.pathname.split('/');
@@ -109,14 +109,14 @@ function keepUntaggedReleases(base) {
         const cfg = JSON.parse(Buffer.from(segs[i], 'base64').toString('utf8'));
         if (!cfg || !cfg.languages || !Array.isArray(cfg.languages.required) || !cfg.languages.required.length) return base;
         cfg.languages = { ...cfg.languages, required: [] };
-        // Comet decodes standard base64 from a path segment, so the encoding must not contain "/": trailing
+        // The stream resolver decodes standard base64 from a path segment, so the encoding must not contain "/": trailing
         // whitespace (valid JSON) changes the last characters until it does not.
         const json = JSON.stringify(cfg);
         for (let pad = 0; pad < 6; pad++) {
             const enc = Buffer.from(json + ' '.repeat(pad), 'utf8').toString('base64');
             if (!enc.includes('/')) {
                 segs[i] = enc;
-                console.log('[Comet] config: language requirement cleared (releases without a language tag are kept)');
+                console.log('[Resolver] config: language requirement cleared (releases without a language tag are kept)');
                 return `${u.origin}${segs.join('/')}`;
             }
         }
@@ -124,28 +124,28 @@ function keepUntaggedReleases(base) {
     return base;
 }
 
-const COMET_STREAM_BASE = loadCometStreamBase();
+const COMET_STREAM_BASE = loadResolverStreamBase();
 
-// For an episode Comet drops every season / series pack ("reject unknown episode files") unless the request is
-// cachedOnly with torrents off: then it keeps the packs Real-Debrid has cached, checking the episode is inside.
+// For an episode the stream resolver drops every season / series pack ("reject unknown episode files") unless the request is
+// cachedOnly with torrents off: then it keeps the packs the debrid service has cached, checking the episode is inside.
 // Measured Fri 20 Nov 2026, American Dad S06E14: the everyday config returned 1 cached source; this one returned 5
-// (the episode and four packs containing it), all on Real-Debrid already. search.js asks both for an episode.
-const COMET_CACHED_PACKS_BASE = COMET_STREAM_BASE ? cometBaseWith(COMET_STREAM_BASE, { cachedOnly: true, enableTorrent: false }) : null;
+// (the episode and four packs containing it), all on the debrid service already. search.js asks both for an episode.
+const RESOLVER_CACHED_PACKS_BASE = COMET_STREAM_BASE ? resolverBaseWith(COMET_STREAM_BASE, { cachedOnly: true, enableTorrent: false }) : null;
 
 // DISABLED: this used to call api.real-debrid.com/instantAvailability directly
-// from the account IP — a policy violation and a ban risk. Comet already tags
+// from the account IP — a policy violation and a ban risk. The stream resolver already tags
 // cached streams (they carry a resolved url), so this is a no-op kept only for
-// API compatibility. Do NOT restore the direct Real-Debrid call.
-async function checkRealDebridCache(torrentList) {
+// API compatibility. Do NOT restore the direct the debrid service call.
+async function checkDebridCache(torrentList) {
     return torrentList;
 }
 
 /**
- * A Comet URL without its config segment — the base64 JSON that holds the debrid API keys: "comet:/playback/…".
- * What is written to disk (watch history, the last source of a title); cometUrl() puts the current config back.
- * Anything that is not a Comet URL is returned unchanged.
+ * A stream resolver URL without its config segment — the base64 JSON that holds the debrid API keys: "comet:/playback/…".
+ * What is written to disk (watch history, the last source of a title); resolverUrl() puts the current config back.
+ * Anything that is not a stream resolver URL is returned unchanged.
  */
-function cometPath(url) {
+function resolverPath(url) {
     const s = String(url || '');
     if (!s || s.startsWith('comet:')) return s;
     if (COMET_STREAM_BASE && s.startsWith(COMET_STREAM_BASE + '/')) return 'comet:' + s.slice(COMET_STREAM_BASE.length);
@@ -153,11 +153,11 @@ function cometPath(url) {
     return m ? 'comet:' + m[1] : s;
 }
 
-/** The playable URL of a cometPath() (with the config Comet is configured with now). */
-function cometUrl(p) {
+/** The playable URL of a resolverPath() (with the config the stream resolver is configured with now). */
+function resolverUrl(p) {
     const s = String(p || '');
     return s.startsWith('comet:') && COMET_STREAM_BASE ? COMET_STREAM_BASE + s.slice('comet:'.length) : s;
 }
 
-module.exports = { fetchWithTimeout, checkRealDebridCache, RD_TOKEN, TMDB_BEARER_TOKEN, COMET_STREAM_BASE, cometPath, cometUrl,
-                   keepUntaggedReleases, cometBaseWith, COMET_CACHED_PACKS_BASE };
+module.exports = { fetchWithTimeout, checkDebridCache, RD_TOKEN, TMDB_BEARER_TOKEN, COMET_STREAM_BASE, resolverPath, resolverUrl,
+                   keepUntaggedReleases, resolverBaseWith, RESOLVER_CACHED_PACKS_BASE };

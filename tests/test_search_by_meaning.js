@@ -1,5 +1,5 @@
-// tests/test_search_by_meaning.js — a title search that is a description is also answered by meaning (src/tmdb.js
-// withMeaning, src/raggae.js titlesByMeaning). The gateway is a fake fetch; TMDB is never asked.
+// tests/test_search_by_meaning.js — a title search that is a description is also answered by meaning (src/catalog.js
+// withMeaning, src/raggae.js titlesByMeaning). The gateway is a fake fetch; the online catalog is never asked.
 const assert = require('assert');
 const os = require('os');
 const Module = require('module');
@@ -30,8 +30,8 @@ global.fetch = async (url) => {
     return json({}, 404);
 };
 const handlers = {};
-require('../src/tmdb').registerTmdbHandlers({ handle: (k, f) => { handlers[k] = f; } });
-const search = async (query) => { asked.length = 0; return (await handlers['search-tmdb']({}, { query })).results.map(c => c.title); };
+require('../src/catalog').registerCatalogHandlers({ handle: (k, f) => { handlers[k] = f; } });
+const search = async (query) => { asked.length = 0; return (await handlers['search-catalog']({}, { query })).results.map(c => c.title); };
 
 (async () => {
     console.log = () => {}; console.warn = () => {};

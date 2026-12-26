@@ -506,8 +506,8 @@ video::cue {
 @keyframes vw-preparing-spin { to { transform: rotate(360deg); } }
 
 /* Fade the dialog out rather than cutting it. */
-#rd-stream-dialog.handing-off,
-#rd-stream-backdrop.handing-off {
+#stream-dialog.handing-off,
+#stream-backdrop.handing-off {
   transition: opacity 0.22s ease;
   opacity: 0;
   pointer-events: none;
@@ -935,7 +935,7 @@ body.episodes-panel-open #episodes-shade { opacity: 1; visibility: visible; }
   margin-top: 6px;
 }
 
-#episodes-panel .ep-panel-imdb {
+#episodes-panel .ep-panel-public {
   font-family: var(--font-mono);
   font-size: 10.5px;
   font-weight: 700;

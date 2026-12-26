@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """
-rtx_vsr_stream.py — Real-time RTX Video Super Resolution pipeline for Vault Explorer.
+upscale_stream.py — Real-time AI video upscaling pipeline for Vault Explorer.
 
 Modes:
   stream:  Decode → VSR (2x) → NVENC → fragmented MP4 to stdout (for MediaSource)
   enhance: Decode → VSR (2x) → NVENC → file output (permanent enhancement)
 
 Usage:
-  python rtx_vsr_stream.py stream  <video_path> [--start-time SEC] [--quality LEVEL] [--scale FACTOR] [--bitrate RATE] [--chroma FMT]
-  python rtx_vsr_stream.py enhance <video_path> <output_path> [--quality LEVEL] [--scale FACTOR] [--chroma FMT]
+  python upscale_stream.py stream  <video_path> [--start-time SEC] [--quality LEVEL] [--scale FACTOR] [--bitrate RATE] [--chroma FMT]
+  python upscale_stream.py enhance <video_path> <output_path> [--quality LEVEL] [--scale FACTOR] [--chroma FMT]
 """
 
 import argparse
@@ -32,7 +32,7 @@ def check_nvvfx():
         import nvvfx
         return nvvfx
     except ImportError as e:
-        print(f"[RTX VSR] FATAL: nvidia-vfx not installed: {e}", file=sys.stderr)
+        print(f"[AI upscaling] FATAL: nvidia-vfx not installed: {e}", file=sys.stderr)
         sys.exit(2)
 
 # ---------------------------------------------------------------------------
@@ -71,7 +71,7 @@ def _probe_video(path: str):
         dur = float(stream.get("duration", 0) or 0)
         return {"width": w, "height": h, "fps": fps, "duration": dur}
     except Exception as e:
-        print(f"[RTX VSR] ffprobe failed: {e}", file=sys.stderr)
+        print(f"[AI upscaling] ffprobe failed: {e}", file=sys.stderr)
         return {"width": 0, "height": 0, "fps": 0.0, "duration": 0.0}
 
 
@@ -253,7 +253,7 @@ def _run_pipeline(video_path: str, out_target, quality_level, start_time: float 
     fps, duration = probe["fps"], probe["duration"]
 
     if src_w == 0 or src_h == 0:
-        print("[RTX VSR] FATAL: could not probe source video", file=sys.stderr)
+        print("[AI upscaling] FATAL: could not probe source video", file=sys.stderr)
         return False
 
     out_w = int(src_w * scale)
@@ -262,7 +262,7 @@ def _run_pipeline(video_path: str, out_target, quality_level, start_time: float 
     out_w = out_w - (out_w % 2)
     out_h = out_h - (out_h % 2)
 
-    print(f"[RTX VSR] Source: {src_w}x{src_h} @ {fps:.2f}fps → Output: {out_w}x{out_h}", file=sys.stderr)
+    print(f"[AI upscaling] Source: {src_w}x{src_h} @ {fps:.2f}fps → Output: {out_w}x{out_h}", file=sys.stderr)
 
     dec_cmd = _build_decoder_cmd(video_path, start_time)
     if is_stream:
@@ -309,7 +309,7 @@ def _run_pipeline(video_path: str, out_target, quality_level, start_time: float 
                     sys.stdout.buffer.write(chunk)
                     sys.stdout.buffer.flush()
             except Exception as e:
-                print(f"[RTX VSR] stdout forward error: {e}", file=sys.stderr)
+                print(f"[AI upscaling] stdout forward error: {e}", file=sys.stderr)
 
         fwd_thread = threading.Thread(target=forward_stdout, daemon=True)
         fwd_thread.start()
@@ -340,7 +340,7 @@ def _run_pipeline(video_path: str, out_target, quality_level, start_time: float 
                     break
                 input_queue.put(buf)
         except Exception as e:
-            print(f"[RTX VSR] reader error: {e}", file=sys.stderr)
+            print(f"[AI upscaling] reader error: {e}", file=sys.stderr)
             error_flag[0] = True
         finally:
             input_queue.put(None)
@@ -356,7 +356,7 @@ def _run_pipeline(video_path: str, out_target, quality_level, start_time: float 
         except BrokenPipeError:
             pass
         except Exception as e:
-            print(f"[RTX VSR] writer error: {e}", file=sys.stderr)
+            print(f"[AI upscaling] writer error: {e}", file=sys.stderr)
             error_flag[0] = True
         finally:
             try:
@@ -407,14 +407,14 @@ def _run_pipeline(video_path: str, out_target, quality_level, start_time: float 
                 fps_instant = 30.0 / max(0.001, t_now - t_last)
                 t_last = t_now
                 if total_frame_count > 0:
-                    print(f"[RTX VSR] Processed {frame_count} / {total_frame_count} frames ({fps_instant:.1f} FPS)", file=sys.stderr, end="\r", flush=True)
+                    print(f"[AI upscaling] Processed {frame_count} / {total_frame_count} frames ({fps_instant:.1f} FPS)", file=sys.stderr, end="\r", flush=True)
                 else:
-                    print(f"[RTX VSR] Processed {frame_count} frames ({fps_instant:.1f} FPS)", file=sys.stderr, end="\r", flush=True)
+                    print(f"[AI upscaling] Processed {frame_count} frames ({fps_instant:.1f} FPS)", file=sys.stderr, end="\r", flush=True)
 
     except BrokenPipeError:
-        print("[RTX VSR] Pipeline broken (expected on stop)", file=sys.stderr)
+        print("[AI upscaling] Pipeline broken (expected on stop)", file=sys.stderr)
     except Exception as e:
-        print(f"[RTX VSR] Pipeline error: {e}", file=sys.stderr)
+        print(f"[AI upscaling] Pipeline error: {e}", file=sys.stderr)
         error_flag[0] = True
     finally:
         stop_event.set()
@@ -451,7 +451,7 @@ def _run_pipeline(video_path: str, out_target, quality_level, start_time: float 
 
     t_total = max(0.001, time.perf_counter() - t_start)
     avg_fps = frame_count / t_total
-    print(f"\n[RTX VSR] Completed {frame_count} frames in {t_total:.2f}s ({avg_fps:.1f} avg FPS)", file=sys.stderr)
+    print(f"\n[AI upscaling] Completed {frame_count} frames in {t_total:.2f}s ({avg_fps:.1f} avg FPS)", file=sys.stderr)
     return True
 
 
@@ -509,7 +509,7 @@ def enhance_mode(video_path: str, output_path: str, quality: str = "HIGH", scale
         try:
             os.remove(temp_path)
         except Exception as e:
-            print(f"[RTX VSR] Warning: could not remove stale temp file {temp_path}: {e}", file=sys.stderr)
+            print(f"[AI upscaling] Warning: could not remove stale temp file {temp_path}: {e}", file=sys.stderr)
 
     success = _run_pipeline(
         video_path=video_path,
@@ -524,10 +524,10 @@ def enhance_mode(video_path: str, output_path: str, quality: str = "HIGH", scale
     if success and os.path.exists(temp_path) and os.path.getsize(temp_path) > 0:
         try:
             os.replace(temp_path, output_path)
-            print(f"[RTX VSR] Enhanced file saved: {output_path}")
+            print(f"[AI upscaling] Enhanced file saved: {output_path}")
             sys.stdout.flush()
         except Exception as e:
-            print(f"[RTX VSR] Failed to promote temp file to {output_path}: {e}", file=sys.stderr)
+            print(f"[AI upscaling] Failed to promote temp file to {output_path}: {e}", file=sys.stderr)
             try:
                 os.remove(temp_path)
             except Exception:
@@ -539,7 +539,7 @@ def enhance_mode(video_path: str, output_path: str, quality: str = "HIGH", scale
                 os.remove(temp_path)
             except Exception:
                 pass
-        print(f"[RTX VSR] FAILED", file=sys.stderr)
+        print(f"[AI upscaling] FAILED", file=sys.stderr)
         sys.exit(1)
 
 
@@ -548,7 +548,7 @@ def enhance_mode(video_path: str, output_path: str, quality: str = "HIGH", scale
 # ---------------------------------------------------------------------------
 
 def main():
-    parser = argparse.ArgumentParser(description="RTX VSR pipeline for Vault Explorer")
+    parser = argparse.ArgumentParser(description="AI upscaling pipeline for Vault Explorer")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     p_stream = sub.add_parser("stream", help="Stream upscaled video to stdout")

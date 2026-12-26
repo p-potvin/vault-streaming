@@ -77,11 +77,11 @@ test('a play on this PC pauses nothing', async () => {
 global.window = { appSettings: { streamLang: 'en' } };
 global.el = () => null;
 const { rankTorrents } = require('../js/streaming/ranking');
-const uhdRemux = { desc: 'Movie.2019.2160p.UHD.BluRay.REMUX.HDR.HEVC.TrueHD.Atmos-GRP', quality: '2160p', size: '58 GB', isRDCached: true };
-const fhdRemux = { desc: 'Movie.2019.1080p.BluRay.REMUX.AVC.DTS-HD-GRP', quality: '1080p', size: '28 GB', isRDCached: true };
-const fhdWeb = { desc: 'Movie.2019.1080p.WEB-DL.DDP5.1.H.264-GRP', quality: '1080p', size: '6 GB', isRDCached: true };
+const uhdRemux = { desc: 'Movie.2019.2160p.UHD.BluRay.REMUX.HDR.HEVC.TrueHD.Atmos-GRP', quality: '2160p', size: '58 GB', isDebridCached: true };
+const fhdRemux = { desc: 'Movie.2019.1080p.BluRay.REMUX.AVC.DTS-HD-GRP', quality: '1080p', size: '28 GB', isDebridCached: true };
+const fhdWeb = { desc: 'Movie.2019.1080p.WEB-DL.DDP5.1.H.264-GRP', quality: '1080p', size: '6 GB', isDebridCached: true };
 const uncached1080 = { desc: 'Movie.2019.1080p.BluRay.x264-GRP', quality: '1080p', size: '9 GB' };
-const hd720 = { desc: 'Movie.2019.720p.WEB-DL.x264-GRP', quality: '720p', size: '3 GB', isRDCached: true };
+const hd720 = { desc: 'Movie.2019.720p.WEB-DL.x264-GRP', quality: '720p', size: '3 GB', isDebridCached: true };
 
 test('desktop app: the UHD remux leads unless a cached copy over 5x lighter exists (size ratio, 16 Dec 2026)', () => {
     delete window.__vwSourceCeiling;

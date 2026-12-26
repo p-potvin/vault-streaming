@@ -1,13 +1,13 @@
 // src/trailers.js — every trailer is looked up and downloaded once, then served from the local disk.
 //
 // Two caches, both on the G: drive by default (TRAILER_CACHE_DIR overrides):
-//   index.json        title -> YouTube id ("movie:603:en-US" -> { youtube_id, provider }), and the misses
+//   index.json        title -> the video site id ("movie:603:en-US" -> { youtube_id, provider }), and the misses
 //                     ("none", retried after NEGATIVE_TTL_MS) so a title with no trailer is not asked again every view
 //   <youtubeId>.mp4   the trailer itself, downloaded once with yt-dlp (AV1 + AAC, <= 720p, plays in <video>)
 // The resolved key is also written onto the catalog item (raw_enrichment.trailer), so vault-raggae knows it.
 //
-// Key lookup order: the catalog item's trailer key -> index.json -> KinoCheck -> the catalog's TMDB videos (read
-// through, src/tmdb.js). A download failure is remembered too (FAILED_TTL_MS) so YouTube is not hammered.
+// Key lookup order: the catalog item's trailer key -> index.json -> the trailer source -> the catalog's the online catalog videos (read
+// through, src/catalog.js). A download failure is remembered too (FAILED_TTL_MS) so the video site is not hammered.
 //
 // Served as a file:// URL in the Electron window and as /trailers/<id>.mp4 by web/server.js.
 
@@ -17,15 +17,15 @@ const path = require('path');
 const { spawn } = require('child_process');
 const { pathToFileURL } = require('url');
 
-// read when used, not at require time: src/tmdb.js loads .env after requiring this module.
-// Clopeux-Desktop keeps them on G:; another device (no G:\VaultStreaming) in its own local app data.
+// read when used, not at require time: src/catalog.js loads .env after requiring this module.
+// the PC keeps them on G:; another device (no G:\VaultStreaming) in its own local app data.
 const PC_CACHE = 'G:\\VaultStreaming\\trailers';
 const cacheDir = () => process.env.TRAILER_CACHE_DIR
     || (fs.existsSync(path.dirname(PC_CACHE)) ? PC_CACHE
         : path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'VaultStreaming', 'trailers'));
 
 /**
- * vault-raggae on Clopeux-Desktop when this is another tailnet device (RAGGAE_URL not loopback), else null: its
+ * vault-raggae on the PC when this is another tailnet device (RAGGAE_URL not loopback), else null: its
  * /v1/trailers serves the PC's trailer cache and downloads into it (operator, Fri 04 Dec 2026: the PC downloads
  * the trailers, other devices play them from its disk).
  */
@@ -45,7 +45,7 @@ const FAILED_TTL_MS = 24 * 3600 * 1000;            // a failed download is retri
 const DOWNLOAD_TIMEOUT_MS = 4 * 60 * 1000;
 const YT_ID = /^[A-Za-z0-9_-]{6,20}$/;
 
-let deps = null;   // { readThroughDetails, fetchKinoCheckTrailer, findCatalogItem, ingestTrailerKey } from src/tmdb.js
+let deps = null;   // { readThroughDetails, fetchSourceTrailer, findCatalogItem, ingestTrailerKey } from src/catalog.js
 
 function configure(d) {
     deps = d;
@@ -84,7 +84,7 @@ function titleKey(category, id, language) {
 }
 
 // ── key resolution ───────────────────────────────────────────────────────────
-function pickTmdbVideo(videos) {
+function pickCatalogVideo(videos) {
     const list = (videos && Array.isArray(videos.results)) ? videos.results : [];
     const yt = list.filter(v => v && v.site === 'YouTube' && YT_ID.test(v.key || ''));
     return yt.find(v => v.type === 'Trailer' && v.official) || yt.find(v => v.type === 'Trailer')
@@ -92,8 +92,8 @@ function pickTmdbVideo(videos) {
 }
 
 /**
- * The YouTube id of a title's trailer: { success, key, provider, cached } or { success: false, error }.
- * Outside services (KinoCheck, TMDB) are asked only on the first lookup of a title.
+ * The video site id of a title's trailer: { success, key, provider, cached } or { success: false, error }.
+ * Outside services (the trailer source, the online catalog) are asked only on the first lookup of a title.
  */
 async function resolveKey({ id, mediaType, language } = {}) {
     if (!deps) throw new Error('trailers: not configured');
@@ -119,10 +119,10 @@ async function resolveKey({ id, mediaType, language } = {}) {
         return { success: false, error: 'No trailer known for this title (cached miss)', cached: true };
     }
 
-    // 3. outside, once: KinoCheck, then the TMDB videos the catalog keeps (read through). A title known only by its
-    // IMDb id gets its TMDB id from the read-through first, so KinoCheck is still asked.
+    // 3. outside, once: the trailer source, then the online catalog videos the catalog keeps (read through). A title known only by its
+    // imdbId gets its tmdbId from the read-through first, so the trailer source is still asked.
     let tmdbId = /^\d+$/.test(String(id)) ? Number(id) : (item && item.external_ids && item.external_ids.tmdb);
-    let details;          // undefined: not asked yet; 'unanswered': TMDB did not answer; null: unknown title
+    let details;          // undefined: not asked yet; 'unanswered': the online catalog did not answer; null: unknown title
     if (!tmdbId) {
         details = await deps.readThroughDetails(id, category, lang).catch(() => undefined);
         if (details === undefined) details = 'unanswered';
@@ -132,14 +132,14 @@ async function resolveKey({ id, mediaType, language } = {}) {
     let found = null;
     let unanswered = false;
     if (tmdbId) {
-        const kc = await deps.fetchKinoCheckTrailer(tmdbId, category, lang);
+        const kc = await deps.fetchSourceTrailer(tmdbId, category, lang);
         if (kc === undefined) unanswered = true;
         if (kc && YT_ID.test(kc.key)) found = { youtube_id: kc.key, provider: 'kinocheck', title: kc.title || null };
     }
     if (!found) {
         if (details === undefined) details = await deps.readThroughDetails(id, category, lang).catch(() => undefined);
         if (details === undefined || details === 'unanswered') unanswered = true;
-        const v = details && details.data && pickTmdbVideo(details.data.videos);
+        const v = details && details.data && pickCatalogVideo(details.data.videos);
         if (v) found = { youtube_id: v.key, provider: 'tmdb', title: v.name || null };
     }
 
@@ -149,7 +149,7 @@ async function resolveKey({ id, mediaType, language } = {}) {
         return { success: false, error: 'Trailer lookup failed (a service did not answer)' };
     }
     updateIndex(idx => { idx.keys[k] = found ? { ...found, resolved_at: now } : { none: true, resolved_at: now }; });
-    if (!found) return { success: false, error: 'No trailer found (KinoCheck, TMDB)' };
+    if (!found) return { success: false, error: 'No trailer found' };
     const saved = item || await deps.findCatalogItem(id, category).catch(() => null);
     if (saved) deps.ingestTrailerKey(saved, lang, found.youtube_id, found.provider);
     console.log(`[Trailer] ${k} -> ${found.youtube_id} (${found.provider}), remembered`);
@@ -190,7 +190,7 @@ function ffmpegDir() {
 const inFlight = new Map(); // youtubeId -> Promise
 
 /**
- * Another tailnet device: Clopeux-Desktop downloads the trailer into its own cache (vault-raggae
+ * Another tailnet device: the PC downloads the trailer into its own cache (vault-raggae
  * POST /v1/trailers/<id>/download, which answers at once when it is already there) and this device plays it from
  * the PC's disk, /v1/trailers/<id>.mp4 (operator, Fri 04 Dec 2026). Nothing is kept here; when the PC deletes it
  * later, the next view asks the PC again. Resolves describe(...)-like { fileUrl, httpPath } (both the PC's URL), or
@@ -203,12 +203,12 @@ async function fromPc(youtubeId, { fetchImpl = globalThis.fetch } = {}) {
             method: 'POST', headers: { 'X-Raggae-Project': 'vault-streaming' }, signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS + 30000),
         });
         const out = await r.json().catch(() => ({}));
-        if (!r.ok || !out.ready) return { success: false, error: `Clopeux-Desktop: ${out.detail || out.error || `HTTP ${r.status}`}` };
-        if (out.downloaded) console.log(`[Trailer] ${youtubeId} downloaded by Clopeux-Desktop (${(out.bytes / 1048576).toFixed(1)} MB, ${out.seconds} s)`);
+        if (!r.ok || !out.ready) return { success: false, error: `The PC: ${out.detail || out.error || `HTTP ${r.status}`}` };
+        if (out.downloaded) console.log(`[Trailer] ${youtubeId} downloaded by the PC (${(out.bytes / 1048576).toFixed(1)} MB, ${out.seconds} s)`);
         const url = `${base}/${encodeURIComponent(youtubeId)}.mp4`;
         return { success: true, youtubeId, file: `${youtubeId}.mp4`, path: null, fileUrl: url, httpPath: url, cached: !out.downloaded, from: 'pc' };
     } catch (e) {
-        return { success: false, error: `Clopeux-Desktop not reachable (${e.message})` };
+        return { success: false, error: `The PC is not reachable (${e.message})` };
     }
 }
 
@@ -220,10 +220,10 @@ function download(youtubeId) {
         const out = path.join(partDir, `${youtubeId}.%(ext)s`);
         const args = [
             // 720p AV1 + AAC in mp4 (operator, Wed 18 Nov 2026: ~2 MB a minute, less than half of H.264 at the same
-            // resolution; Chromium decodes it, in hardware on the RTX 3060). H.264 720p when YouTube has no AV1,
+            // resolution; Chromium decodes it, in hardware on the RTX 3060). H.264 720p when the video site has no AV1,
             // then any mp4.
             '-f', 'bv*[height<=720][vcodec^=av01]+ba[ext=m4a]/bv*[height<=720][ext=mp4][vcodec^=avc1]+ba[ext=m4a]/b[ext=mp4]/b',
-            // yt-dlp's default YouTube clients: forcing android,web limited it to the 360p progressive file
+            // yt-dlp's default the video site clients: forcing android,web limited it to the 360p progressive file
             '--merge-output-format', 'mp4', '--no-playlist', '--no-warnings', '--no-progress', '-o', out,
         ];
         const ff = ffmpegDir();
@@ -254,7 +254,7 @@ function download(youtubeId) {
  * Resolves describe(...) plus { cached }, or { success: false, error }.
  */
 async function ensureFile(youtubeId, title = '') {
-    if (!YT_ID.test(youtubeId || '')) return { success: false, error: 'Invalid YouTube id' };
+    if (!YT_ID.test(youtubeId || '')) return { success: false, error: 'Invalid trailer id' };
     if (pcTrailers()) {
         // one request to the PC per id, however many callers
         if (!inFlight.has(youtubeId)) inFlight.set(youtubeId, fromPc(youtubeId).finally(() => inFlight.delete(youtubeId)));
@@ -330,4 +330,4 @@ function stats() {
     return { dir: cacheDir(), files, bytes, keys: Object.keys(idx.keys).length };
 }
 
-module.exports = { cacheDir, configure, resolveKey, ensureFile, getTrailer, isPrepared, stats, _pickTmdbVideo: pickTmdbVideo, _fromPc: fromPc, _pcTrailers: pcTrailers };
+module.exports = { cacheDir, configure, resolveKey, ensureFile, getTrailer, isPrepared, stats, _pickCatalogVideo: pickCatalogVideo, _fromPc: fromPc, _pcTrailers: pcTrailers };

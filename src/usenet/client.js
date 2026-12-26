@@ -36,7 +36,7 @@ try {
     console.error('[usenet-client] Failed to load .env file:', e);
 }
 
-// Load Easynews config
+// Load Usenet provider config
 let easynewsConfig = {};
 try {
     const easyPath = process.env.EASYNEWS_CONFIG_PATH || path.join(os.homedir(), 'Desktop', 'Prom-King', '.access', 'easynews_config.txt');
@@ -62,7 +62,7 @@ const PROWLARR_API_KEY = process.env.PROWLARR_API_KEY || envConfig.PROWLARR_API_
 const NZBDAV_URL = process.env.NZBDAV_URL || envConfig.NZBDAV_URL || '';
 const TMDB_BEARER_TOKEN = process.env.TMDB_BEARER_TOKEN || envConfig.TMDB_BEARER_TOKEN;
 
-// Easynews
+// The Usenet provider
 const EASYNEWS_HOST = process.env.EASYNEWS_HOST || envConfig.EASYNEWS_HOST || easynewsConfig.EASYNEWS_URL || 'news.easynews.com';
 const EASYNEWS_SSL = (process.env.EASYNEWS_SSL || envConfig.EASYNEWS_SSL || easynewsConfig.EASY_NEWS_SSL || '1') === '1';
 const EASYNEWS_PORT = parseInt(process.env.EASYNEWS_PORT || envConfig.EASYNEWS_PORT || (EASYNEWS_SSL ? '563' : '119'), 10);

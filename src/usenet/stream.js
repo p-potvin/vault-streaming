@@ -1,4 +1,4 @@
-// src/usenet/stream.js - Integrates NzbDAV WebDAV streaming bridge
+// src/usenet/stream.js - Integrates the Usenet bridge WebDAV streaming bridge
 const fs = require('fs');
 const path = require('path');
 const { exec } = require('child_process');
@@ -38,7 +38,7 @@ const NZBDAV_USER = process.env.NZBDAV_USER || envConfig.NZBDAV_USER || '';
 const NZBDAV_PASS = process.env.NZBDAV_PASS || envConfig.NZBDAV_PASS || '';
 
 /**
- * Initiates streaming for a Usenet NZB result using the NzbDAV bridge.
+ * Initiates streaming for a Usenet NZB result using the Usenet bridge bridge.
  */
 async function streamUsenetNzb(event, { downloadUrl, title }) {
     if (!NZBDAV_URL) {
@@ -46,9 +46,9 @@ async function streamUsenetNzb(event, { downloadUrl, title }) {
     }
 
     try {
-        console.log(`[Usenet-Stream] Adding NZB to NzbDAV: ${title} (${downloadUrl})`);
+        console.log(`[Usenet-Stream] Adding NZB: ${title} (${downloadUrl})`);
         
-        // 1. Add URL to SABnzbd API of NzbDAV
+        // 1. Add URL to Usenet bridge API of the Usenet bridge
         let apiBase = NZBDAV_URL.replace(/\/$/, '');
         let addUrl = `${apiBase}/api?mode=addurl&name=${encodeURIComponent(downloadUrl)}&output=json`;
         if (NZBDAV_API_KEY) {
@@ -64,16 +64,16 @@ async function streamUsenetNzb(event, { downloadUrl, title }) {
         }
 
         if (!response.ok) {
-            throw new Error(`NzbDAV API returned HTTP ${response.status}`);
+            throw new Error(`Usenet bridge returned HTTP ${response.status}`);
         }
 
         const data = await response.json();
         if (!data || (!data.status && !data.nzo_ids)) {
-            throw new Error('NzbDAV API returned invalid addurl response');
+            throw new Error('Usenet bridge returned invalid addurl response');
         }
 
         const nzoId = data.nzo_ids && data.nzo_ids[0];
-        console.log(`[Usenet-Stream] Added NZB to NzbDAV, NZO ID: ${nzoId}`);
+        console.log(`[Usenet-Stream] Added NZB, NZO ID: ${nzoId}`);
 
         // Return immediately with the downloading state, just like RD flow
         return {
@@ -86,7 +86,7 @@ async function streamUsenetNzb(event, { downloadUrl, title }) {
         };
 
     } catch (err) {
-        console.error('[Usenet-Stream] Error initiating SABnzbd download:', err);
+        console.error('[Usenet-Stream] Error starting the Usenet download:', err);
         return {
             success: false,
             error: err.message || 'Failed to initiate Usenet download'
@@ -95,7 +95,7 @@ async function streamUsenetNzb(event, { downloadUrl, title }) {
 }
 
 /**
- * Polls the SABnzbd queue/history for the status of an NZO ID.
+ * Polls the Usenet bridge queue/history for the status of an NZO ID.
  */
 async function getUsenetStatus(event, nzoId) {
     if (!NZBDAV_URL) return { success: false, error: 'NZBDAV_URL missing' };
@@ -123,7 +123,7 @@ async function getUsenetStatus(event, nzoId) {
                     success: true,
                     status: matchedSlot.status === 'Paused' ? 'paused' : 'downloading',
                     progress: parseFloat(matchedSlot.percentage || 0),
-                    speed: parseFloat((matchedSlot.mb || 0) * 1024 * 1024) / (parseFloat(matchedSlot.timeleft || 1) * 60 || 1), // Approximate bytes/sec if needed, though SABnzbd provides speed globally
+                    speed: parseFloat((matchedSlot.mb || 0) * 1024 * 1024) / (parseFloat(matchedSlot.timeleft || 1) * 60 || 1), // Approximate bytes/sec if needed, though the Usenet bridge provides speed globally
                     mbleft: matchedSlot.mbleft,
                     mb: matchedSlot.mb,
                     filename: matchedSlot.filename
@@ -159,7 +159,7 @@ async function getUsenetStatus(event, nzoId) {
                     return {
                         success: false,
                         status: 'error',
-                        error: matchedSlot.fail_message || 'SABnzbd download failed'
+                        error: matchedSlot.fail_message || 'Usenet download failed'
                     };
                 }
             }
@@ -282,7 +282,7 @@ async function finalizeUsenetStream(event, { nzoId, folderName, title }) {
 }
 
 /**
- * Moves completed Usenet download folder to Google Drive immediately using rclone over SSH.
+ * Moves completed Usenet download folder to the cloud drive immediately using rclone over SSH.
  */
 async function moveUsenetToDrive(event, { folderName, nzoId }) {
     if (!folderName) {
@@ -292,16 +292,16 @@ async function moveUsenetToDrive(event, { folderName, nzoId }) {
     return new Promise((resolve) => {
         const sshKeyPath = path.join(os.homedir(), '.ssh', 'tube-site-vps');
         const escapedFolder = folderName.replace(/"/g, '\\"');
-        // Command moves directory contents to Google Drive under 'usenet' subfolder and deletes empty source directories
+        // Command moves directory contents to the cloud drive under 'usenet' subfolder and deletes empty source directories
         const command = `ssh -o StrictHostKeyChecking=no -i "${sshKeyPath}" ubuntu@100.67.25.118 "sudo rclone move \\"/srv/vw-media/data/downloads/usenet/complete/${escapedFolder}\\" \\"gdrive:VaultWares/media/usenet/${escapedFolder}\\" --delete-empty-src-dirs && sudo rm -rf \\"/srv/vw-media/data/downloads/usenet/complete/${escapedFolder}\\""`;
 
         console.log(`[Usenet-Stream] Triggering immediate move to Drive for: ${folderName}`);
         exec(command, (error, stdout, stderr) => {
             if (error) {
-                console.error(`[Usenet-Stream] Failed to move Usenet folder to Google Drive: ${stderr || error.message}`);
+                console.error(`[Usenet-Stream] Failed to move Usenet folder to the cloud drive: ${stderr || error.message}`);
                 resolve({ success: false, error: stderr || error.message });
             } else {
-                console.log(`[Usenet-Stream] Successfully moved Usenet folder to Google Drive: ${stdout}`);
+                console.log(`[Usenet-Stream] Successfully moved Usenet folder to the cloud drive: ${stdout}`);
                 resolve({ success: true });
             }
         });

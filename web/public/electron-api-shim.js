@@ -342,8 +342,8 @@
     getFolderSizeSmart: inv('get-folder-size-smart'),
     encryptFiles: inv('encrypt-files'),
     decryptFiles: inv('decrypt-files'),
-    findSubtitles: (videoPath, queryTitle, skipOpenSubtitles, langs) =>
-      invoke('find-subtitles', videoPath, queryTitle, skipOpenSubtitles, langs),
+    findSubtitles: (videoPath, queryTitle, skipSubtitleSource, langs) =>
+      invoke('find-subtitles', videoPath, queryTitle, skipSubtitleSource, langs),
     downloadSubtitleTrack: inv('download-subtitle-track'),
     searchSubtitles: inv('subtitles:search'),
     getSubtitleTranscript: inv('subtitles:transcript'),
@@ -383,21 +383,21 @@
     revertEnhancements: inv('revert-enhancements'),
     revertEnhancementTarget: inv('revert-enhancement-target'),
 
-    // TMDB / KinoCheck
-    searchTMDB: (query, page = 1, language = 'en-US') => invoke('search-tmdb', { query, page, language }),
-    discoverTMDB: (providerId, mediaType, page = 1, language = 'en-US', withGenres, decade, region, sort, watchRegion) =>
-      invoke('discover-tmdb', { providerId, mediaType, page, language, withGenres, decade, region, sort, watchRegion }),
+    // The online catalog / the trailer source
+    searchCatalog: (query, page = 1, language = 'en-US') => invoke('search-catalog', { query, page, language }),
+    discoverCatalog: (providerId, mediaType, page = 1, language = 'en-US', withGenres, decade, region, sort, watchRegion) =>
+      invoke('discover-catalog', { providerId, mediaType, page, language, withGenres, decade, region, sort, watchRegion }),
     getWatchRegions: inv('get-watch-regions'),
-    getTMDBMovie: inv('get-tmdb-movie'),
-    getTMDBTV: inv('get-tmdb-tv'),
-    getTMDBTVSeason: inv('get-tmdb-tv-season'),
-    getKinoCheckTrailer: inv('get-kinocheck-trailer'),
+    getCatalogMovie: inv('get-catalog-movie'),
+    getCatalogTV: inv('get-catalog-tv'),
+    getCatalogTVSeason: inv('get-catalog-tv-season'),
+    getTitleTrailer: inv('get-title-trailer'),
 
-    searchOMDb: (query, page = 1) => invoke('search-omdb', { query, page }),
-    getOMDbDetails: inv('get-omdb-details'),
+    searchRatings: (query, page = 1) => invoke('search-ratings', { query, page }),
+    getRatingDetails: inv('get-rating-details'),
     searchTorrents: inv('search-torrents'),
-    streamRDTorrent: inv('rd-stream-torrent'),
-    streamDeepbrid: inv('deepbrid-stream'),
+    streamDebridTorrent: inv('debrid-stream-torrent'),
+    streamBackupDebrid: inv('backup-debrid-stream'),
     keepStreamWarm: inv('stream-keep-warm'),
     // vault-raggae catalog resolution & media index (preload.js parity)
     raggaeResolve: inv('raggae-resolve'),
@@ -409,17 +409,17 @@
     raggaeEpisodes: inv('raggae-episodes'),
     raggaeAsk: inv('raggae-ask'),
     forYouRows: inv('for-you:rows'),
-    personCredits: inv('tmdb-person-credits'),
+    personCredits: inv('catalog-person-credits'),
     peoplePerson: inv('people-person'),
     peopleTitle: inv('people-title'),
     peopleSearch: inv('people-search'),
     peopleFollowedNews: inv('people-followed-news'),
-    getTorrentStatus: inv('rd-torrent-status'),
-    debridURL: inv('rd-unrestrict-url'),
-    downloadDebridFile: inv('rd-download-file'),
-    testDebridProxy: inv('rd-test-proxy'),
-    onDownloadProgress: (cb) => on('rd-download-progress', cb),
-    offDownloadProgress: () => off('rd-download-progress'),
+    getTorrentStatus: inv('debrid-torrent-status'),
+    debridURL: inv('debrid-unrestrict-url'),
+    downloadDebridFile: inv('debrid-download-file'),
+    testDebridProxy: inv('debrid-test-proxy'),
+    onDownloadProgress: (cb) => on('debrid-download-progress', cb),
+    offDownloadProgress: () => off('debrid-download-progress'),
 
     // Usenet
     searchUsenet: inv('search-usenet'),
@@ -452,7 +452,7 @@
     enhanceImageThumbnails: inv('enhance-image-thumbnails'),
     enhanceImageRealESRGAN: inv('enhance-image-realesrgan'),
     enhanceImageMagick: (p, operation) => invoke('enhance-image-magick', { path: p, operation }),
-    extractYouTubeURL: inv('extract-youtube-url'),
+    extractTrailerURL: inv('extract-trailer-url'),
     onImageEnhanced: (cb) => on('image-enhanced', cb),
     offImageEnhanced: () => off('image-enhanced'),
     // No host window to hide behind in a browser tab — nothing ever fires this.

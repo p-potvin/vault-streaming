@@ -4,7 +4,7 @@ Read this first every session; update it before you stop. Keep it under about 20
 `docs/state/SESSIONS.md` (newest first) or a dated file under `docs/state/`. Hard rules are in `AGENTS.md`.
 
 Owner: agents
-Last updated: Sat, 26 Dec 2026 04:18 (Claude Opus 5.6: signed installer, 2.40.1)
+Last updated: Sat, 26 Dec 2026 06:10 (Claude Opus 5.6: neutral names, saved posters, 2.41.0)
 
 ## Mandate
 
@@ -39,9 +39,22 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## Lately (older ones: `docs/state/SESSIONS.md`)
 
+- **2.41.0** (branch `claude/neutral-terms-and-ui`, Sat, 26 Dec 2026 06:10): **no outside service is named in the app any more** (michael, Sat,
+  26 Dec 2026): screens, logs, file names, functions, ids and channels say Catalog, Trailer, Ratings, Debrid, Backup debrid,
+  Subtitles, Resolver, AI upscaling. **Kept on purpose**, because something outside reads them: service addresses, `.env`
+  keys, `.access` file names, saved and wire fields (`tmdbId`, `imdb_id`, `raw_enrichment.tmdb`, `isOpenSubtitles`,
+  `openSubtitlesKey`), id prefixes (`tmdb:`, `imdb:`, `comet:`, `wyzie:`), model names, and the provider pills (they name
+  what is filtered). The installed iPhone and TV apps ask by the old channel names: `OLD_CHANNELS` in `web/ipc-bridge.js`
+  translates them (`tests/test_old_channel_names.js`); remove a line only when no installed app uses it. The iPhone app's
+  texts are changed too, seen at its next build.
+  **Posters gone from Continue watching**: the history had saved the placeholder's address, or the TV app's page address in
+  front of the real one. `realPoster` (`src/image-links.js`) refuses both on save and `src/watch-history.js` repairs saved
+  rows when it loads. **Search boxes** are as tall as the buttons beside them, the focus ring is the app's accent, and
+  every `title` is shown by our own tooltip (`js/tooltip.js`), also in full screen. The row of outside links on a title's
+  page had no place on the page since 2.31.0: removed (`js/streaming/badges.js`).
 - **2.40.0** (branch `vw-claude/quality-switch`, Thu, 24 Dec 2026 18:16): **changing quality no longer goes through the source
   list.** A title reopened from its last source knew only that one, so the menu offered nothing but "Other sources…"; and a
-  quality whose release failed fell over to another quality. Now `switchStreamQuality` (`js/streaming/rd-flow.js`) opens a
+  quality whose release failed fell over to another quality. Now `switchStreamQuality` (`js/streaming/stream-flow.js`) opens a
   release of the quality asked for (up to 4 tried), searching once when only the last source is known; the current stream plays
   on until the new link is ready. Position, audio language (the same track by title when there are several) and
   subtitles carry over, also for a source picked by hand and the "Original" badge. The list opens only when no release
@@ -74,29 +87,7 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 - **2.36.0** (branch `vw-claude/search-by-meaning`, Thu, 24 Dec 2026): **a title search that is a description is
   answered by meaning too** ("movie where a man relives the same day" found nothing). Three words or more, page 1, and
   no known title holding them all: what the Ask bar's search finds goes after the word matches (`withMeaning` in
-  `src/tmdb.js`). Not `GET /v1/find`: it has no votes floor, and a description then finds mostly obscure titles. Same `search-tmdb` channel, so every client has it.
-- **2.35.0** (branch `vw-claude/for-you-desktop`, Thu, 24 Dec 2026): **For You on the desktop and in browsers**, a pill
-  beside All (`js/for-you.js`; the iOS app and the TV had these rows, the desktop did not). The taste is read as those
-  clients read it. A slow catalog read (over 12 s) costs its row, not the whole answer, and rows liked only by a rating
-  are named from the catalog. The provider pills wrap instead of sliding under the search box in a narrow window.
-- **2.34.0** (branch `vw-claude/for-you-shared-taste`, Thu, 24 Dec 2026): **For You asks the taste shared between the
-  apps** (`POST /v1/taste-groups/general/score`, vault-raggae #259). `src/for-you.js` still builds the rows from the
-  device's own taste; the shared score then orders titles inside a row, drops a "not for me" from any app, and leaves
-  up to three `reasons` on a card. One request per answer (kept 10 min), 2.5 s at most; no route, no gateway or no
-  answer: the rows as before.
-- **2.33.0** (branch `vw-claude/device-taste`, Thu, 24 Dec 2026): **the TV, the phones and browsers have a taste
-  history**. They only report where they are (`watch-history:set-progress`, 10 to 30 s apart) and save their settings;
-  `web/device-taste.js` turns that into the template's plays, seeks and marks, so no client changes (no iOS build owed
-  for it). One database per device, `devices/<device>/vault-streaming-taste.db`, started from what the device had
-  already watched, rated and listed. Per device on purpose (michael, Tue, 22 Dec 2026): `vault-streaming/default` in the
-  shared store is the PC's taste only.
-- **2.32.0** (branch `vw-claude/taste-profile`, Thu, 24 Dec 2026): **the taste profile**. The web server builds a
-  template v1 profile, with anti-taste, from `vault-streaming-taste.db` plus the ratings and the watchlist
-  (`src/taste-profile.js`), and sends it to the shared store as `vault-streaming/default` (PUT, loopback). First look 2
-  min after the start, then every 15 min; sent only when something changed, at most hourly, and once a day anyway.
-  Titles are described by the catalog, one request at a time, kept a month (`title_facts` in the taste database).
-  Ratings and watchlist become marks there (`syncMarks`): before, the 30 ratings of the PC were in no taste history.
-  The watchlist weighs 1 (the template's `like` is 2.5): it says "I want to see it". `VW_TASTE_PUBLISH=0` turns it off.
+  `src/catalog.js`). Not `GET /v1/find`: it has no votes floor, and a description then finds mostly obscure titles. Same `search-catalog` channel, so every client has it.
 - **Comet stream proxy off** (Wed 16 Dec 2026, operator's call, a trial): `PROXY_DEBRID_STREAM=False` in
   `/opt/vw-comet/.env.comet` (backup `.env.comet.bak-20261216-053156`); `/playback/` now redirects the player to the
   debrid link, so video goes debrid CDN -> PC instead of through comet-vpn and OVH. Revert: `True`, then
@@ -110,9 +101,9 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 - `for-you:rows` `{ language, liked: [{ mediaType, tmdbId, title?, weight }], disliked: [{ mediaType, tmdbId }], seen:
   ["movie:603"] }` -> `{ success, rows: [{ id, kind, title, items: [card] }] }`. A card may carry `reasons: [{ field, value,
   app }]` (at most 3, only what speaks for it; `value` in English), from that device's own taste, or on the PC the shared one. Up to about 15 s on a cold catalog.
-- `get-omdb-details` `{ imdbId, season }` -> `{ success, episodes: [{ episode, title, released, rating }] }`: IMDb's ratings of a season.
+- `get-rating-details` `{ imdbId, season }` -> `{ success, episodes: [{ episode, title, released, rating }] }`: IMDb's ratings of a season.
   Check the date or the name before showing one (`matchImdbEpisodes`, `js/player/episodes.js`).
-- `search-tmdb` `{ query, page, language }`: titles, and what fits a description. `raggae-ask` `{ look, mediaType, yearMin,
+- `search-catalog` `{ query, page, language }`: titles, and what fits a description. `raggae-ask` `{ look, mediaType, yearMin,
   yearMax, genres, language }` or `{ sentence, language }`; `raggae-episodes` `{ tmdbId, query }`: an episode by scene;
   `raggae-similar` `{ mediaType, tmdbId, language }`; `people-search` `{ query }` -> `{ people: [{ id, name, photo,
   department }] }`.
@@ -126,7 +117,7 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 The rest checked against the code on Sat, 12 Dec 2026; the July docs that listed these are in `docs/state/archive/`.
 
-1. **Desktop app**: install 2.40.0 on Clopeux-Desktop (michael), then change quality on a real stream: not checked yet.
+1. **Desktop app**: install 2.41.x on Clopeux-Desktop (michael), then change quality on a real stream: not checked yet.
    **iOS app**: built within the last two days (michael, Thu, 24 Dec 2026), casting work included. Left: on an iPad, play
    a movie and read `logs/web-server.log` (`ffmpeg at N x real time` under 1, or `segment N kept the viewer waiting`: a slow source).
 2. **Live subtitles in the player.** The main process side exists (`src/live-subtitles.js`, Nemotron streaming
@@ -178,7 +169,7 @@ The rest checked against the code on Sat, 12 Dec 2026; the July docs that listed
   is shown as [RD], ranked with the uncached ones, and gets the strict size probe. An AllDebrid ⚡ still counts, so a
   release AllDebrid has cached is tried first and keeps its Real-Debrid link as `alt`.
 - Sat, 12 Dec 2026, Claude: a lapsed service is read from Comet's "[❌] <service>" entry instead of a hardcoded list
-  (`src/realdebrid/candidates.js`; TorBox stays hardcoded off). A torrent offered by two services keeps the better
+  (`src/debrid/candidates.js`; TorBox stays hardcoded off). A torrent offered by two services keeps the better
   entry and the other's link as `alt`; `rd-flow.js` tries `alt` right after a failure, within the same time budget.
 - Sat, 12 Dec 2026, Claude: the iOS catch-up was redone on current `main`, not merged from PR #39's branch: `main` had
   moved on (session ids, timestampOffset, HLS for Safari), so only the buffer handling, the MP4 option and the

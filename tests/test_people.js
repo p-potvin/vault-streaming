@@ -1,4 +1,4 @@
-// tests/test_people.js — people pages (src/people.js), offline: the gateway client and TMDB are stubbed.
+// tests/test_people.js — people pages (src/people.js), offline: the gateway client and the online catalog are stubbed.
 //
 //   node tests/test_people.js
 
@@ -55,11 +55,11 @@ const { roleOf, mergeCredits, personPage, titlePeople, searchPeople, followedNew
     assert.ok(page.success);
     assert.strictEqual(page.works.length, 1100);
     assert.deepStrictEqual(calls.person.map(c => c.offset || 0), [0, 500, 1000]);
-    assert.strictEqual(calls.person[0].id, 'tmdb:42', 'a bare TMDB number is the catalog\'s tmdb:N');
+    assert.strictEqual(calls.person[0].id, 'tmdb:42', 'a bare the online catalog number is the catalog\'s tmdb:N');
     assert.strictEqual(page.person.biography, 'An English biography.');
     assert.strictEqual(page.person.birthday, '1980-02-03');
     await personPage({ id: 'tmdb:42', language: 'fr-FR' });
-    assert.strictEqual(calls.tmdb, 1, 'TMDB is asked once per person');
+    assert.strictEqual(calls.tmdb, 1, 'The online catalog is asked once per person');
     assert.strictEqual(calls.person.length, 3, 'and the catalog too');
     console.log('✓ every credit is read, once');
 

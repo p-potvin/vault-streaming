@@ -1,4 +1,4 @@
-// js/streaming/ranking.js — quality/language preferences + RD cache check + torrent scoring
+// js/streaming/ranking.js — quality/language preferences + debrid cache check + torrent scoring
 // Part of the streaming feature, split out of the former monolithic js/streaming.js.
 
 // ─── Stream preference getters ───────────────────────────────────────────────
@@ -92,23 +92,23 @@ function _detectQualityRank(text) {
 }
 
 /**
- * DISABLED (VaultWares single-IP / Comet-only policy).
+ * DISABLED (VaultWares single-IP / Resolver-only policy).
  *
  * This used to call api.real-debrid.com/torrents/instantAvailability directly
- * from the account's own IP — a ban risk, and pointless now that Real-Debrid
- * removed that endpoint (it always returns empty / triggers a grab). Comet
+ * from the account's own IP — a ban risk, and pointless now that the debrid service
+ * removed that endpoint (it always returns empty / triggers a grab). The stream resolver
  * already flags cached streams server-side: search.js sets `cached:true` on any
- * result Comet returned a resolved `url` for. rd-flow.js reads that flag instead
+ * result the stream resolver returned a resolved `url` for. stream-flow.js reads that flag instead
  * of calling this. Kept as a no-op for signature compatibility.
  *
- * Do NOT restore a direct Real-Debrid call here.
+ * Do NOT restore a direct the debrid service call here.
  */
-async function checkRDCachedBatch(hashes, apiKey) {
+async function checkDebridCachedBatch(hashes, apiKey) {
     return new Set();
 }
 
 // ── Language scoring (regex with boundaries — no "vf"-in-"flavor" hits) ─────
-// (plus Comet's language flags, src/realdebrid/search.js streamLanguages: "Intouchables FR" names no "french")
+// (plus the stream resolver's language flags, src/debrid/search.js streamLanguages: "Intouchables FR" names no "french")
 function _langScore(torrent, text, preferredLang) {
     let score = 0;
     const langs = Array.isArray(torrent.languages) ? torrent.languages : [];
@@ -141,7 +141,7 @@ function scoreTorrent(torrent, preferredLang) {
 
     const text = `${torrent.quality || ''} ${torrent.desc || ''} ${torrent.type || ''}`.toLowerCase();
 
-    // ── Usenet / Real-Debrid verified cache (HIGHEST priority) ──────────────
+    // ── Usenet / the debrid service verified cache (HIGHEST priority) ──────────────
     if (torrent.isUsenet) {
         if (torrent.health === 'healthy') {
             score += 10000;
@@ -151,7 +151,7 @@ function scoreTorrent(torrent, preferredLang) {
             score -= 100000;
         }
     } else {
-        if (torrent.isRDCached)   score += 10000;
+        if (torrent.isDebridCached)   score += 10000;
         else if (torrent.cached)  score += 1000;
     }
 
@@ -180,7 +180,7 @@ function scoreTorrent(torrent, preferredLang) {
     // exceeds the ceiling. (preferredQuality is intentionally no longer consulted.)
     //
     // The web client is the exception (Mon, 14 Dec 2026): it transcodes every source to 1080p H.264 on the PC, so a
-    // 4K remux (50-80 Mbps, pulled through Comet's VPN) buys nothing on an iPad but a source path too slow to keep
+    // 4K remux (50-80 Mbps, pulled through the stream resolver's VPN) buys nothing on an iPad but a source path too slow to keep
     // up, which stuttered. There a source above the ceiling ranks after the ones at it (it stays a fallback, about
     // level with a 720p encode), a remux loses its tier bonus, and HDR / Dolby Vision count for nothing (the transcode
     // does not tone-map). Cached still outranks everything, so this never trades a cached source for an uncached one.
@@ -221,11 +221,11 @@ function scoreTorrent(torrent, preferredLang) {
     // ── Episode fit (TV): the episode itself beats a season pack ────────────
     // search.js tags `fit`. A pack that is not cached means the debrid service
     // has to fetch tens of GB first; the single episode is far likelier to play.
-    if (torrent.fit === 'pack')       score -= torrent.isRDCached ? 10 : 60;
+    if (torrent.fit === 'pack')       score -= torrent.isDebridCached ? 10 : 60;
     else if (torrent.fit === 'other') score -= 100000;   // a different episode
 
     // ── Seeder health (log curve, sharp penalty for dead torrents) ──────────
-    // Comet's description often carries no seeder count ("—"): unknown is
+    // The stream resolver's description often carries no seeder count ("—"): unknown is
     // neutral, not dead — it used to cost every entry 30 points.
     const seedsKnown = /^\d+$/.test(String(torrent.seeds == null ? '' : torrent.seeds).trim());
     if (!torrent.isUsenet && seedsKnown) {
@@ -278,7 +278,7 @@ const SMALLER_COPY_MIN_HEIGHT = 720;
  */
 function preferSmallerCopies(sorted, lang, scores = null) {
     const textOf = (t) => `${t.quality || ''} ${t.desc || ''} ${t.type || ''}`.toLowerCase();
-    const cacheRank = (t) => (t.isRDCached ? 2 : t.cached ? 1 : 0);
+    const cacheRank = (t) => (t.isDebridCached ? 2 : t.cached ? 1 : 0);
     const fitRank = (t) => (t.fit === 'other' ? 0 : t.fit === 'pack' ? 1 : 2);
     const score = (t) => (scores && scores.has(t) ? scores.get(t) : scoreTorrent(t, lang));
     const lighterFor = (heavy, rest) => {
@@ -321,7 +321,7 @@ function isRejectedForAutoPlay(torrent) {
 }
 
 // How many distinct sources one play tries before giving up, and for how long.
-// Each try is one Comet resolve (+ one tiny size probe); a source Comet has to
+// Each try is one stream resolver resolve (+ one tiny size probe); a source the stream resolver has to
 // fetch first fails its probe within ~12 s.
 const PLAY_QUEUE_MAX = 8;
 const PLAY_QUEUE_BUDGET_MS = 120 * 1000;
@@ -329,10 +329,10 @@ const PLAY_QUEUE_BUDGET_MS = 120 * 1000;
 /**
  * The sources to try, in order, for one play.
  *
- *   1. Only entries with a Comet link (a bare magnet can't play through Comet)
+ *   1. Only entries with a stream resolver link (a bare magnet can't play through the stream resolver)
  *      and never a CAM / 3D / promo release or a different episode.
  *   2. Cached (⚡) first — then the single episode / film not marked cached
- *      (Comet's cache list is very incomplete; Real-Debrid often has it), then
+ *      (the stream resolver's cache list is very incomplete; the debrid service often has it), then
  *      uncached season packs last.
  *   3. Within a tier, the ranked order (`ranked` is already rankTorrents' output).
  *   4. A manual pick goes first whatever it is; the rest follow.
@@ -342,7 +342,7 @@ const PLAY_QUEUE_BUDGET_MS = 120 * 1000;
 function buildPlayQueue(ranked, { pick = null, max = PLAY_QUEUE_MAX } = {}) {
     const list = Array.isArray(ranked) ? ranked : [];
     const tier = (t) => {
-        if (t.isRDCached || t.cached) return 0;
+        if (t.isDebridCached || t.cached) return 0;
         if (t.fit === 'pack') return 2;
         return 1;
     };
@@ -363,12 +363,12 @@ function sourcesOfQuality(ranked, label, labelOf, max = 4) {
 }
 
 /**
- * The one magnet handed to Deepbrid when nothing played through Real-Debrid.
- * Deepbrid has no cache check and waits ~16 s, so prefer what is most likely
- * to be there and small enough to finish: a manual pick that had no Comet link,
+ * The one magnet handed to the backup debrid when nothing played through the debrid service.
+ * The backup debrid has no cache check and waits ~16 s, so prefer what is most likely
+ * to be there and small enough to finish: a manual pick that had no stream resolver link,
  * else the best-ranked single episode / film, else any acceptable magnet.
  */
-function pickDeepbridSource(ranked, { pick = null } = {}) {
+function pickBackupDebridSource(ranked, { pick = null } = {}) {
     if (pick && pick.magnet && !pick.url) return pick;
     const ok = (Array.isArray(ranked) ? ranked : [])
         .filter(t => t && t.magnet && t.fit !== 'other' && !isRejectedForAutoPlay(t));
@@ -376,17 +376,17 @@ function pickDeepbridSource(ranked, { pick = null } = {}) {
 }
 
 /**
- * Waiting for Real-Debrid. Real-Debrid no longer says what it has cached, so Comet marks almost nothing ⚡; a source
- * that is not on Real-Debrid yet answers its first try with a placeholder, and that try is what makes Comet add it to
- * Real-Debrid. Popular episodes then finish within a minute or two, so the flow asks again for the likeliest of those
+ * Waiting for the debrid service. The debrid service no longer says what it has cached, so the stream resolver marks almost nothing ⚡; a source
+ * that is not on the debrid service yet answers its first try with a placeholder, and that try is what makes the stream resolver add it to
+ * The debrid service. Popular episodes then finish within a minute or two, so the flow asks again for the likeliest of those
  * sources before giving up: single episodes / films before packs (a pack is a far longer download), at most
- * RD_WAIT_SOURCES of them, every RD_WAIT_INTERVAL_MS for RD_WAIT_ROUNDS rounds (≤ 12 requests to our Comet).
+ * DEBRID_WAIT_SOURCES of them, every DEBRID_WAIT_INTERVAL_MS for DEBRID_WAIT_ROUNDS rounds (≤ 12 requests to our stream resolver).
  */
-const RD_WAIT_SOURCES = 2;
-const RD_WAIT_ROUNDS = 6;
-const RD_WAIT_INTERVAL_MS = 15000;
+const DEBRID_WAIT_SOURCES = 2;
+const DEBRID_WAIT_ROUNDS = 6;
+const DEBRID_WAIT_INTERVAL_MS = 15000;
 
-function pickWaitSources(placeholderSources, max = RD_WAIT_SOURCES) {
+function pickWaitSources(placeholderSources, max = DEBRID_WAIT_SOURCES) {
     const list = (Array.isArray(placeholderSources) ? placeholderSources : []).filter(t => t && t.url && t.fit !== 'other');
     const singles = list.filter(t => t.fit !== 'pack');
     return [...singles, ...list.filter(t => t.fit === 'pack')].slice(0, Math.max(0, max));
@@ -396,7 +396,7 @@ function pickWaitSources(placeholderSources, max = RD_WAIT_SOURCES) {
  * Moments (vault-raggae) reads the whole stream once for its transcript and search vectors: a 4K remux means tens of
  * GB downloaded a second time and a heavy decode. Above 1080p it reads a 720p / 480p copy instead (operator, Fri 20
  * Nov 2026): the same release group first (closest timing to what plays, since the transcript doubles as subtitles),
- * then the best-ranked 720p, then 480p. Only entries with a Comet link, of the requested episode, never CAM/3D/promo.
+ * then the best-ranked 720p, then 480p. Only entries with a stream resolver link, of the requested episode, never CAM/3D/promo.
  * Returns the candidates in order ([] = read the played stream itself).
  */
 function momentsCopyCandidates(list, playedLabel, playedRelease) {
@@ -424,14 +424,14 @@ window.rankTorrents = rankTorrents;
 window.preferSmallerCopies = preferSmallerCopies;
 window.buildPlayQueue = buildPlayQueue;
 window.sourcesOfQuality = sourcesOfQuality;
-window.pickDeepbridSource = pickDeepbridSource;
+window.pickBackupDebridSource = pickBackupDebridSource;
 window.PLAY_QUEUE_BUDGET_MS = PLAY_QUEUE_BUDGET_MS;
 window.pickWaitSources = pickWaitSources;
-window.RD_WAIT = { rounds: RD_WAIT_ROUNDS, intervalMs: RD_WAIT_INTERVAL_MS };
+window.DEBRID_WAIT = { rounds: DEBRID_WAIT_ROUNDS, intervalMs: DEBRID_WAIT_INTERVAL_MS };
 
 // Node (tests): the same functions without a browser.
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { scoreTorrent, rankTorrents, preferSmallerCopies, SMALLER_COPY_RATIO, isRejectedForAutoPlay, buildPlayQueue, sourcesOfQuality, pickDeepbridSource, momentsCopyCandidates,
-                       pickWaitSources, PLAY_QUEUE_MAX, PLAY_QUEUE_BUDGET_MS, RD_WAIT_ROUNDS, RD_WAIT_INTERVAL_MS };
+    module.exports = { scoreTorrent, rankTorrents, preferSmallerCopies, SMALLER_COPY_RATIO, isRejectedForAutoPlay, buildPlayQueue, sourcesOfQuality, pickBackupDebridSource, momentsCopyCandidates,
+                       pickWaitSources, PLAY_QUEUE_MAX, PLAY_QUEUE_BUDGET_MS, DEBRID_WAIT_ROUNDS, DEBRID_WAIT_INTERVAL_MS };
 }
 

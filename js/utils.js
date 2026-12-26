@@ -123,7 +123,7 @@ const _TOAST_NOISE_PATTERNS = [
   'opened in windows explorer',
   'views refreshed',
   'loaded ',           // generic "Loaded X" toasts (sub loads etc.)
-  'searching opensubtitles',
+  'searching online subtitles',
   'loading favorites',
   'resuming stream',
 ];
@@ -348,7 +348,7 @@ function getTabDefaultFolder(tabName) {
 // Bind globals for accessibility
 window.el = el;
 
-/** A TMDB picture URL the renderer builds itself, from the local copies: the web client gets it through its server's
+/** An online catalog picture URL the renderer builds itself, from the local copies: the web client gets it through its server's
  *  /api/img (the desktop window redirects image.tmdb.org to the gateway itself, main.js). */
 window.vwImage = (url) => (url && window.__VW_WEB__ && /^https:\/\/image\.tmdb\.org\/t\/p\//.test(url)
     ? `/api/img?u=${encodeURIComponent(url)}` : url);
@@ -366,12 +366,12 @@ window.browseTabFolder = browseTabFolder;
 window.getTabDefaultFolder = getTabDefaultFolder;
 
 // Status bar (the original lived in the removed local-vault navigation module).
-// Streaming context: show the number of rendered TMDB cards.
+// Streaming context: show the number of rendered online catalog cards.
 window.updateStatusBar = function () {
   const items = el('status-items');
   if (!items) return;
-  const grid = el('tmdb-results-grid');
-  const count = grid ? grid.querySelectorAll('.tmdb-movie-card').length : 0;
+  const grid = el('catalog-results-grid');
+  const count = grid ? grid.querySelectorAll('.catalog-movie-card').length : 0;
   items.innerText = `${count} items`;
   const sel = el('status-selected');
   if (sel) sel.innerText = '';
@@ -380,7 +380,7 @@ window.updateStatusBar = function () {
 };
 
 // ── Watch-status card cues ──────────────────────────────────────────────
-// Badges TMDB cards with a "watched" checkmark or an "in-progress" ring.
+// Badges online catalog cards with a "watched" checkmark or an "in-progress" ring.
 // Uses a cached watch-history map to avoid repeated IPC calls.
 let _watchStatusMap = null;
 let _watchStatusPromise = null;
@@ -456,15 +456,15 @@ function applyWatchStatusCues(card, movie) {
 window.refreshWatchStatusMap = refreshWatchStatusMap;
 window.applyWatchStatusCues = applyWatchStatusCues;
 
-// Locale for external metadata (TMDB, KinoCheck). Kept in one place: the
+// Locale for external metadata (the online catalog, the trailer source). Kept in one place: the
 // `currentLang === 'fr' ? 'fr-FR' : 'en-US'` ternary was copy-pasted at six call
 // sites, so localising a new endpoint meant finding all of them.
-// fr-FR rather than fr-CA deliberately — TMDB's fr-CA catalogue is sparse and
+// fr-FR rather than fr-CA deliberately — the online catalog's fr-CA catalogue is sparse and
 // returns null overviews for many titles, where fr-FR is well populated.
-function tmdbLanguage() {
+function catalogLanguage() {
   return (window.currentLang === 'fr') ? 'fr-FR' : 'en-US';
 }
-window.tmdbLanguage = tmdbLanguage;
+window.catalogLanguage = catalogLanguage;
 
 // Runtime string lookup for JS-generated text (toasts, dynamic labels), the
 // counterpart to the data-i18n attributes used in markup. Resolved at call time

@@ -47,17 +47,17 @@ When you start a stream, a Python daemon is spawned that processes audio via FFm
 ## Metadata, trailers and debrid
 
 - **Metadata comes from the local catalog** (vault-raggae, `http://127.0.0.1:8750`, `src/raggae.js`). Details, seasons
-  and episodes are read through it: on a miss TMDB is asked once, the answer is ingested (TMDB's extras under the
-  item's `raw_enrichment.tmdb[<language>]`) and the catalog's copy is served (`src/tmdb.js`).
-- **Discover and trending** read ordered catalog lists. `scripts/ingest-front-page.js` fills them from TMDB (trending,
-  and each provider's popular titles per watch region, 10 TMDB pages = 200 titles a list, so Discover keeps loading
-  as it is scrolled); `scripts/Register-FrontPageTask.ps1` schedules it at 06:30 and 18:30 (at most 1500 TMDB
+  and episodes are read through it: on a miss the online catalog is asked once, the answer is ingested (its extras under the
+  item's `raw_enrichment.tmdb[<language>]`) and the catalog's copy is served (`src/catalog.js`).
+- **Discover and trending** read ordered catalog lists. `scripts/ingest-front-page.js` fills them from the online catalog (trending,
+  and each provider's popular titles per watch region, 10 pages = 200 titles a list, so Discover keeps loading
+  as it is scrolled); `scripts/Register-FrontPageTask.ps1` schedules it at 06:30 and 18:30 (at most 1500
   requests a run, 4/s). Dry run: `node scripts/ingest-front-page.js --dry-run`.
-- **Trailers** are looked up (KinoCheck, then the catalog's TMDB videos) and downloaded with yt-dlp once, then played
+- **Trailers** are looked up (the trailer source, then the catalog's videos) and downloaded with yt-dlp once, then played
   from `TRAILER_CACHE_DIR` (default `G:\VaultStreaming\trailers`, `src/trailers.js`); the web client gets them at
   `/trailers/<id>.mp4`.
-- **Deepbrid** is the fallback when Real-Debrid fails (Debrid Downloader, and one attempt after every stream source
-  failed), through the proxy tunnel when one is enabled, else directly (`src/deepbrid/client.js`; key `DEEPBRID_API_TOKEN` or
+- **The backup debrid** is used when the main one fails (Debrid Downloader, and one attempt after every stream source
+  failed), through the proxy tunnel when one is enabled, else directly (`src/debrid-backup/client.js`; key `DEEPBRID_API_TOKEN` or
   `deepbrid_api_token.txt` in the `.access` folder next to this repo, i.e. `..\.access\`).
 
 ## 📋 FFmpeg Requirements

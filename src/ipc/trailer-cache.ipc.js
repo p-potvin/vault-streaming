@@ -1,7 +1,7 @@
 // trailer-cache.ipc.js — the renderer's door to the local trailer cache (src/trailers.js).
 //
-// Replaces the former file-host mirror (pixeldrain / gofile / 1fichier / TorBox uploads), which was never wired into
-// the UI: trailers now live on the local disk (G: by default) and are fetched from YouTube once.
+// Replaces the former file-host mirror (pixeldrain / gofile / 1fichier / the debrid service uploads), which was never wired into
+// the UI: trailers now live on the local disk (G: by default) and are fetched from the video site once.
 
 const trailers = require('../trailers');
 
@@ -16,7 +16,7 @@ function registerTrailerCacheIpc(ipcMain) {
         }
     });
 
-    // The local file for a known YouTube id (downloads it the first time).
+    // The local file for a known the video site id (downloads it the first time).
     ipcMain.handle('trailer-cache:get', async (_e, youtubeId) => {
         try {
             return await trailers.ensureFile(youtubeId);

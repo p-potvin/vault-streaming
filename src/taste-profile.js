@@ -206,16 +206,16 @@ const decadeOf = (year) => { const y = parseInt(year, 10); return y > 1870 && y 
 function factsOf(item) {
     if (!item) return null;
     const extra = item.raw_enrichment || {};
-    const tmdb = extra.tmdb || {};
-    const blob = tmdb['en-US'] || Object.values(tmdb).find((b) => b && b.original_language) || {};
-    const credits = tmdb.credits || {};
+    const catalog = extra.tmdb || {};
+    const blob = catalog['en-US'] || Object.values(catalog).find((b) => b && b.original_language) || {};
+    const credits = catalog.credits || {};
     const names = (list) => (Array.isArray(list) ? list : []).map((x) => (typeof x === 'string' ? x : x && x.name)).filter(Boolean);
     let cast = names(credits.cast);
     let makers = names((credits.crew || []).filter((c) => c && (/^director$/i.test(c.job || '')
         || (Array.isArray(c.jobs) && c.jobs.some((j) => /^director$/i.test(j.job || ''))))));
     if (item.category === 'tv') makers = names(blob.created_by).concat(makers);
     if (!cast.length && !makers.length) {
-        // no TMDB credits kept: the catalog's own line, "Name as Character" / "Name (director)"
+        // no online catalog credits kept: the catalog's own line, "Name as Character" / "Name (director)"
         for (const line of names(item.cast_or_credits)) {
             const m = /^(.*?)\s+(?:as\s+.*|\((\w+)\))$/.exec(line);
             if (m && /director|creator/i.test(m[2] || '')) makers.push(m[1]);
@@ -349,9 +349,9 @@ function startPublisher({ history, loadSettings, delayMs = 120000, everyMs = 900
             return item || (raggae.isOffline() ? undefined : null);
         },
         offered: async () => {
-            const tmdb = require('./tmdb')._internals;
+            const catalog = require('./catalog')._internals;
             const keys = require('./front-page-keys');
-            const lists = await Promise.all(['movie', 'tv'].map((c) => tmdb.cachedList(keys.discover(c, 'all', 'US')).catch(() => null)));
+            const lists = await Promise.all(['movie', 'tv'].map((c) => catalog.cachedList(keys.discover(c, 'all', 'US')).catch(() => null)));
             return lists.flat().filter(Boolean);
         },
         send: (profile) => raggae.putTasteProfile(profile),

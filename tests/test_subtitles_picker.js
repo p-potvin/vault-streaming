@@ -1,5 +1,5 @@
 // tests/test_subtitles_picker.js — which subtitle loads by default, and the main process's file handling.
-// Offline: no OpenSubtitles or vault-raggae requests.
+// Offline: no subtitle source or vault-raggae requests.
 //
 //   node tests/test_subtitles_picker.js
 
@@ -109,9 +109,9 @@ test('_shiftCues shifts live-sorting TextTrackCueList without skipping or double
 });
 
 test('episodeImdbIdIfLocked returns episode imdb_id only when order_locked === "imdb"', async () => {
-    const tmdb = require('../src/tmdb');
-    const origFind = tmdb.findCatalogItem;
-    tmdb.findCatalogItem = async (id) => {
+    const catalog = require('../src/catalog');
+    const origFind = catalog.findCatalogItem;
+    catalog.findCatalogItem = async (id) => {
         if (String(id) === '1433') {
             return {
                 raw_enrichment: {
@@ -139,7 +139,7 @@ test('episodeImdbIdIfLocked returns episode imdb_id only when order_locked === "
         assert.strictEqual(await episodeImdbIdIfLocked(1433, 12, 99), null);
         assert.strictEqual(await episodeImdbIdIfLocked(1396, 1, 1), null);
     } finally {
-        tmdb.findCatalogItem = origFind;
+        catalog.findCatalogItem = origFind;
     }
 });
 

@@ -72,7 +72,7 @@
 
     // ── playing: the page steps aside and comes back ───────────────────────────
     function playerOnScreen() {
-        const dialog = document.getElementById('rd-stream-dialog');
+        const dialog = document.getElementById('stream-dialog');
         if (shown(dialog)) return true;
         const player = document.getElementById('video-modal');
         // minimized on a desktop: browsing goes on beside it. A phone's pages would cover the small player.
@@ -148,12 +148,12 @@
     document.addEventListener('keydown', (e) => {
         if (e.defaultPrevented || !window.vwPages.isOpen()) return;
         if (e.key !== 'Escape' && !(e.altKey && e.key === 'ArrowLeft')) return;
-        if (shown(document.getElementById('rd-stream-dialog'))) return;   // its own Escape closes it
+        if (shown(document.getElementById('stream-dialog'))) return;   // its own Escape closes it
         e.preventDefault();
         window.vwPages.back();
     });
     document.addEventListener('mouseup', (e) => {
-        if (e.button !== 3 || !window.vwPages.isOpen() || shown(document.getElementById('rd-stream-dialog'))) return;
+        if (e.button !== 3 || !window.vwPages.isOpen() || shown(document.getElementById('stream-dialog'))) return;
         const player = document.getElementById('video-modal');
         if (shown(player) && !player.classList.contains('minimized')) return;
         e.preventDefault();
@@ -180,7 +180,7 @@
             // a beat: the loading card closes just before the player opens
             if (sawPlayer) checkResume(500);
         });
-        for (const id of ['video-modal', 'rd-stream-dialog']) {
+        for (const id of ['video-modal', 'stream-dialog']) {
             const node = document.getElementById(id);
             if (node) watch.observe(node, { attributes: true, attributeFilter: ['style', 'class'] });
         }

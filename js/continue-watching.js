@@ -1,7 +1,7 @@
 /* ==========================================================================
    Continue Watching — the 4 most recent titles of the watch history, at the top of Discover
    (Settings → "Continue Watching on Discover", on by default). A card resumes the title: its last source opens
-   directly (js/streaming/rd-flow.js, playLastSource) and playback continues where it stopped.
+   directly (js/streaming/stream-flow.js, playLastSource) and playback continues where it stopped.
    ========================================================================== */
 
 (function () {
@@ -20,9 +20,9 @@
     }
 
     /** One entry per title: a series shows only its most recently played episode (finished or not); the history is
-     *  already sorted most recent first. Same show = same TMDB id (compared as text), else the same title. */
+     *  already sorted most recent first. Same show = same tmdbId (compared as text), else the same title. */
     function latestPerTitle(history) {
-        const seen = new Set();         // films by key, series by TMDB id
+        const seen = new Set();         // films by key, series by tmdbId
         const titles = new Map();       // series title -> the ids seen under it ('' for an episode saved without one)
         const out = [];
         for (const item of history) {
@@ -56,8 +56,8 @@
                                       year: item.year });
             return;
         }
-        if (typeof window.triggerRDStream !== 'function') return;
-        window.triggerRDStream(item.title, item.tmdbId, item.mediaType || 'movie', item.season || null,
+        if (typeof window.triggerStream !== 'function') return;
+        window.triggerStream(item.title, item.tmdbId, item.mediaType || 'movie', item.season || null,
             item.episode || null, { poster: item.poster, year: item.year });
     }
 

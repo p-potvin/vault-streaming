@@ -1,6 +1,6 @@
 // src/telemetry/debrid-stats.js — per-debrid-service counters.
 //
-// This app fans out to AllDebrid, TorBox and Real-Debrid through Comet, and the
+// This app fans out to the second debrid service, the debrid service and the debrid service through the stream resolver, and the
 // only evidence about which of them is worth paying for was a console line that
 // vanished on restart. These counters persist it.
 //
@@ -32,7 +32,7 @@ const statsFile = () => {
     return path.join(base, 'vault-streaming', 'debrid-stats.json');
 };
 
-// Two-letter codes Comet puts in the stream name, e.g. "[TB⚡] …", "[AD] …".
+// Two-letter codes the stream resolver puts in the stream name, e.g. "[TB⚡] …", "[AD] …".
 const PROVIDER_CODES = {
     rd: 'realdebrid',
     ad: 'alldebrid',
@@ -48,7 +48,7 @@ function emptyProvider() {
 }
 
 /**
- * Which debrid service a Comet stream came from.
+ * Which debrid service a stream resolver stream came from.
  *
  * Anchored to the bracketed prefix on purpose. The previous inline check used
  * bare `\bAD\b` / `RD\+?` substrings, which match ordinary release titles
@@ -59,7 +59,7 @@ function detectDebridProvider(name) {
     const text = String(name || '').trim();
     if (!text) return 'unknown';
 
-    // A plain torrent Comet could not hand to any debrid service. Distinct from
+    // A plain torrent the stream resolver could not hand to any debrid service. Distinct from
     // `unknown`, which means "we failed to attribute this" — counting the two
     // together would make every service look worse than it is.
     if (/^\[\s*torrent/i.test(text)) return 'torrent';

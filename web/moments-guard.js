@@ -1,13 +1,13 @@
 // web/moments-guard.js — Moments (vault-raggae's transcript and search vectors) stays off while another device watches
 // (operator, Mon 14 Dec 2026: "we can stop embedding completely whenever the device is not the PC itself").
 //
-// Why: a play on the iPad stuttered. Every web play is transcoded on this PC from a source pulled through Comet's VPN,
+// Why: a play on the iPad stuttered. Every web play is transcoded on this PC from a source pulled through the stream resolver's VPN,
 // and Moments read the same title a second time (or a lighter copy) through that same path, with its models on the
 // same GPU, after 15 s of playback. Two parts:
 //
 //   * a play on another device is never handed to Moments: skipIndexing() answers moments:index-playback with a
 //     skip, and the page itself drops electronAPI.indexPlayback (the remote-device flag server.js puts in the page),
-//     so the client does not resolve a lighter copy through Comet either;
+//     so the client does not resolve a lighter copy through the stream resolver either;
 //   * while another device plays (an HLS segment or a transcode request in the last ACTIVE_MS), Moments reads already
 //     running (a play on this PC queued them) are paused, through the same checkpointed pause the desktop app sends
 //     when it closes. They are resumed once nothing has played elsewhere for ACTIVE_MS, and only if this server paused

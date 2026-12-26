@@ -211,13 +211,6 @@
         "fr-CA" : { "stringUnit" : { "state" : "translated", "value" : "Historique" } }
       }
     },
-    "IMDb Rating" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "IMDb Rating" } },
-        "fr-CA" : { "stringUnit" : { "state" : "translated", "value" : "Note IMDb" } }
-      }
-    },
     "Language" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -456,11 +449,11 @@
         "fr-CA" : { "stringUnit" : { "state" : "translated", "value" : "Passer l'intro :" } }
       }
     },
-    "Skip KinoCheck Trailer Intro" : {
+    "Skip Trailer Intro" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Skip KinoCheck Trailer Intro" } },
-        "fr-CA" : { "stringUnit" : { "state" : "translated", "value" : "Sauter l'intro des bandes-annonces KinoCheck :" } }
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Skip Trailer Intro" } },
+        "fr-CA" : { "stringUnit" : { "state" : "translated", "value" : "Sauter l'intro des bandes-annonces :" } }
       }
     },
     "Subtitles" : {
@@ -498,11 +491,11 @@
         "fr-CA" : { "stringUnit" : { "state" : "translated", "value" : "Vérifier et connecter" } }
       }
     },
-    "Watch Trailer on YouTube" : {
+    "Watch Trailer in Browser" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Watch Trailer on YouTube" } },
-        "fr-CA" : { "stringUnit" : { "state" : "translated", "value" : "Voir la bande-annonce sur YouTube" } }
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Watch Trailer in Browser" } },
+        "fr-CA" : { "stringUnit" : { "state" : "translated", "value" : "Voir la bande-annonce dans le navigateur" } }
       }
     },
     "Watched" : {

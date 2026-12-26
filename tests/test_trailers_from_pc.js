@@ -1,4 +1,4 @@
-// tests/test_trailers_from_pc.js — on another tailnet device Clopeux-Desktop downloads the trailer (vault-raggae
+// tests/test_trailers_from_pc.js — on another tailnet device the PC downloads the trailer (vault-raggae
 // POST /v1/trailers/<id>/download) and the device plays it from the PC (/v1/trailers/<id>.mp4); nothing is kept
 // locally. On the PC itself (loopback RAGGAE_URL) the local cache is used as before. (operator, Fri 04 Dec 2026)
 //
@@ -57,5 +57,5 @@ const http = require('http');
     pc.s2.close();
     pc.close();
     fs.rmSync(tmp, { recursive: true, force: true });
-    console.log('✓ trailers: downloaded by Clopeux-Desktop, played from its disk; one request per id; nothing kept here');
+    console.log('✓ trailers: downloaded by the PC, played from its disk; one request per id; nothing kept here');
 })().catch(e => { console.error(e); process.exit(1); });

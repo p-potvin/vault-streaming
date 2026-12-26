@@ -1,7 +1,7 @@
 // js/settings/core.js - settings panel wiring (open/save/dismiss) + sub-module bootstrapping
 
 /**
- * Upscaling (AI / RTX VSR) on or off, everywhere at once: the player's upscale button and the RTX VSR settings group
+ * AI Upscaling on or off, everywhere at once: the player's upscale button and the AI upscaling settings group
  * are shown only when it is on (off by default). Turning it off stops an upscale that is running. The VSR group stays
  * hidden on iOS / the web client, which cannot upscale.
  */
@@ -39,7 +39,7 @@ function initSettingsListeners() {
 
   const upscalingToggle = el('settings-upscaling');
   if (upscalingToggle) {
-    // Show / hide the RTX VSR settings as the box is ticked; the player follows on Save.
+    // Show / hide the AI upscaling settings as the box is ticked; the player follows on Save.
     upscalingToggle.addEventListener('change', () => {
         document.querySelectorAll('.settings-vsr-group').forEach(node => { node.style.display = upscalingToggle.checked ? '' : 'none'; });
     });
@@ -89,8 +89,8 @@ function initSettingsListeners() {
             if (el('settings-upscaling')) el('settings-upscaling').checked = window.appSettings.upscaling === true;
             window.applyUpscalingSetting(window.appSettings.upscaling === true);
             if (el('settings-subs-include-es')) el('settings-subs-include-es').checked = window.appSettings.subsIncludeSpanish === true;
-            if (el('settings-opensubtitles-key')) {
-                el('settings-opensubtitles-key').value = window.appSettings.openSubtitlesKey || '';
+            if (el('settings-subtitle-source-key')) {
+                el('settings-subtitle-source-key').value = window.appSettings.openSubtitlesKey || '';
             }
             if (el('settings-default-home-tab')) {
                 el('settings-default-home-tab').value = window.startTabOf(window.appSettings);
@@ -106,7 +106,7 @@ function initSettingsListeners() {
             }
             el('settings-stream-quality').value = window.appSettings.streamQuality || '1080p';
             el('settings-stream-lang').value = window.appSettings.streamLang || 'en';
-            // Region list comes from TMDB so it can't drift from what the API
+            // Region list comes from the online catalog so it can't drift from what the API
             // will actually answer watch-provider queries for.
             populateWatchRegions(window.appSettings.watchRegion || 'US');
             if (el('settings-vsr-quality')) el('settings-vsr-quality').value = window.appSettings.vsrQuality || 'HIGH';
@@ -211,8 +211,8 @@ function initSettingsListeners() {
         if (el('settings-upscaling')) window.appSettings.upscaling = el('settings-upscaling').checked;
         window.applyUpscalingSetting(window.appSettings.upscaling === true);
         if (el('settings-subs-include-es')) window.appSettings.subsIncludeSpanish = el('settings-subs-include-es').checked;
-        if (el('settings-opensubtitles-key')) {
-            window.appSettings.openSubtitlesKey = el('settings-opensubtitles-key').value.trim();
+        if (el('settings-subtitle-source-key')) {
+            window.appSettings.openSubtitlesKey = el('settings-subtitle-source-key').value.trim();
         }
         if (el('settings-default-home-tab')) {
             window.appSettings.defaultHomeTab = el('settings-default-home-tab').value;
@@ -279,7 +279,7 @@ function initSettingsListeners() {
 
 window.initSettingsListeners = initSettingsListeners;
 
-// Fill the streaming-region dropdown from TMDB's supported list. Cached by the
+// Fill the streaming-region dropdown from the online catalog's supported list. Cached by the
 // main process, so reopening the panel costs nothing.
 // TODO: default this from IP geolocation rather than 'US', falling back to the
 // stored setting when lookup fails or the user has opted out.

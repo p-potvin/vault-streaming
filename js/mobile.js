@@ -38,8 +38,8 @@
     }
 
     // Add search magnifying glass and clear button
-    const searchWrapper = document.querySelector('.tmdb-search-wrapper');
-    const searchInput = document.getElementById('tmdb-search-input');
+    const searchWrapper = document.querySelector('.catalog-search-wrapper');
+    const searchInput = document.getElementById('catalog-search-input');
     if (searchWrapper && searchInput && !searchWrapper.querySelector('.mobile-search-icon')) {
       const searchIcon = document.createElement('span');
       searchIcon.className = 'mobile-search-icon';
@@ -56,8 +56,8 @@
         searchInput.value = '';
         clearBtn.style.display = 'none';
         searchInput.focus();
-        if (typeof window.executeTMDBSearch === 'function') {
-          window.executeTMDBSearch('');
+        if (typeof window.executeCatalogSearch === 'function') {
+          window.executeCatalogSearch('');
         }
       });
       searchWrapper.appendChild(clearBtn);
@@ -221,8 +221,8 @@
 
     backdrop.querySelector('#action-play-now').addEventListener('click', () => {
       close();
-      if (typeof window.triggerRDStream === 'function') {
-        window.triggerRDStream(title, movie.id, movie.media_type || 'movie', null, null, {
+      if (typeof window.triggerStream === 'function') {
+        window.triggerStream(title, movie.id, movie.media_type || 'movie', null, null, {
           poster: movie.poster,
           year: movie.year
         });

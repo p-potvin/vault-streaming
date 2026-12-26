@@ -35,7 +35,7 @@
         return token;
     }
 
-    /** The details answer (getTMDBMovie / getTMDBTV): backdrop, tagline, facts, the whole overview. */
+    /** The details answer (getCatalogMovie / getCatalogTV): backdrop, tagline, facts, the whole overview. */
     function details(data, isTV) {
         const d = data || {};
         const url = d.backdrop || (d.backdrop_path ? `https://image.tmdb.org/t/p/w1280${d.backdrop_path}` : null);

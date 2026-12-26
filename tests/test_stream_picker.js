@@ -1,6 +1,6 @@
 // tests/test_stream_picker.js — which sources a play tries, and in what order.
-// The fixture is Comet's real answer for Game of Thrones S01E01 (Thu 19 Nov 2026), links redacted: 71 entries, of
-// which the old picker spent its 5 attempts on link-less torrents and the same torrent twice (RD + AllDebrid).
+// The fixture is the stream resolver's real answer for Game of Thrones S01E01 (Thu 19 Nov 2026), links redacted: 71 entries, of
+// which the old picker spent its 5 attempts on link-less torrents and the same torrent twice (RD + the second debrid service).
 //
 //   node tests/test_stream_picker.js
 
@@ -9,17 +9,17 @@ const path = require('path');
 
 global.window = { appSettings: { streamLang: 'en' } };
 global.el = () => null;
-const { filterAndDedupe, episodeFit, isSyncEntry } = require('../src/realdebrid/candidates');
-const { rankTorrents, buildPlayQueue, pickDeepbridSource, PLAY_QUEUE_MAX } = require('../js/streaming/ranking');
+const { filterAndDedupe, episodeFit, isSyncEntry } = require('../src/debrid/candidates');
+const { rankTorrents, buildPlayQueue, pickBackupDebridSource, PLAY_QUEUE_MAX } = require('../js/streaming/ranking');
 const raw = require(path.join(__dirname, 'fixtures', 'comet_got_s01e01.json'));
 
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 
-// What search.js hands the renderer, then what rd-flow.js does with it.
+// What search.js hands the renderer, then what stream-flow.js does with it.
 function pipeline(list, season = 1, episode = 1) {
     const torrents = filterAndDedupe(list).map(t => ({ ...t, magnet: t.hash ? `magnet:?xt=urn:btih:${t.hash}` : '', fit: episodeFit(`${t.desc} ${t.name}`, season, episode),
-                                                       isRDCached: !!t.cached }));
+                                                       isDebridCached: !!t.cached }));
     const ranked = rankTorrents(torrents);
     return { torrents, ranked, queue: buildPlayQueue(ranked) };
 }
@@ -58,22 +58,22 @@ test('episode fit: single episode, ranges, season packs, other episodes', () => 
     assert.strictEqual(episodeFit('Anything at all', null, null), 'exact', 'films always fit');
 });
 
-test('candidates: no sync actions, one entry per torrent, Real-Debrid kept with the AllDebrid link as alt', () => {
+test('candidates: no sync actions, one entry per torrent, the debrid service kept with the second debrid service link as alt', () => {
     const { torrents } = pipeline(raw);
     assert.strictEqual(raw.length, 71);
-    assert.ok(raw.some(isSyncEntry), 'the fixture has Comet Sync entries');
+    assert.ok(raw.some(isSyncEntry), 'the fixture has the stream resolver Sync entries');
     assert.ok(!torrents.some(isSyncEntry), 'sync entries are not streams');
-    assert.ok(!torrents.some(t => /^\[(AD|TB)/.test(t.name)), 'Real-Debrid is preferred for the same torrent');
+    assert.ok(!torrents.some(t => /^\[(AD|TB)/.test(t.name)), 'The debrid service is preferred for the same torrent');
     const withAlt = torrents.filter(t => t.alt);
     assert.ok(withAlt.length > 0 && withAlt.every(t => t.alt.provider === 'alldebrid' && t.alt.url && t.alt.url !== t.url),
-        'the AllDebrid link of the same torrent rides along as alt');
+        'the second debrid service link of the same torrent rides along as alt');
     const hashes = torrents.map(t => t.hash);
     assert.strictEqual(new Set(hashes).size, hashes.length, 'one entry per hash');
     assert.strictEqual(torrents.length, 23, '23 distinct torrents');
-    // a torrent listed both as [TORRENT🧲] and [RD…] keeps the Real-Debrid copy (it has a link)
+    // a torrent listed both as [TORRENT🧲] and [RD…] keeps the debrid service copy (it has a link)
     const ep = torrents.find(t => t.hash.startsWith('6c3fcaa6'));
     assert.ok(ep.url && ep.name.startsWith('[RD⚡]'));
-    assert.ok(ep.cached, "a Real-Debrid ⚡ counts as cached (v2.21.3 regression: it no longer did)");
+    assert.ok(ep.cached, "a debrid service ⚡ counts as cached (v2.21.3 regression: it no longer did)");
 });
 
 test('play queue: cached first, then single episodes, packs last; every entry has a link', () => {
@@ -135,16 +135,16 @@ test('Moments copy: only above 1080p; 720p before 480p; the same release group f
         ['u3', 'u2', 'u1'], 'same group (720p, then 480p), then others; never CAM or link-less');
 });
 
-test('IMDb id: an id given as one is used as is (no catalog or TMDB needed)', async () => {
-    const { imdbIdFor } = require('../src/realdebrid/search');
-    require.cache[require.resolve('../src/tmdb')] = { exports: new Proxy({}, { get: () => { throw new Error('catalog asked'); } }) };
+test('imdbId: an id given as one is used as is (no catalog or the online catalog needed)', async () => {
+    const { imdbIdFor } = require('../src/debrid/search');
+    require.cache[require.resolve('../src/catalog')] = { exports: new Proxy({}, { get: () => { throw new Error('catalog asked'); } }) };
     assert.strictEqual(await imdbIdFor('tt0133093', 'movie'), 'tt0133093');
     assert.strictEqual(await imdbIdFor('imdb:tt0944947', 'tv'), 'tt0944947');
-    delete require.cache[require.resolve('../src/tmdb')];
+    delete require.cache[require.resolve('../src/catalog')];
 });
 
-test('Comet config: the language requirement is cleared (untagged English releases were dropped), the rest kept', () => {
-    const { keepUntaggedReleases } = require('../src/realdebrid/client');
+test('Stream resolver config: the language requirement is cleared (untagged English releases were dropped), the rest kept', () => {
+    const { keepUntaggedReleases } = require('../src/debrid/client');
     const cfg = { maxResultsPerResolution: 0, debridServices: [{ service: 'realdebrid', apiKey: 'K'.repeat(52) }],
                   languages: { required: ['multi', 'en', 'fr'], allowed: ['en', 'fr'], exclude: [], preferred: ['multi', 'en', 'fr'] } };
     const base = `http://comet.test:5173/${Buffer.from(JSON.stringify(cfg)).toString('base64')}`;
@@ -160,14 +160,14 @@ test('Comet config: the language requirement is cleared (untagged English releas
     assert.strictEqual(keepUntaggedReleases('http://comet.test:5173/plain'), 'http://comet.test:5173/plain');
 });
 
-test('Comet status videos: "downloading" is told apart from a Real-Debrid refusal by its size', () => {
-    const { placeholderKind } = require('../src/realdebrid/stream');
+test('Stream resolver status videos: "downloading" is told apart from a debrid service refusal by its size', () => {
+    const { placeholderKind } = require('../src/debrid/stream');
     assert.strictEqual(placeholderKind(433923), 'notCachedYet');   // MEDIA_NOT_CACHED_YET.mp4
     assert.strictEqual(placeholderKind(410511), 'refused');        // UNAVAILABLE_FOR_LEGAL_REASONS.mp4 (infringing_file)
     assert.strictEqual(placeholderKind(421667), 'unknown');        // UNKNOWN.mp4: no wait
 });
 
-test('waiting for Real-Debrid: single episodes before packs, at most 2, never another episode or a link-less one', () => {
+test('waiting for the debrid service: single episodes before packs, at most 2, never another episode or a link-less one', () => {
     const { pickWaitSources } = require('../js/streaming/ranking');
     const src = (desc, fit, url = 'comet:/playback/x') => ({ desc, fit, url });
     const picked = pickWaitSources([src('pack', 'pack'), src('other', 'other'), src('e1', 'exact'), src('nolink', 'exact', null),
@@ -177,8 +177,8 @@ test('waiting for Real-Debrid: single episodes before packs, at most 2, never an
     assert.deepStrictEqual(pickWaitSources([]), []);
 });
 
-test('magnet for Deepbrid: the release name, several live trackers, never the dead coppersurfer one', () => {
-    const { magnetOf, PUBLIC_TRACKERS } = require('../src/realdebrid/search');
+test('magnet for Backup debrid: the release name, several live trackers, never the dead coppersurfer one', () => {
+    const { magnetOf, PUBLIC_TRACKERS } = require('../src/debrid/search');
     const m = magnetOf('68d3b43a6a628ba7b8f686d88462f37c674b0585', 'Family Guy S04E02 - Fast Times.avi');
     assert.ok(m.startsWith('magnet:?xt=urn:btih:68d3b43a6a628ba7b8f686d88462f37c674b0585&dn=Family%20Guy%20S04E02'));
     assert.strictEqual((m.match(/&tr=/g) || []).length, PUBLIC_TRACKERS.length);
@@ -186,10 +186,10 @@ test('magnet for Deepbrid: the release name, several live trackers, never the de
     assert.ok(new URLSearchParams(m.slice('magnet:?'.length)).getAll('tr').includes('udp://tracker.opentrackr.org:1337/announce'));
 });
 
-test('Deepbrid retry: with the torrent id of a download in progress, the magnet is never added again', async () => {
-    // Stub the network (src/realdebrid/proxy.js) before the Deepbrid client loads; no request leaves this process.
+test('The backup debrid retry: with the torrent id of a download in progress, the magnet is never added again', async () => {
+    // Stub the network (src/debrid/proxy.js) before the backup debrid client loads; no request leaves this process.
     const calls = [];
-    const proxyPath = require.resolve('../src/realdebrid/proxy');
+    const proxyPath = require.resolve('../src/debrid/proxy');
     const realProxy = require.cache[proxyPath];
     require.cache[proxyPath] = { id: proxyPath, filename: proxyPath, loaded: true, exports: {
         makeProxiedRequest: async (url, opts) => {
@@ -199,17 +199,17 @@ test('Deepbrid retry: with the torrent id of a download in progress, the magnet 
                 : { error: 0, link: 'https://dl/ep.mkv', filename: 'Show.S04E02.mkv', size: '350 MB' };
             return { ok: true, status: 200, json: async () => body };
         } } };
-    const clientPath = require.resolve('../src/deepbrid/client');
+    const clientPath = require.resolve('../src/debrid-backup/client');
     delete require.cache[clientPath];
     process.env.DEEPBRID_API_TOKEN = 'test-token';
     try {
-        const deepbrid = require('../src/deepbrid/client');
-        const retry = await deepbrid.unrestrictMagnet('magnet:?xt=urn:btih:abc', null, 'abc', null, 'T42');
+        const backupDebrid = require('../src/debrid-backup/client');
+        const retry = await backupDebrid.unrestrictMagnet('magnet:?xt=urn:btih:abc', null, 'abc', null, 'T42');
         assert.ok(retry.success && retry.torrentId === 'T42');
         assert.ok(!calls.some(c => c.includes('/torrents/add')), calls.join(', '));
         assert.ok(calls.some(c => c.includes('/torrents/info?id=T42')));
         calls.length = 0;
-        await deepbrid.unrestrictMagnet('magnet:?xt=urn:btih:def', null, 'def');
+        await backupDebrid.unrestrictMagnet('magnet:?xt=urn:btih:def', null, 'def');
         assert.strictEqual(calls[0], 'POST /torrents/add', 'a first try adds the magnet');
     } finally {
         delete process.env.DEEPBRID_API_TOKEN;
@@ -218,21 +218,21 @@ test('Deepbrid retry: with the torrent id of a download in progress, the magnet 
     }
 });
 
-test('Deepbrid: a single episode before a pack; a link-less manual pick wins', () => {
+test('Backup debrid: a single episode before a pack; a link-less manual pick wins', () => {
     const { ranked } = pipeline(raw);
-    assert.notStrictEqual(pickDeepbridSource(ranked).fit, 'pack');
+    assert.notStrictEqual(pickBackupDebridSource(ranked).fit, 'pack');
     const bare = { magnet: 'magnet:?xt=urn:btih:abc', hash: 'abc', url: null, desc: 'Show S01E01', fit: 'exact' };
-    assert.strictEqual(pickDeepbridSource(ranked, { pick: bare }), bare);
+    assert.strictEqual(pickBackupDebridSource(ranked, { pick: bare }), bare);
 });
 
-test("languages: Comet's flag line read; a French release ranks first under a French preference", () => {
-    const { streamLanguages } = require('../src/realdebrid/search');
+test("languages: the stream resolver's flag line read; a French release ranks first under a French preference", () => {
+    const { streamLanguages } = require('../src/debrid/search');
     assert.deepStrictEqual(streamLanguages('📄 Intouchables.2011.Rus.Fre.mkv\n⭐ BluRay\n💾 15.3 GB 🔎 BitMagnet\n🌎/🇫🇷/🇷🇺'), ['multi', 'fr', 'ru']);
     assert.deepStrictEqual(streamLanguages('📄 Intouchables (2011) FR [1080p]\n💾 2.2 GB\n🇫🇷'), ['fr']);
     assert.deepStrictEqual(streamLanguages('📄 A title with a flag 🇫🇷 in it\n💾 1 GB'), [], 'only a line of flags counts');
     assert.deepStrictEqual(streamLanguages('📄 no flags\n💾 1 GB'), []);
-    const fr = { quality: '1080p', desc: 'Intouchables (2011) FR [1080p] BluRay x264', type: 'Comet 1080p', size: '2.2 GB', languages: ['fr'] };
-    const en = { quality: '1080p', desc: 'The Intouchables 2011 1080p BluRay x264', type: 'Comet 1080p', size: '2.2 GB', languages: ['en'] };
+    const fr = { quality: '1080p', desc: 'Intouchables (2011) FR [1080p] BluRay x264', type: 'The stream resolver 1080p', size: '2.2 GB', languages: ['fr'] };
+    const en = { quality: '1080p', desc: 'The Intouchables 2011 1080p BluRay x264', type: 'The stream resolver 1080p', size: '2.2 GB', languages: ['en'] };
     const before = window.appSettings.streamLang;
     try {
         window.appSettings.streamLang = 'fr';
@@ -242,42 +242,42 @@ test("languages: Comet's flag line read; a French release ranks first under a Fr
     } finally { window.appSettings.streamLang = before; }
 });
 
-test('candidates: a service Comet reports lapsed ([❌] alldebrid) is dropped, alt included; TorBox always', () => {
-    const { lapsedProviders, isErrorEntry } = require('../src/realdebrid/candidates');
+test('candidates: a service the stream resolver reports lapsed ([❌] alldebrid) is dropped, alt included; the debrid service always', () => {
+    const { lapsedProviders, isErrorEntry } = require('../src/debrid/candidates');
     const lapsedNote = { name: '[❌] alldebrid', desc: 'alldebrid: No active subscription.', url: 'https://example.invalid' };
     assert.ok(isErrorEntry(lapsedNote));
     assert.deepStrictEqual([...lapsedProviders([lapsedNote])], ['alldebrid']);
     const torrents = filterAndDedupe([lapsedNote, ...raw]);
     assert.ok(!torrents.some(isErrorEntry), 'the error entry is not a stream');
-    assert.ok(!torrents.some(t => t.alt || /^\[AD/.test(t.name)), 'no AllDebrid link at all while it is lapsed');
-    const tb = filterAndDedupe([{ name: '[TB⬇️] Comet 1080p', desc: 'x', hash: 'f'.repeat(40), url: 'https://example.invalid/tb' }]);
+    assert.ok(!torrents.some(t => t.alt || /^\[AD/.test(t.name)), 'no second debrid service link at all while it is lapsed');
+    const tb = filterAndDedupe([{ name: '[TB⬇️] the stream resolver 1080p', desc: 'x', hash: 'f'.repeat(40), url: 'https://example.invalid/tb' }]);
     assert.strictEqual(tb.length, 0);
 });
 
-test('candidates: an AllDebrid cached link wins over an uncached Real-Debrid one, RD kept as alt', () => {
+test('candidates: a second debrid service cached link wins over an uncached the debrid service one, RD kept as alt', () => {
     const h = 'a'.repeat(40);
     const [t] = filterAndDedupe([
-        { name: '[RD⬇️] Comet 1080p', desc: 'Film.2019.1080p', hash: h, url: 'https://example.invalid/rd', cached: false },
-        { name: '[AD⚡] Comet 1080p', desc: 'Film.2019.1080p', hash: h, url: 'https://example.invalid/ad', cached: true },
+        { name: '[RD⬇️] the stream resolver 1080p', desc: 'Film.2019.1080p', hash: h, url: 'https://example.invalid/rd', cached: false },
+        { name: '[AD⚡] the stream resolver 1080p', desc: 'Film.2019.1080p', hash: h, url: 'https://example.invalid/ad', cached: true },
     ]);
     assert.strictEqual(t.provider, 'alldebrid');
     assert.strictEqual(t.alt.provider, 'realdebrid');
 });
 
-test("cache flag: a Real-Debrid ⚡ and an AllDebrid ⚡ both count", () => {
-    const { isCometCached } = require('../src/realdebrid/search');
-    const { cacheFlagMeaningful } = require('../src/realdebrid/candidates');
+test("cache flag: a debrid service ⚡ and a second debrid service ⚡ both count", () => {
+    const { isResolverCached } = require('../src/debrid/search');
+    const { cacheFlagMeaningful } = require('../src/debrid/candidates');
     assert.strictEqual(cacheFlagMeaningful('realdebrid'), true);
     assert.strictEqual(cacheFlagMeaningful('alldebrid'), true);
-    assert.strictEqual(isCometCached({ name: '[RD⚡] Comet 1080p', url: 'https://example.invalid/rd' }), true);
-    assert.strictEqual(isCometCached({ name: '[RD⬇️] Comet 1080p', url: 'https://example.invalid/rd' }), false);
-    assert.strictEqual(isCometCached({ name: '[AD⚡] Comet 1080p', url: 'https://example.invalid/ad' }), true);
-    assert.strictEqual(isCometCached({ name: '[AD⚡] Comet 1080p' }), false, 'no link, not playable');
-    // both flagged: the Real-Debrid copy is tried first, the AllDebrid link rides along as alt
+    assert.strictEqual(isResolverCached({ name: '[RD⚡] the stream resolver 1080p', url: 'https://example.invalid/rd' }), true);
+    assert.strictEqual(isResolverCached({ name: '[RD⬇️] the stream resolver 1080p', url: 'https://example.invalid/rd' }), false);
+    assert.strictEqual(isResolverCached({ name: '[AD⚡] the stream resolver 1080p', url: 'https://example.invalid/ad' }), true);
+    assert.strictEqual(isResolverCached({ name: '[AD⚡] the stream resolver 1080p' }), false, 'no link, not playable');
+    // both flagged: the debrid service copy is tried first, the second debrid service link rides along as alt
     const h = 'b'.repeat(40);
     const [t] = filterAndDedupe([
-        { name: '[RD⚡] Comet 1080p', desc: 'Film.2019.1080p', hash: h, url: 'https://example.invalid/rd', cached: true },
-        { name: '[AD⚡] Comet 1080p', desc: 'Film.2019.1080p', hash: h, url: 'https://example.invalid/ad', cached: true },
+        { name: '[RD⚡] the stream resolver 1080p', desc: 'Film.2019.1080p', hash: h, url: 'https://example.invalid/rd', cached: true },
+        { name: '[AD⚡] the stream resolver 1080p', desc: 'Film.2019.1080p', hash: h, url: 'https://example.invalid/ad', cached: true },
     ]);
     assert.strictEqual(t.provider, 'realdebrid');
     assert.strictEqual(t.cached, true);
@@ -286,7 +286,7 @@ test("cache flag: a Real-Debrid ⚡ and an AllDebrid ⚡ both count", () => {
 });
 
 // Size ratio (Wed 16 Dec 2026): the Spider-Man case, a 43 GB 4K remux against a 1.4 GB 720p
-const film = (desc, size, extra = {}) => ({ desc, size, url: `https://example.invalid/${desc}`, isRDCached: true, cached: true, fit: 'exact', ...extra });
+const film = (desc, size, extra = {}) => ({ desc, size, url: `https://example.invalid/${desc}`, isDebridCached: true, cached: true, fit: 'exact', ...extra });
 
 test('size ratio: a copy over 5x lighter (720p or better) goes first, the heavy one stays as fallback', () => {
     const big = film('Spider-Man.Brand.New.Day.2026.2160p.iT.WEB-DL.DV.HDR10+.Atmos.H265-BTM', '43 GB');
@@ -303,7 +303,7 @@ test('size ratio: under 5x, or a lighter copy below 720p, keeps the ranked order
 
 test('size ratio: never trades for an uncached, worse-language or season-pack copy', () => {
     const big = film('Film.2024.2160p.WEB-DL.x265', '40 GB');
-    assert.strictEqual(rankTorrents([big, film('Film.2024.720p.WEB-DL.x265', '1.5 GB', { isRDCached: false, cached: false })])[0], big, 'uncached');
+    assert.strictEqual(rankTorrents([big, film('Film.2024.720p.WEB-DL.x265', '1.5 GB', { isDebridCached: false, cached: false })])[0], big, 'uncached');
     assert.strictEqual(rankTorrents([big, film('Film.2024.720p.WEB-DL.RUSSIAN.x265', '1.5 GB')])[0], big, 'a foreign dub');
     const ep = film('Show.S01E01.2160p.WEB-DL.x265', '12 GB');
     assert.strictEqual(rankTorrents([ep, film('Show.S01.720p.WEB-DL.x265', '2 GB', { fit: 'pack' })])[0], ep, 'a pack');
@@ -325,10 +325,10 @@ test('another quality: opened directly where it is, searched once when unknown, 
             _activeStreamLabel: '1080p', qualityLabelOf: t => t.quality, qualityToHeight: q => parseInt(q, 10), showToast() { },
             playStream: (url) => calls.push(`play ${url} at ${window._resumePosAfterSwitch}`),
             electronAPI: { searchTorrents: async () => { calls.push('search'); return { success: true, torrents: [src('1080p', 'a'), src('720p', 'b')] }; },
-                streamRDTorrent: async ({ url }) => (opens(url) ? { success: true, streamUrl: `${url}/file` } : { success: false }) },
+                streamDebridTorrent: async ({ url }) => (opens(url) ? { success: true, streamUrl: `${url}/file` } : { success: false }) },
         });
         global.el = () => ({ currentTime: 321 });
-        const code = require('fs').readFileSync(path.join(__dirname, '..', 'js', 'streaming', 'rd-flow.js'), 'utf8');
+        const code = require('fs').readFileSync(path.join(__dirname, '..', 'js', 'streaming', 'stream-flow.js'), 'utf8');
         new Function('rankTorrents', code)(rankTorrents);
         window.findOtherSources = () => calls.push('list');
     };

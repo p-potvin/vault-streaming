@@ -133,12 +133,12 @@ function posterFor(history, given, existing, item) {
     return other ? realPoster(other.poster) : null;
 }
 
-// Stream links are kept without their Comet config (the debrid keys): "comet:/playback/…" (realdebrid/client.js).
+// Stream links are kept without their stream resolver config (the debrid keys): "comet:/playback/…" (debrid/client.js).
 function withoutSecrets(item) {
-    const { cometPath } = require('./realdebrid/client');
+    const { resolverPath } = require('./debrid/client');
     const out = { ...item };
-    if (out.streamUrl) out.streamUrl = cometPath(out.streamUrl);
-    if (out.lastSource && out.lastSource.url) out.lastSource = { ...out.lastSource, url: cometPath(out.lastSource.url) };
+    if (out.streamUrl) out.streamUrl = resolverPath(out.streamUrl);
+    if (out.lastSource && out.lastSource.url) out.lastSource = { ...out.lastSource, url: resolverPath(out.lastSource.url) };
     return out;
 }
 

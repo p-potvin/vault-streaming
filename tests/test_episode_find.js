@@ -17,7 +17,7 @@ global.fetch = async (url) => {
 const raggae = require('../src/raggae');
 
 (async () => {
-    // the card's TMDB id -> the catalog item -> its episodes; stills asked at w300
+    // the card's tmdbId -> the catalog item -> its episodes; stills asked at w300
     answer = (u) => {
         if (u.pathname === '/v1/catalog/xref/tmdb/tv/1396') return { catalog_id: 'imdb:tt0903747' };
         if (u.pathname === '/v1/pictures/episodes/imdb:tt0903747') {
@@ -41,13 +41,13 @@ const raggae = require('../src/raggae');
     assert.strictEqual(res.hits[0].airDate, '2009-05-03');
     assert.strictEqual(res.hits[1].still, null);
 
-    // web / iOS clients get the still through web/server.js's /api/img (the gateway's kept copy), never from TMDB
+    // web / iOS clients get the still through web/server.js's /api/img (the gateway's kept copy), never from the online catalog
     const { toWebLinks } = require('../src/image-links');
     const web = JSON.parse(toWebLinks(JSON.stringify(res)));
     assert.strictEqual(web.hits[0].still,
         `/api/img?u=${encodeURIComponent('https://image.tmdb.org/t/p/w300/abc.jpg')}`);
 
-    // the card's own catalog id goes straight to the route; an IMDb id is the last guess
+    // the card's own catalog id goes straight to the route; an imdbId is the last guess
     calls.length = 0;
     await raggae.episodesByScene({ catalogId: 'imdb:tt0903747', tmdbId: '1396', query: 'boat' });
     assert.deepStrictEqual(calls.map(c => c.pathname), ['/v1/pictures/episodes/imdb:tt0903747']);

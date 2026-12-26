@@ -34,7 +34,7 @@
   --vault-signal-alert: #FF6B7A;
   --vs-my-rating: var(--vault-signal-online);
   --vs-people-director: var(--vault-signal-warning);   /* the details modal's names: director / creators */
-  --vs-people-cast: var(--vault-signal-sync);          /* ...and actors */   /* the user's own score: never the accent IMDb's badge uses */
+  --vs-people-cast: var(--vault-signal-sync);          /* ...and actors */   /* the user's own score: never the accent the public rating's badge uses */
 
   /* Fallback map pointing to Warm state by default */
   --vault-ink: #161320;
@@ -272,7 +272,7 @@ select:focus-visible {
 }
 
 /* A field inside a box of its own (icon, clear button): the box shows it */
-.tmdb-search-wrapper > input:focus-visible,
+.catalog-search-wrapper > input:focus-visible,
 .ask-wrapper > input:focus-visible,
 .people-search input:focus-visible,
 .pill-tag-container input:focus-visible {
@@ -312,14 +312,14 @@ button:disabled {
   position: relative;
 }
 
-/* Streaming tab: edge-to-edge container. The TMDB browser owns its own
+/* Streaming tab: edge-to-edge container. The online catalog browser owns its own
    internal padding/scroll; main-area padding would just create an inset. */
 body.tab-streaming-active .main-area {
   padding: 0;
   overflow: hidden;
 }
 
-body.tab-streaming-active #tmdb-container {
+body.tab-streaming-active #catalog-container {
   height: 100%;
   width: 100%;
 }
@@ -622,7 +622,7 @@ body.tab-streaming-active #tmdb-container {
 }
 
 /* Movies/Series Tab Smaller Cards & Premium Netflix-Style Hover */
-.tmdb-grid {
+.catalog-grid {
   /* Larger min width pushes most viewports to 8 columns (was ~9-10 at 130px).
      Bigger row-gap gives the hover popup breathing room. */
   grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)) !important;
@@ -633,7 +633,7 @@ body.tab-streaming-active #tmdb-container {
   padding: 14px 25px !important;
 }
 
-.tmdb-movie-card {
+.catalog-movie-card {
   position: relative;
   transition: transform 0.45s cubic-bezier(0.25, 0.8, 0.25, 1), box-shadow 0.45s ease, border-color 0.45s ease, background-color 0.45s ease !important;
   padding: 0 !important;
@@ -645,7 +645,7 @@ body.tab-streaming-active #tmdb-container {
 /* Only where a pointer can hover: on a touch screen iOS applies :hover on the first tap, and since the overview's
    display changes with it, that first tap only enlarged the card and a second one opened the details. */
 @media (hover: hover) and (pointer: fine) {
-.tmdb-movie-card:hover {
+.catalog-movie-card:hover {
   transform: scale(1.15) translateY(-8px) !important;
   z-index: 50;
   box-shadow: 0 16px 36px rgba(0, 0, 0, 0.6) !important;
@@ -654,7 +654,7 @@ body.tab-streaming-active #tmdb-container {
 }
 }
 
-.tmdb-movie-card .overview-text {
+.catalog-movie-card .overview-text {
   display: none;
   opacity: 0;
   overflow: hidden;
@@ -666,7 +666,7 @@ body.tab-streaming-active #tmdb-container {
 }
 
 @media (hover: hover) and (pointer: fine) {
-.tmdb-movie-card:hover .overview-text {
+.catalog-movie-card:hover .overview-text {
   display: -webkit-box;
   opacity: 0.9;
   margin-top: 8px;

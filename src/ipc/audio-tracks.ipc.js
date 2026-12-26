@@ -121,7 +121,7 @@ function ffprobePath() {
     return utils.getFFprobePath();
 }
 
-// Strip the Comet base64 config segment (it embeds the debrid API keys).
+// Strip the stream resolver base64 config segment (it embeds the debrid API keys).
 function redact(u) {
     return String(u || '').replace(/\/eyJ[^/\s]+/, '/<config>');
 }

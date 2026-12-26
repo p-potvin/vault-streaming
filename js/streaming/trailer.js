@@ -24,11 +24,11 @@ async function _fetchAndInjectTrailer(tmdbId, mediaType) {
     if (loadingEl) loadingEl.style.display = 'flex';
 
     try {
-        // One call: the trailer's YouTube id and its local copy (src/trailers.js). KinoCheck / TMDB are asked and
-        // YouTube is downloaded only the first time a title is opened; after that this is a disk lookup.
+        // One call: the trailer's the video site id and its local copy (src/trailers.js). The trailer source / the online catalog are asked and
+        // The video site is downloaded only the first time a title is opened; after that this is a disk lookup.
         const titleEl0 = el('streaming-details-title');
         const res = (window.electronAPI && window.electronAPI.getTrailer)
-            ? await window.electronAPI.getTrailer({ id: tmdbId, mediaType, language: window.tmdbLanguage(),
+            ? await window.electronAPI.getTrailer({ id: tmdbId, mediaType, language: window.catalogLanguage(),
                                                     title: titleEl0 ? titleEl0.textContent : '' })
             : null;
         const trailerKey = res && res.key;
@@ -42,7 +42,6 @@ async function _fetchAndInjectTrailer(tmdbId, mediaType) {
             return;
         }
 
-        window._currentTrailerKey = trailerKey;
 
         const btnTrailer = el('btn-watch-trailer-browser');
 
@@ -207,9 +206,9 @@ async function _fetchAndInjectTrailer(tmdbId, mediaType) {
                 window.removeEventListener('message', window._ytTrailerListener);
             }
             const showFallback = (reason) => {
-                console.error('[streaming] YouTube embed unplayable:', reason);
+                console.error('[streaming] trailer embed unplayable:', reason);
                 if (loadingEl) loadingEl.style.display = 'none';
-                // Show the trailer's own YouTube thumbnail with an explicit cue
+                // Show the trailer's own video site thumbnail with an explicit cue
                 // rather than collapsing to an empty box — a blank panel reads as
                 // a broken app, when in fact the video simply refuses embedding.
                 const t = (window.translations && window.translations[window.currentLang]) || {};
@@ -223,7 +222,7 @@ async function _fetchAndInjectTrailer(tmdbId, mediaType) {
                           ${window.escapeHtml(t.trailerUnavailable || 'Trailer cannot play here')}
                         </div>
                         <div style="font-size:11.5px; color:#bbb; max-width:320px; line-height:1.45;">
-                          ${window.escapeHtml(t.trailerUnavailableHint || 'The channel blocks embedded playback. Use "Watch Trailer on YouTube" to open it in your browser.')}
+                          ${window.escapeHtml(t.trailerUnavailableHint || 'The channel blocks embedded playback. Use "Watch Trailer in Browser" to open it in your browser.')}
                         </div>
                       </div>
                     </div>`;
@@ -240,11 +239,6 @@ async function _fetchAndInjectTrailer(tmdbId, mediaType) {
 
             iframeWrapper.style.display = 'block';
         }
-
-        // Re-draw badges with the newly active trailer key
-        const titleEl = el('streaming-details-title');
-        const title = titleEl ? titleEl.textContent : '';
-        _populateExternalBadges(title, tmdbId, mediaType, trailerKey);
     } catch (e) {
         // Trailers are optional — fail silently
         console.warn('[streaming] Failed to fetch trailer:', e.message);
@@ -276,8 +270,8 @@ window.canPlayAv1 = function () {
     return window._vwAv1;
 };
 
-/** Seconds to start a trailer at: KinoCheck trailers open on a ~3 s channel bumper, skipped unless the user turned
- *  that off (Settings, "Skip KinoCheck intro"; on by default). `res.provider` comes from the trailer index. */
+/** Seconds to start a trailer at: trailer source trailers open on a ~3 s channel bumper, skipped unless the user turned
+ *  that off (Settings, "Skip Trailer Intro"; on by default). `res.provider` comes from the trailer index. */
 window.trailerStartAt = function (res) {
     const skip = !(window.appSettings && window.appSettings.trailerSkipIntro === false);
     return skip && res && res.provider === 'kinocheck' ? 3 : 0;

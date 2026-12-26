@@ -13,7 +13,7 @@
     touch-action: pan-y;
   }
 
-  #app-container, .main-layout, .content-area, .tmdb-container {
+  #app-container, .main-layout, .content-area, .catalog-container {
     overflow-x: hidden !important;
     width: 100% !important;
     max-width: 100vw !important;
@@ -60,7 +60,7 @@
     align-items: center !important;
   }
 
-  .tmdb-search-wrapper {
+  .catalog-search-wrapper {
     flex: 1 1 auto !important;
     position: relative !important;
     display: flex !important;
@@ -68,7 +68,7 @@
     width: 100% !important;
   }
 
-  .tmdb-search-input {
+  .catalog-search-input {
     width: 100% !important;
     height: 38px !important;
     font-size: 14px !important;
@@ -80,7 +80,7 @@
     box-sizing: border-box !important;
     -webkit-appearance: none !important;
   }
-  .tmdb-search-input:focus {
+  .catalog-search-input:focus {
     border-color: var(--vault-accent) !important;
     background: rgba(255, 255, 255, 0.12) !important;
     outline: none !important;
@@ -112,7 +112,7 @@
     line-height: 1 !important;
   }
 
-  .tmdb-search-btn {
+  .catalog-search-btn {
     height: 38px !important;
     padding: 0 12px !important;
     font-size: 12px !important;
@@ -121,7 +121,7 @@
     flex-shrink: 0 !important;
   }
 
-  .tmdb-advanced-toggle {
+  .catalog-advanced-toggle {
     height: 38px !important;
     padding: 0 10px !important;
     font-size: 11px !important;
@@ -175,7 +175,7 @@
   /* (no display here: the tabs hide the grids they are not on with an inline display:none, which a
      display:grid !important beat — Library and History then showed under Discover) */
   /* columns: 2 on a phone, more on a tablet (the rules after this block) */
-  .tmdb-grid, #library-grid, #history-grid {
+  .catalog-grid, #library-grid, #history-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 12px !important;
     padding: 12px 14px calc(76px + env(safe-area-inset-bottom, 0px)) 14px !important;
@@ -183,7 +183,7 @@
     box-sizing: border-box !important;
   }
 
-  .tmdb-grid .file-card, #library-grid .file-card, #history-grid .file-card {
+  .catalog-grid .file-card, #library-grid .file-card, #history-grid .file-card {
     max-width: 100% !important;
     width: 100% !important;
     border-radius: 12px !important;
@@ -196,12 +196,12 @@
     transition: transform 0.15s ease, box-shadow 0.15s ease !important;
   }
 
-  .tmdb-grid .file-card:active, .card-touch-active {
+  .catalog-grid .file-card:active, .card-touch-active {
     transform: scale(0.96) !important;
     box-shadow: 0 0 16px rgba(176, 124, 255, 0.4) !important;
   }
 
-  .tmdb-movie-card .thumbnail-container {
+  .catalog-movie-card .thumbnail-container {
     height: auto !important;
     aspect-ratio: 2 / 3;
     border-radius: 10px 10px 0 0 !important;
@@ -221,18 +221,18 @@
 /* Tablets (a touch screen wider than a phone): poster columns as on the desktop app, 3 on an iPad mini held upright,
    4 on an iPad held upright, 5 held sideways (the 2 phone columns made each poster most of a screen tall). */
 @media (pointer: coarse) and (min-width: 600px) {
-  .tmdb-grid, #library-grid, #history-grid {
+  .catalog-grid, #library-grid, #history-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
     gap: 16px !important;
   }
 }
 @media (pointer: coarse) and (min-width: 769px) {
-  .tmdb-grid, #library-grid, #history-grid {
+  .catalog-grid, #library-grid, #history-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
   }
 }
 @media (pointer: coarse) and (min-width: 1100px) {
-  .tmdb-grid, #library-grid, #history-grid {
+  .catalog-grid, #library-grid, #history-grid {
     grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
   }
 }
@@ -405,13 +405,13 @@
     flex-wrap: wrap !important;
     row-gap: 8px !important;
   }
-  .tmdb-search-wrapper {
+  .catalog-search-wrapper {
     flex: 1 1 100% !important;
     min-width: 0 !important;
     max-width: none !important;
   }
-  .tmdb-search-btn,
-  .tmdb-advanced-toggle {
+  .catalog-search-btn,
+  .catalog-advanced-toggle {
     flex: 1 1 0 !important;
   }
 
@@ -552,11 +552,11 @@
   #episodes-panel {
     width: 100% !important;
   }
-  #rd-stream-dialog,
-  #rd-stream-dialog.list-open {
+  #stream-dialog,
+  #stream-dialog.list-open {
     width: min(540px, calc(100vw - 24px)) !important;
   }
-  #rd-stream-dialog:not(.list-open) {
+  #stream-dialog:not(.list-open) {
     width: min(320px, calc(100vw - 24px)) !important;
   }
 }
@@ -763,7 +763,7 @@ html body.is-mobile.vw-player-open {
   overscroll-behavior: none;
 }
 /* the grids scroll inside their own containers, not the page: those stop too (their scroll position is kept) */
-html body.is-mobile.vw-player-open .tmdb-container,
+html body.is-mobile.vw-player-open .catalog-container,
 html body.is-mobile.vw-player-open .content-area,
 html body.is-mobile.vw-player-open .main-layout {
   overflow: hidden !important;

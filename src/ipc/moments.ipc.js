@@ -18,9 +18,9 @@ function episodeSuffix(season, episode) {
     return `:s${String(s).padStart(2, '0')}e${String(e).padStart(2, '0')}`;
 }
 
-/** The catalog id behind the renderer's id (a TMDB id, tt…, or a catalog id), or null. */
+/** The catalog id behind the renderer's id (a tmdbId, tt…, or a catalog id), or null. */
 async function catalogIdFor(id, category) {
-    const { findCatalogItem } = require('../tmdb');
+    const { findCatalogItem } = require('../catalog');
     const item = await findCatalogItem(id, category, false).catch(() => null);
     if (item && item.catalog_id) return item.catalog_id;
     const sid = String(id || '');

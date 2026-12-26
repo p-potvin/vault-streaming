@@ -21,16 +21,16 @@ async function verifyLivePlayback() {
     const healthData2 = await healthRes2.json();
     assert.equal(healthData2.channels, healthData.channels, 'IPC channels must persist consistently across calls');
 
-    // 2. Fetch a real stream from Comet
-    const { COMET_STREAM_BASE } = require('../src/realdebrid/client');
-    const cometQueryUrl = `${COMET_STREAM_BASE}/stream/movie/tt6386748.json`;
-    console.log('[Comet] Fetching real stream for verification from:', cometQueryUrl.replace(/\/eyJ[^/]+/, '/<config>'));
-    const cometRes = await fetch(cometQueryUrl);
-    const cometData = await cometRes.json();
-    assert.ok(Array.isArray(cometData.streams) && cometData.streams.length > 0, 'Comet must return stream results');
+    // 2. Fetch a real stream from the stream resolver
+    const { COMET_STREAM_BASE } = require('../src/debrid/client');
+    const resolverQueryUrl = `${COMET_STREAM_BASE}/stream/movie/tt6386748.json`;
+    console.log('[Resolver] Fetching real stream for verification from:', resolverQueryUrl.replace(/\/eyJ[^/]+/, '/<config>'));
+    const resolverRes = await fetch(resolverQueryUrl);
+    const resolverData = await resolverRes.json();
+    assert.ok(Array.isArray(resolverData.streams) && resolverData.streams.length > 0, 'The stream resolver must return stream results');
     
     // Pick the 1080p stream
-    const targetStream = cometData.streams.find(s => s.url && s.name.includes('1080p')) || cometData.streams.find(s => s.url);
+    const targetStream = resolverData.streams.find(s => s.url && s.name.includes('1080p')) || resolverData.streams.find(s => s.url);
     assert.ok(targetStream && targetStream.url, 'Valid playable stream must exist');
     console.log(`[PASS] Selected real stream: ${targetStream.name}`);
 

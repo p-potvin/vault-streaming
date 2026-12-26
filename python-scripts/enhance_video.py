@@ -1,8 +1,8 @@
-"""Enhance Video — RTX VSR upscaling.
+"""Enhance Video — AI upscaling upscaling.
 
 Backs the "Enhance Video 🪄" context-menu action and nothing else.
 
-The upscaling itself lives in ``rtx_vsr_stream.py``, which owns the NVIDIA VFX
+The upscaling itself lives in ``upscale_stream.py``, which owns the NVIDIA VFX
 pipeline and is also used for live streaming. This script is the enhancement
 *action*: it resolves the output path, honours ``--output`` and
 ``--skip-existing``, translates the VSR log into the progress protocol the app
@@ -31,7 +31,7 @@ from vw_media.progress import emit_status, log, report_progress      # noqa: E40
 
 ACTION = "video"
 
-VSR_SCRIPT = os.path.join(_SCRIPT_DIR, "rtx_vsr_stream.py")
+VSR_SCRIPT = os.path.join(_SCRIPT_DIR, "upscale_stream.py")
 
 _FRAME_RE = re.compile(r"Processed (\d+) frames")
 
@@ -103,7 +103,7 @@ def run_vsr(source_path, temp_output_path, args, total_frames):
 
     if process.returncode != 0:
         print("".join(tail))
-        raise RuntimeError(f"RTX VSR upscaling failed with exit code {process.returncode}")
+        raise RuntimeError(f"AI upscaling upscaling failed with exit code {process.returncode}")
 
 
 def process_one(video_path, args, output_path):
@@ -121,14 +121,14 @@ def process_one(video_path, args, output_path):
     try:
         source_path = enhanced.resolve_source(video_path, output_path, temp_dir)
 
-        # rtx_vsr_stream does its own atomic .tmp write, so it lands on
+        # upscale_stream does its own atomic .tmp write, so it lands on
         # temp_output_path; we then promote that to the real output. The extra
         # hop is what lets us stack onto an existing enhanced copy without the
         # VSR pass ever reading and writing the same file.
         run_vsr(source_path, temp_output_path, args, total_frames)
 
         if not os.path.exists(temp_output_path):
-            raise RuntimeError("RTX VSR reported success but produced no output file")
+            raise RuntimeError("AI upscaling reported success but produced no output file")
         enhanced.promote(temp_output_path, output_path)
 
         report_progress(97, "Recording enhancement state...")
@@ -147,7 +147,7 @@ def process_one(video_path, args, output_path):
 
 
 def main():
-    parser = cli.build_parser("Enhance video: RTX VSR upscaling", ACTION)
+    parser = cli.build_parser("Enhance video: AI upscaling upscaling", ACTION)
     parser.add_argument("--quality", default="HIGH", choices=["LOW", "MEDIUM", "HIGH", "ULTRA"],
                         help="VSR quality level (default: HIGH)")
     parser.add_argument("--scale", type=float, default=2.0,

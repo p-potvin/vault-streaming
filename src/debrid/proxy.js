@@ -1,4 +1,4 @@
-// src/realdebrid/proxy.js - HTTP CONNECT proxy tunnelling and proxied file downloader
+// src/debrid/proxy.js - HTTP CONNECT proxy tunnelling and proxied file downloader
 const fs = require("fs");
 const http = require("http");
 const https = require("https");
@@ -21,7 +21,7 @@ function parseProxyString(proxyStr) {
         }
         return { host, port, authHeader };
     } catch (e) {
-        console.error('[Real-Debrid] Failed to parse proxy string:', proxyStr, e);
+        console.error('[Debrid] Failed to parse proxy string:', proxyStr, e);
         return null;
     }
 }

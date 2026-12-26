@@ -83,8 +83,8 @@ def dbg(msg):
 
 def redact(value):
     """
-    Strip the Comet base64 config segment from a URL before logging — it embeds
-    the AllDebrid / TorBox / Real-Debrid API keys.
+    Strip the stream resolver base64 config segment from a URL before logging — it embeds
+    the second debrid service / the debrid service / Debrid API keys.
     """
     import re
     return re.sub(r"/eyJ[^/\s]+", "/<config>", str(value))
