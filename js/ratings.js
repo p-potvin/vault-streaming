@@ -33,7 +33,7 @@
 
     function star(size, fill) {
         return window.icons
-            ? window.icons.star('', `width:${size}px;height:${size}px;vertical-align:middle;`, fill ? 'currentColor' : 'none', 'currentColor')
+            ? window.icons[fill ? 'starFilled' : 'star']('', `width:${size}px;height:${size}px;vertical-align:middle;`)
             : '★';
     }
 

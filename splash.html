@@ -7,12 +7,12 @@
 <body>
   <div class="card">
     <img class="logo" src="public/vault-streaming-drawn-logo.png" alt="Vault Streaming">
-    <div class="name">Vault<span>Streaming</span></div>
+    <div class="name">Vault Streaming</div>
     <div class="bar"></div>
     <div class="status" id="status">Initializing…</div>
   </div>
   <script>
-    const msgs = ['Initializing…', 'Connecting to the stream resolver…', 'Loading your library…', 'Warming AI models…', 'Fetching from the online catalog…'];
+    const msgs = ['Initializing…', 'Connecting to the stream resolver…', 'Loading your library…', 'Fetching from the online catalog…'];
     let i = 0;
     const el = document.getElementById('status');
     setInterval(() => { i = (i + 1) % msgs.length; el.textContent = msgs[i]; }, 550);

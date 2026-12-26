@@ -24,15 +24,15 @@ window.switchStreamingSubtab = function (subtab) {
             // Clean underline tab: accent text + subtle tint + accent underline
             // (replaces the heavy solid-purple fill).
             pill.classList.add('active');
-            pill.style.background = 'rgba(176, 124, 255, 0.12)';
-            pill.style.color = 'var(--vault-accent)';
+            pill.style.background = 'var(--vwr-violet-soft)';
+            pill.style.color = 'var(--vwr-violet)';
             pill.style.border = 'none';
-            pill.style.borderBottom = '2px solid var(--vault-accent)';
+            pill.style.borderBottom = '2px solid var(--vwr-violet)';
             pill.style.opacity = '1';
         } else {
             pill.classList.remove('active');
             pill.style.background = 'transparent';
-            pill.style.color = 'var(--vault-slate)';
+            pill.style.color = 'var(--vwr-muted)';
             pill.style.border = 'none';
             pill.style.borderBottom = '2px solid transparent';
             pill.style.opacity = '1';

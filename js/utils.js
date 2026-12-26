@@ -45,14 +45,14 @@ function showClipboardNotification(message) {
   pill.style.bottom = '40px';
   pill.style.left = '50%';
   pill.style.transform = 'translateX(-50%) translateY(20px)';
-  pill.style.background = 'linear-gradient(135deg, #10b981, #059669)'; // Beautiful emerald/green gradient
-  pill.style.color = '#ffffff';
+  pill.style.background = 'linear-gradient(135deg, var(--vwr-success), var(--vwr-violet))'; // Beautiful emerald/green gradient
+  pill.style.color = 'var(--vwr-title)';
   pill.style.padding = '8px 16px';
   pill.style.borderRadius = '20px';
   pill.style.fontSize = '12px';
   pill.style.fontWeight = '700';
-  pill.style.fontFamily = 'var(--font-mono)';
-  pill.style.boxShadow = '0 8px 24px rgba(16, 185, 129, 0.4)';
+  pill.style.fontFamily = 'var(--vwr-font-text)';
+  pill.style.boxShadow = 'var(--vwr-shadow)';
   pill.style.zIndex = '99999';
   pill.style.opacity = '0';
   pill.style.transition = 'all 0.5s cubic-bezier(0.16, 1, 0.3, 1)';
@@ -62,7 +62,7 @@ function showClipboardNotification(message) {
   pill.style.gap = '8px';
 
   pill.innerHTML = `
-    ${window.icons ? window.icons.checkmark('', 'width: 14px; height: 14px; stroke-width: 3;') : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="width: 14px; height: 14px;"><polyline points="20 6 9 17 4 12"></polyline></svg>'}
+    ${window.icons ? window.icons.checkmark('', 'width: 14px; height: 14px; ') : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="width: 14px; height: 14px;"><polyline points="20 6 9 17 4 12"></polyline></svg>'}
     <span>${message}</span>
   `;
 
@@ -268,7 +268,7 @@ function showConfirmDialog(message, title) {
       backdrop.style.left = '0';
       backdrop.style.width = '100vw';
       backdrop.style.height = '100vh';
-      backdrop.style.background = 'rgba(0, 0, 0, 0.4)';
+      backdrop.style.background = 'var(--vwr-scrim)';
       backdrop.style.backdropFilter = 'blur(2px)';
       backdrop.style.zIndex = '3050';
       document.body.appendChild(backdrop);
@@ -294,15 +294,13 @@ function showConfirmDialog(message, title) {
 function createFolderChooserEmptyState(message, onChoose) {
   const wrap = document.createElement('div');
   wrap.className = 'empty-state';
-  wrap.style.cssText = 'padding: 60px 24px; text-align: center; color: var(--vault-slate);';
+  wrap.style.cssText = 'padding: 60px 24px; text-align: center; color: var(--vwr-muted);';
   wrap.innerHTML = `
-    <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.5" style="margin-bottom: 16px; opacity: 0.6;">
-      <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
-    </svg>
-    <h3 style="font-size: 14px; font-weight: 700; margin-bottom: 8px; color: var(--vault-text); font-family: var(--font-mono); text-transform: uppercase; letter-spacing: 0.05em;">${message.title}</h3>
-    <p style="font-size: 12px; opacity: 0.7; font-family: var(--font-mono); margin-bottom: 20px;">${message.body}</p>
-    <button class="btn-browse-tab-folder" style="background: var(--vault-accent); color: var(--vt-primary); border: none; padding: 8px 16px; border-radius: 4px; font-weight: 700; font-family: var(--font-mono); font-size: 11px; text-transform: uppercase; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
-      <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+    ${window.icons.folder('', 'width:48px;height:48px;margin-bottom:16px;color:var(--vwr-violet);')}
+    <h3 style="font-size: 18px; margin-bottom: 8px;">${message.title}</h3>
+    <p style="font-size: 13px; opacity: 0.7; font-family: var(--vwr-font-text); margin-bottom: 20px;">${message.body}</p>
+    <button class="btn-browse-tab-folder" style="background: var(--vs-act); color: var(--vwr-on-violet); border: none; padding: 8px 16px; border-radius: var(--vwr-radius-control); font-weight: 600; font-family: var(--vwr-font-text); font-size: 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
+      ${window.icons.folder('', 'width:16px;height:16px;')}
       Choose Folder
     </button>
   `;
@@ -431,7 +429,7 @@ function applyWatchStatusCues(card, movie) {
     badge.className = 'watch-status-cue watched-cue';
     badge.title = tr('watchedBadge', 'Watched');
     badge.innerHTML = window.icons
-      ? window.icons.check('watch-check', 'width:12px; height:12px; stroke:#fff; stroke-width:2.5;')
+      ? window.icons.check('watch-check', 'width:12px; height:12px; stroke:var(--vwr-title); stroke-width:2.5;')
       : '✓';
     thumb.appendChild(badge);
   } else if (status.positionSec > 30 && status.durationSec > 0) {
@@ -444,8 +442,8 @@ function applyWatchStatusCues(card, movie) {
     const circ = 2 * Math.PI * r;
     const dash = circ * pct;
     ring.innerHTML = `<svg width="24" height="24" viewBox="0 0 24 24">
-            <circle cx="12" cy="12" r="${r}" fill="rgba(0,0,0,0.7)" stroke="rgba(255,255,255,0.2)" stroke-width="2"/>
-            <circle cx="12" cy="12" r="${r}" fill="none" stroke="var(--vault-accent)" stroke-width="2"
+            <circle cx="12" cy="12" r="${r}" fill="var(--vwr-media-scrim)" stroke="var(--vwr-line-strong)" stroke-width="2"/>
+            <circle cx="12" cy="12" r="${r}" fill="none" stroke="var(--vwr-violet)" stroke-width="2"
                 stroke-dasharray="${dash} ${circ}" stroke-linecap="round"
                 transform="rotate(-90 12 12)"/>
         </svg>`;

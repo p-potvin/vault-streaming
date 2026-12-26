@@ -1,3 +1,5 @@
+@import url("../vaultwares-themes/vaultwares-redesign/redesign.css");
+
 html,
 body {
     margin: 0;
@@ -7,7 +9,7 @@ body {
     overflow: hidden;
     -webkit-user-select: none;
     user-select: none;
-    font-family: 'Segoe UI', system-ui, sans-serif;
+    font-family: var(--vwr-font-text);
 }
 
 .card {
@@ -18,10 +20,10 @@ body {
     align-items: center;
     justify-content: center;
     gap: 14px;
-    background: radial-gradient(120% 120% at 50% 0%, #22202e 0%, #16131f 60%, #0f0c17 100%);
-    border: 1px solid rgba(176, 124, 255, 0.25);
-    border-radius: 16px;
-    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6), 0 0 40px rgba(176, 124, 255, 0.12);
+    background: var(--vwr-ground);
+    border: 1px solid var(--vwr-line);
+    border-radius: var(--vwr-radius-window);
+    box-shadow: var(--vwr-shadow);
     -webkit-app-region: drag;
 }
 
@@ -48,23 +50,18 @@ body {
 }
 
 .name {
-    font-size: 18px;
-    font-weight: 800;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: #fff;
-}
-
-.name span {
-    color: #B07CFF;
+    font-family: var(--vwr-font-title);
+    font-size: 22px;
+    font-weight: 500;
+    color: var(--vwr-gold);
 }
 
 .bar {
     width: 180px;
     height: 3px;
-    border-radius: 3px;
+    border-radius: var(--vwr-radius-control);
     overflow: hidden;
-    background: rgba(255, 255, 255, 0.08);
+    background: var(--vwr-raised);
     position: relative;
 }
 
@@ -75,8 +72,8 @@ body {
     left: -40%;
     width: 40%;
     height: 100%;
-    border-radius: 3px;
-    background: linear-gradient(90deg, transparent, #B07CFF, #F5B929, transparent);
+    border-radius: var(--vwr-radius-control);
+    background: linear-gradient(100deg, transparent, var(--vwr-violet-from), var(--vwr-violet-to), transparent);
     animation: slide 1.15s ease-in-out infinite;
 }
 
@@ -91,9 +88,8 @@ body {
 }
 
 .status {
-    font-size: 11px;
-    letter-spacing: 0.05em;
-    color: #8b8698;
+    font-size: 12px;
+    color: var(--vwr-muted);
     min-height: 14px;
     font-variant-numeric: tabular-nums;
 }

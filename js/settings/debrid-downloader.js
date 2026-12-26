@@ -33,17 +33,17 @@ function initDebridDownloader() {
           if (isChecked) {
               if (addrValue) {
                   statusLabel.innerText = 'Active';
-                  statusLabel.style.color = 'var(--vault-gold)';
-                  statusLabel.style.background = 'rgba(255,215,0,0.1)';
+                  statusLabel.style.color = 'var(--vwr-violet)';
+                  statusLabel.style.background = 'var(--vwr-violet-soft)';
               } else {
-                  statusLabel.innerText = 'Missing Addr';
-                  statusLabel.style.color = '#ff5555';
-                  statusLabel.style.background = 'rgba(255,85,85,0.1)';
+                  statusLabel.innerText = 'Missing address';
+                  statusLabel.style.color = 'var(--vwr-danger)';
+                  statusLabel.style.background = 'var(--vwr-danger-soft)';
               }
           } else {
               statusLabel.innerText = 'Disabled';
-              statusLabel.style.color = 'var(--vault-slate)';
-              statusLabel.style.background = 'rgba(255,255,255,0.05)';
+              statusLabel.style.color = 'var(--vwr-muted)';
+              statusLabel.style.background = 'color-mix(in srgb, var(--vwr-raised) 50%, transparent)';
           }
       }
   }
@@ -80,8 +80,8 @@ function initDebridDownloader() {
           const statusLabel = el('debrid-proxy-status');
           if (statusLabel) {
               statusLabel.innerText = window.currentLang === 'fr' ? 'Essai...' : 'Testing...';
-              statusLabel.style.color = 'var(--vault-gold)';
-              statusLabel.style.background = 'rgba(255,215,0,0.1)';
+              statusLabel.style.color = 'var(--vwr-violet)';
+              statusLabel.style.background = 'var(--vwr-violet-soft)';
           }
 
           try {
@@ -92,8 +92,8 @@ function initDebridDownloader() {
                   showToast((window.currentLang === 'fr' ? 'Connexion réussie ! Latence: ' : 'Proxy connection successful! Latency: ') + res.latency + 'ms', 'success');
                   if (statusLabel) {
                       statusLabel.innerText = 'Connected';
-                      statusLabel.style.color = '#10b981';
-                      statusLabel.style.background = 'rgba(16,185,129,0.1)';
+                      statusLabel.style.color = 'var(--vwr-success)';
+                      statusLabel.style.background = 'var(--vwr-success-soft)';
                   }
               } else {
                   throw new Error(res ? res.error : 'Unknown response');
@@ -103,8 +103,8 @@ function initDebridDownloader() {
               showToast((window.currentLang === 'fr' ? 'Échec de la connexion: ' : 'Connection failed: ') + err.message, 'error');
               if (statusLabel) {
                   statusLabel.innerText = 'Failed';
-                  statusLabel.style.color = '#ef4444';
-                  statusLabel.style.background = 'rgba(239,68,68,0.1)';
+                  statusLabel.style.color = 'var(--vwr-danger)';
+                  statusLabel.style.background = 'var(--vwr-danger-soft)';
               }
           } finally {
               btnDebridTestProxy.disabled = false;
@@ -235,8 +235,8 @@ function initDebridDownloader() {
                 window.electronAPI.offDownloadProgress();
             } else if (data.status === 'Failed') {
                 el('debrid-dl-progress-status').innerText = window.currentLang === 'fr' ? 'Échec' : 'Failed';
-                el('debrid-dl-progress-bar').style.backgroundColor = '#ff5555';
-                showToast((window.currentLang === 'fr' ? 'Erreur de téléchargement: ' : 'Download failed: ') + (data.error || 'Unknown Error'), 'error');
+                el('debrid-dl-progress-bar').style.backgroundColor = 'var(--vwr-danger)';
+                showToast((window.currentLang === 'fr' ? 'Erreur de téléchargement: ' : 'Download failed: ') + (data.error || 'Unknown error'), 'error');
                 window.electronAPI.offDownloadProgress();
             }
         });

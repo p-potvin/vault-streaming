@@ -82,12 +82,8 @@ Vault Streaming uses FFmpeg for audio extraction and video manipulation.
 
 ## Theming & UI Architecture
 
-The UI is built on a custom design system with two primary canonical shells:
-
-- **Console Mode**: Deep purple/black aesthetic (`#0b0813` background).
-- **Warm Mode**: Light, approachable aesthetic (`#F5F1E8` background).
-
-All components are styled using CSS Custom Properties (`--vault-*` tokens). If you wish to create a custom theme, simply override these variables in your own stylesheet or through the in-app settings menu.
+The app wears the **VaultWares Redesign** (`vaultwares-themes/vaultwares-redesign`): dark aubergine, violet for what acts,
+gold for the app's name and public ratings. Colours come from its `--vwr-*` tokens only; the rules are in `DESIGN.md`.
 
 ## License
 

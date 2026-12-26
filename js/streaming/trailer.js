@@ -76,7 +76,7 @@ async function _fetchAndInjectTrailer(tmdbId, mediaType) {
 
             const vid = document.createElement('video');
             vid.id = 'movie-trailer-iframe';
-            vid.style.cssText = 'width:100%; height:100%; border:none; background:#000; display:block;';
+            vid.style.cssText = 'width:100%; height:100%; border:none; background:var(--vwr-media); display:block;';
             vid.src = directUrl;
             vid.controls = true;
             vid.playsInline = true;
@@ -214,14 +214,14 @@ async function _fetchAndInjectTrailer(tmdbId, mediaType) {
                 const t = (window.translations && window.translations[window.currentLang]) || {};
                 iframeWrapper.style.display = 'block';
                 iframeWrapper.innerHTML = `
-                    <div class="trailer-unavailable" style="position:relative; width:100%; height:100%; background:#000; border-radius:6px; overflow:hidden;">
+                    <div class="trailer-unavailable" style="position:relative; width:100%; height:100%; background:var(--vwr-media); border-radius:var(--vwr-radius-control); overflow:hidden;">
                       <img src="https://img.youtube.com/vi/${trailerKey}/hqdefault.jpg" alt=""
                            style="width:100%; height:100%; object-fit:cover; opacity:0.35; filter:grayscale(0.4);">
                       <div style="position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; text-align:center; padding:16px;">
-                        <div style="font-family:var(--font-mono); font-size:11px; letter-spacing:0.06em; text-transform:uppercase; color:var(--vault-accent);">
+                        <div style="font-family:var(--vwr-font-text); font-size:12px; color:var(--vwr-violet);">
                           ${window.escapeHtml(t.trailerUnavailable || 'Trailer cannot play here')}
                         </div>
-                        <div style="font-size:11.5px; color:#bbb; max-width:320px; line-height:1.45;">
+                        <div style="font-size:12px; color:var(--vwr-text); max-width:320px; line-height:1.45;">
                           ${window.escapeHtml(t.trailerUnavailableHint || 'The channel blocks embedded playback. Use "Watch Trailer in Browser" to open it in your browser.')}
                         </div>
                       </div>

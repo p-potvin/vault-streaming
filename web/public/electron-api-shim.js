@@ -202,16 +202,16 @@
         position: fixed;
         z-index: 999999;
         min-width: 180px;
-        background: rgba(22, 24, 34, 0.95);
+        background: var(--vwr-surface);
         backdrop-filter: blur(16px);
         -webkit-backdrop-filter: blur(16px);
-        border: 1px solid rgba(255, 255, 255, 0.12);
-        box-shadow: 0 12px 36px rgba(0,0,0,0.6), 0 0 1px rgba(255,255,255,0.2);
-        border-radius: 8px;
+        border: 1px solid var(--vwr-line);
+        box-shadow: var(--vwr-shadow);
+        border-radius: var(--vwr-radius-card);
         padding: 6px 0;
-        font-family: var(--font-body, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif);
-        font-size: 13px;
-        color: #f0f0f5;
+        font-family: var(--vwr-font-text);
+        font-size: 14px;
+        color: var(--vwr-text);
         user-select: none;
       `;
 
@@ -219,7 +219,7 @@
         items.forEach(it => {
           if (it.type === 'separator') {
             const sep = document.createElement('div');
-            sep.style.cssText = 'height: 1px; background: rgba(255,255,255,0.08); margin: 4px 8px;';
+            sep.style.cssText = 'height: 1px; background: var(--vwr-raised); margin: 4px 8px;';
             container.appendChild(sep);
             return;
           }
@@ -235,7 +235,7 @@
             transition: background 0.15s ease;
           `;
           row.onmouseenter = () => {
-            row.style.background = 'rgba(176, 124, 255, 0.2)';
+            row.style.background = 'var(--vwr-violet-soft)';
             if (it.submenu) {
               const sub = row.querySelector('.vw-sub-menu');
               if (sub) sub.style.display = 'block';
@@ -254,7 +254,7 @@
           if (it.checked) {
             const check = document.createElement('span');
             check.textContent = '✓ ';
-            check.style.color = '#B07CFF';
+            check.style.color = 'var(--vwr-violet)';
             check.style.fontWeight = 'bold';
             left.appendChild(check);
           }
@@ -277,12 +277,12 @@
               left: 100%;
               top: -6px;
               min-width: 180px;
-              background: rgba(22, 24, 34, 0.95);
+              background: var(--vwr-surface);
               backdrop-filter: blur(16px);
               -webkit-backdrop-filter: blur(16px);
-              border: 1px solid rgba(255, 255, 255, 0.12);
-              box-shadow: 0 12px 36px rgba(0,0,0,0.6);
-              border-radius: 8px;
+              border: 1px solid var(--vwr-line);
+              box-shadow: var(--vwr-shadow);
+              border-radius: var(--vwr-radius-card);
               padding: 6px 0;
             `;
             renderItems(it.submenu, subMenuEl);

@@ -9,7 +9,7 @@
 
 #btn-clip.active,
 #btn-clip:hover {
-  color: var(--vault-accent) !important;
+  color: var(--vwr-violet) !important;
 }
 
 /* Clip markers */
@@ -25,13 +25,13 @@
 #clip-marker-start:hover,
 #clip-marker-end:hover {
   transform: scale(1.15);
-  box-shadow: 0 0 8px rgba(245, 185, 41, 0.6);
+  box-shadow: none;
 }
 
 #clip-marker-start.active,
 #clip-marker-end.active {
-  background: #fff;
-  border-color: var(--vault-accent);
+  background: var(--vwr-text);
+  border-color: var(--vwr-violet);
 }
 
 /* Clip region highlight */
@@ -64,8 +64,8 @@ body.clip-mode-active #seek-bg {
 body.clip-mode-active #btn-clip {
   opacity: 1;
   pointer-events: auto;
-  background: rgba(245, 185, 41, 0.15) !important;
-  border: 1px solid var(--vault-accent) !important;
+  background: var(--vwr-violet-soft) !important;
+  border: 1px solid var(--vwr-violet) !important;
 }
 
 /* Clip mode video overlay hint */
@@ -75,13 +75,13 @@ body.clip-mode-active #btn-clip {
   left: 0;
   width: 100%;
   height: 100%;
-  background: rgba(0, 0, 0, 0.3);
+  background: color-mix(in srgb, var(--vwr-media) 30%, transparent);
   display: none;
   align-items: center;
   justify-content: center;
   z-index: 10;
   pointer-events: none;
-  font-family: var(--font-mono);
+  font-family: var(--vwr-font-text);
   font-size: 14px;
   color: white;
   text-align: center;
@@ -97,7 +97,7 @@ body.clip-mode-active #btn-clip {
 }
 
 /* Force warm-mode dark text inside all clip dialogs regardless of active theme.
-   Scoping --vault-text here means every descendant that uses var(--vault-text)
+   Scoping --vault-text here means every descendant that uses var(--vwr-text)
    for color resolves to the warm-mode dark instead of dark-mode white. */
 #clip-editing-dialog > div,
 #clip-export-dialog > div,

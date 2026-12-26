@@ -8,19 +8,19 @@ window.renderWatchHistoryTab = async function() {
 
     const t = window.translations[window.currentLang === 'fr' ? 'fr' : 'en'] || {};
 
-    grid.innerHTML = `<div style="grid-column:1/-1; text-align:center; color:var(--vault-slate); padding:40px 0;"><div class="spinner" style="margin:0 auto 12px;"></div>${t.loadingHistory || 'Loading watch history...'}</div>`;
+    grid.innerHTML = `<div style="grid-column:1/-1; text-align:center; color:var(--vwr-muted); padding:40px 0;"><div class="spinner" style="margin:0 auto 12px;"></div>${t.loadingHistory || 'Loading watch history...'}</div>`;
 
     try {
         const res = await window.electronAPI.getWatchHistory();
         if (!res || !res.success || !res.items || res.items.length === 0) {
-            const histIcon = window.icons ? window.icons.history('', 'width: 48px; height: 48px; margin-bottom: 12px; display: inline-block; stroke: var(--vault-gold);') : '';
+            const histIcon = window.icons ? window.icons.history('', 'width: 48px; height: 48px; margin-bottom: 12px; display: inline-block; stroke: var(--vwr-violet);') : '';
             grid.innerHTML = `
                 <div class="empty-state">
                    ${histIcon}
-                   <h3 style="color: #fff; font-family: var(--font-mono); font-size: 15px; margin-bottom: 8px; font-weight: 700;">
-                       ${t.historyEmpty || 'Your Watch History is Empty'}
+                   <h3 style="color: var(--vwr-title); font-size: 18px; margin-bottom: 8px; ">
+                       ${t.historyEmpty || 'Your watch history is empty'}
                    </h3>
-                   <p style="color: var(--vault-slate); font-family: var(--font-body); font-size: 12px; max-width: 320px; margin: 0 auto;">
+                   <p style="color: var(--vwr-muted); font-family: var(--vwr-font-text); font-size: 13px; max-width: 320px; margin: 0 auto;">
                        ${t.historyEmptyDesc || 'Start streaming movies or series to see them here.'}
                    </p>
                 </div>
@@ -30,7 +30,7 @@ window.renderWatchHistoryTab = async function() {
 
         grid.innerHTML = '';
 
-        const closeSvg = window.icons ? window.icons.close('', 'width: 10px; height: 10px; display: inline-block;') : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width: 10px; height: 10px;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>`;
+        const closeSvg = window.icons ? window.icons.close('', 'width: 10px; height: 10px; display: inline-block;') : '';
         const playSvg = window.icons ? window.icons.play('', 'width: 11px; height: 11px; display: inline-block;') : '';
 
         // One card per series (its most recent episode, which the list puts first); films and library files as they are.
@@ -51,7 +51,7 @@ window.renderWatchHistoryTab = async function() {
         items.forEach(item => {
             const card = document.createElement('div');
             card.className = 'file-card catalog-movie-card';
-            card.style.cssText = 'cursor: pointer; background: var(--vault-warm-card); border: 1px solid var(--vault-border); border-radius: 6px; position: relative;';
+            card.style.cssText = 'cursor: pointer; background: var(--vwr-surface); border: 1px solid var(--vwr-line); border-radius: var(--vwr-radius-control); position: relative;';
 
             // Click to resume play or show details
             card.addEventListener('click', async () => {
@@ -113,7 +113,7 @@ window.renderWatchHistoryTab = async function() {
                     window.renderWatchHistoryTab();
                 }
             };
-            deleteBtn.style.cssText = 'position: absolute; top: 8px; right: 8px; border: none; background: rgba(0,0,0,0.8); color: var(--vault-signal-alert, #ff7979); font-family: var(--font-mono); font-size: 10px; font-weight: 800; padding: 4px 6.5px; border-radius: 4px; cursor: pointer; display: flex; align-items: center; justify-content: center; z-index: 10; border: 1px solid var(--vault-signal-alert, #ff7979); transition: all 0.2s; width: 24px; height: 24px;';
+            deleteBtn.style.cssText = 'position: absolute; top: 8px; right: 8px; border: none; background: var(--vwr-media-scrim); color: var(--vwr-danger); font-family: var(--vwr-font-text); font-size: 12px; font-weight: 600; padding: 4px 6.5px; border-radius: var(--vwr-radius-control); cursor: pointer; display: flex; align-items: center; justify-content: center; z-index: 10; border: 1px solid var(--vwr-danger); transition: all 0.2s; width: 24px; height: 24px;';
             deleteBtn.title = t.removeFromHistory || 'Remove from History';
             deleteBtn.innerHTML = closeSvg;
 
@@ -135,18 +135,18 @@ window.renderWatchHistoryTab = async function() {
             else if (item.year) metaParts.push(String(item.year));
             metaParts.push(`${fr ? 'Vu le' : 'Last watched'} ${new Date(item.lastWatched).toLocaleDateString()}`);
             card.innerHTML = `
-                <div class="thumbnail-container" style="position:relative; background:#111; width: 100%; overflow: hidden;">
+                <div class="thumbnail-container" style="position:relative; background:var(--vwr-media); width: 100%; overflow: hidden;">
                    <img class="thumbnail" src="${item.poster || 'public/poster_placeholder.svg'}" alt="${window.escapeHtml(item.title)}" style="object-fit: cover; width:100%; height:100%; transition: opacity 0.25s ease;" onerror="this.src='public/poster_placeholder.svg'">
                    ${progressHtml}
                 </div>
                 <div class="filename-container" style="padding:12px; text-align:left;">
                    <div class="card-badge-row">
-                      <div class="size-badge" style="background:var(--vault-accent); color:var(--vt-primary); font-weight:800; position:absolute; bottom: 8px; left: 8px; padding: 3px 6px; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 9px; box-shadow: 0 2px 6px rgba(0,0,0,0.4); text-align: center;">
+                      <div class="size-badge vs-share">
                       <span>${percent > 0 ? `${percent}%` : tr('watchedBadge', 'Watched').toUpperCase()}</span>
                    </div>
                    </div>
-                   <div style="font-weight:700; font-size:13px; color:#fff; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:var(--font-mono);">${window.escapeHtml(item.title)} ${tvLabel ? `<span style="color:var(--vault-accent); font-size:11px; margin-left:4px;">${tvLabel}</span>` : ''}</div>
-                   <div style="font-size:10px; color:var(--vault-slate); margin-top:2px; font-weight:500;">${window.escapeHtml(metaParts.join(' • '))}</div>
+                   <div style="font-weight:600; font-size:14px; color:var(--vwr-title); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:var(--vwr-font-text);">${window.escapeHtml(item.title)} ${tvLabel ? `<span style="color:var(--vwr-violet); font-size:12px; margin-left:4px;">${tvLabel}</span>` : ''}</div>
+                   <div style="font-size:12px; color:var(--vwr-muted); margin-top:2px; font-weight:500;">${window.escapeHtml(metaParts.join(' • '))}</div>
                 </div>
             `;
 
@@ -159,6 +159,6 @@ window.renderWatchHistoryTab = async function() {
 
     } catch (e) {
         console.error("Watch History render error:", e);
-        grid.innerHTML = '<div style="grid-column: 1 / -1; text-align: center; color: var(--vault-slate); padding: 40px 0;">Error loading watch history.</div>';
+        grid.innerHTML = '<div style="grid-column: 1 / -1; text-align: center; color: var(--vwr-muted); padding: 40px 0;">Error loading watch history.</div>';
     }
 };
