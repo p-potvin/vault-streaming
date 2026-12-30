@@ -1,184 +1,31 @@
-// src/debrid/proxy-handlers.js - proxy-aware unrestrict, download, and proxy test handlers
+// src/debrid/proxy-handlers.js - the downloader (Settings): a link or magnet made direct by the debrid gateway, then the file
 const path = require("path");
-const { RD_TOKEN } = require("./client");
+const { ask } = require("./client");
 const { makeProxiedRequest, downloadFileWithProxy, parseProxyString } = require("./proxy");
-const backupDebrid = require("../debrid-backup/client");
 
-// The proxy tunnel is optional (operator, Wed 18 Nov 2026: the debrid service no longer needs it): when one is configured
-// every call goes through it, else makeProxiedRequest / downloadFileWithProxy request directly. The former
-// tunnel-only gate (Tue 17 Jun 2026 policy) is gone. Streaming itself is unchanged: it still resolves through the stream resolver.
+// The proxy tunnel is optional and carries the file only: the debrid services are asked by the gateway.
 const viaTunnel = proxy => (proxy && String(proxy).trim() && parseProxyString(proxy)) ? proxy : undefined;
 
 function registerProxyHandlers(ipcMain) {
-    // The debrid service first; when it fails (error, not cached, no token) the backup debrid gets the same link. Both go through
-    // the tunnel when one is set, else directly.
-    ipcMain.handle('debrid-unrestrict-url', async (event, { link, proxy } = {}) => {
-        const rd = await debridUnrestrict({ link, proxy });
-        if (rd.success || !link || !backupDebrid.configured()) return rd;
-        console.warn(`[Debrid] the debrid service failed (${rd.error}); trying the backup debrid`);
+    ipcMain.handle('debrid-unrestrict-url', async (event, { link } = {}) => {
+        const url = String(link || '').trim();
+        const isMagnet = url.startsWith('magnet:');
         try {
-            const db = link.startsWith('magnet:')
-                ? await backupDebrid.unrestrictMagnet(link, proxy)
-                : await backupDebrid.unrestrictLink(link, proxy);
-            if (db.success) return { ...db, isMagnet: link.startsWith('magnet:'), fallbackFrom: 'real-debrid' };
-            return { ...rd, error: `${rd.error} — Backup debrid: ${db.error}`, deepbridError: db.error };
+            if (isMagnet) {
+                const r = await ask('/v1/play', { magnet: url }, 75000);
+                if (r.state === 'ready') return { success: true, download: r.url, filename: r.name, filesize: r.size || 0, isMagnet };
+                return { success: false, error: r.state === 'downloading' ? `The debrid service is downloading it (${Math.round(r.job.progress || 0)} %): try again later.` : r.message };
+            }
+            if (!/^https?:\/\//i.test(url)) return { success: false, error: 'Paste a link or a magnet.' };
+            const r = await ask('/v1/unlock', { url }, 75000);
+            const file = r.state === 'ready' && r.files[0];
+            if (file) return { success: true, download: file.url, filename: file.name, filesize: file.size || 0, isMagnet };
+            return { success: false, error: { blocked: 'infringing_file', 'key-refused': 'bad_token', unsupported: 'link_not_allowed' }[r.reason] || (r.tried.at(-1) || {}).message || 'No debrid service opens this link.' };
         } catch (e) {
-            console.error('[Backup debrid] fallback failed:', e.message);
-            return { ...rd, error: `${rd.error} — Backup debrid: ${e.message}` };
-        }
-    });
-
-    // Stream fallback when no stream resolver / the debrid service source played (js/streaming/stream-flow.js): one magnet on the backup debrid
-    // (through the tunnel when the renderer passes one).
-    // `torrentId`: a retry while the backup debrid downloads (stream-flow.js wait) polls that torrent, no second add.
-    ipcMain.handle('backup-debrid-stream', async (event, { magnet, hash, proxy, season, episode, torrentId } = {}) => {
-        if (!backupDebrid.configured()) return { success: false, notConfigured: true, error: 'The backup debrid is not configured' };
-        if (!magnet) return { success: false, error: 'No magnet for this source' };
-        try {
-            const want = season != null && episode != null ? { season, episode } : null;
-            const db = await backupDebrid.unrestrictMagnet(magnet, proxy, hash, want, torrentId || null);
-            if (!db.success) return db;
-            return { success: true, provider: 'deepbrid', streamUrl: db.download, filename: db.filename, filesize: db.filesize };
-        } catch (e) {
-            console.error('[Backup debrid] stream failed:', e.message);
+            console.error('[Debrid] unlock failed:', e.message);
             return { success: false, error: e.message };
         }
     });
-
-    async function debridUnrestrict({ link, proxy }) {
-        try {
-            if (!RD_TOKEN) {
-                return { success: false, error: 'Debrid API token is not configured in .env' };
-            }
-            proxy = viaTunnel(proxy);
-
-            if (link.startsWith('magnet:')) {
-                console.log('[Debrid] Processing magnet for unrestrict...');
-                const addRes = await makeProxiedRequest('https://api.real-debrid.com/rest/1.0/torrents/addMagnet', {
-                    method: 'POST',
-                    headers: { Authorization: `Bearer ${RD_TOKEN}` },
-                    body: new URLSearchParams({ magnet: link })
-                }, proxy);
-
-                if (!addRes.ok) {
-                    const errText = await addRes.text();
-                    let parsedError = null;
-                    try {
-                        parsedError = JSON.parse(errText);
-                    } catch(e) {}
-                    if (parsedError && parsedError.error) {
-                        return { success: false, error: parsedError.error, errorCode: parsedError.error_code, rawError: errText };
-                    }
-                    return { success: false, error: `Failed to add magnet: ${errText}` };
-                }
-
-                const addData = await addRes.json();
-                const torrentId = addData.id;
-
-                const infoRes = await makeProxiedRequest(`https://api.real-debrid.com/rest/1.0/torrents/info/${torrentId}`, {
-                    headers: { Authorization: `Bearer ${RD_TOKEN}` }
-                }, proxy);
-
-                if (!infoRes.ok) return { success: false, error: 'Failed to retrieve torrent info' };
-                const infoData = await infoRes.json();
-                
-                let targetFiles = 'all';
-                if (infoData.files && infoData.files.length > 0) {
-                    const videoFiles = infoData.files.filter(f => f.path.match(/\.(mp4|mkv|avi|webm)$/i));
-                    if (videoFiles.length > 0) {
-                        const largestVideo = videoFiles.reduce((prev, current) => (prev.bytes > current.bytes) ? prev : current);
-                        targetFiles = largestVideo.id;
-                    }
-                }
-
-                const selectRes = await makeProxiedRequest(`https://api.real-debrid.com/rest/1.0/torrents/selectFiles/${torrentId}`, {
-                    method: 'POST',
-                    headers: { Authorization: `Bearer ${RD_TOKEN}` },
-                    body: new URLSearchParams({ files: targetFiles })
-                }, proxy);
-
-                if (!selectRes.ok) return { success: false, error: 'Failed to select torrent files' };
-
-                let links = [];
-                let attempts = 0;
-                let finalInfo = null;
-                while (attempts < 10) {
-                    const checkRes = await makeProxiedRequest(`https://api.real-debrid.com/rest/1.0/torrents/info/${torrentId}`, {
-                        headers: { Authorization: `Bearer ${RD_TOKEN}` }
-                    }, proxy);
-                    finalInfo = await checkRes.json();
-                    if (finalInfo.links && finalInfo.links.length > 0) {
-                        links = finalInfo.links;
-                        break;
-                    }
-                    attempts++;
-                    await new Promise(resolve => setTimeout(resolve, 1000));
-                }
-
-                if (links.length === 0) {
-                    return { success: false, error: 'Torrent is currently downloading on the debrid service (not cached).' };
-                }
-
-                const unrestrictRes = await makeProxiedRequest('https://api.real-debrid.com/rest/1.0/unrestrict/link', {
-                    method: 'POST',
-                    headers: { Authorization: `Bearer ${RD_TOKEN}` },
-                    body: new URLSearchParams({ link: links[0] })
-                }, proxy);
-
-                if (!unrestrictRes.ok) {
-                    const errText = await unrestrictRes.text();
-                    let parsedError = null;
-                    try {
-                        parsedError = JSON.parse(errText);
-                    } catch(e) {}
-                    if (parsedError && parsedError.error) {
-                        return { success: false, error: parsedError.error, errorCode: parsedError.error_code, rawError: errText };
-                    }
-                    return { success: false, error: `Failed to unrestrict link: ${errText}` };
-                }
-
-                const unrestrictData = await unrestrictRes.json();
-                return {
-                    success: true,
-                    download: unrestrictData.download,
-                    filename: unrestrictData.filename,
-                    filesize: finalInfo ? finalInfo.bytes : (unrestrictData.filesize || 0),
-                    isMagnet: true
-                };
-            }
-
-            console.log('[Debrid] Unrestricting standard link...');
-            const unrestrictRes = await makeProxiedRequest('https://api.real-debrid.com/rest/1.0/unrestrict/link', {
-                method: 'POST',
-                headers: { Authorization: `Bearer ${RD_TOKEN}` },
-                body: new URLSearchParams({ link: link })
-            }, proxy);
-
-            if (!unrestrictRes.ok) {
-                const errText = await unrestrictRes.text();
-                let parsedError = null;
-                try {
-                    parsedError = JSON.parse(errText);
-                } catch(e) {}
-                if (parsedError && parsedError.error) {
-                    return { success: false, error: parsedError.error, errorCode: parsedError.error_code, rawError: errText };
-                }
-                return { success: false, error: `Failed to unrestrict link: ${errText}` };
-            }
-
-            const unrestrictData = await unrestrictRes.json();
-            return {
-                success: true,
-                download: unrestrictData.download,
-                filename: unrestrictData.filename,
-                filesize: unrestrictData.filesize || 0,
-                isMagnet: false
-            };
-        } catch (e) {
-            console.error('[Debrid] Proxy-aware unrestrict error:', e);
-            return { success: false, error: e.message };
-        }
-    }
 
     // 4. Secure Proxy Tunnel Stream Downloader
     ipcMain.handle('debrid-download-file', async (event, { downloadUrl, filename, proxy }) => {

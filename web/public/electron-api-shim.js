@@ -422,15 +422,6 @@
     onDownloadProgress: (cb) => on('debrid-download-progress', cb),
     offDownloadProgress: () => off('debrid-download-progress'),
 
-    // Usenet
-    searchUsenet: inv('search-usenet'),
-    verifyUsenetHealth: inv('verify-usenet-health'),
-    streamUsenetNzb: inv('stream-usenet-nzb'),
-    getUsenetStatus: inv('get-usenet-status'),
-    finalizeUsenetStream: inv('finalize-usenet-stream'),
-    moveUsenetToDrive: inv('move-usenet-to-drive'),
-    getStreamingMode: inv('get-streaming-mode'),
-
     // Live AI subtitles
     warmLiveSubtitles: inv('warm-live-subtitles'),
     startLiveSubtitles: (data) => invoke('start-live-subtitles', withRealSource(data)),

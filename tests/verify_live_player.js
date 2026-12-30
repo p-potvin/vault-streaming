@@ -22,11 +22,10 @@ async function verifyLivePlayback() {
     assert.equal(healthData2.channels, healthData.channels, 'IPC channels must persist consistently across calls');
 
     // 2. Fetch a real stream from the stream resolver
-    const { COMET_STREAM_BASE } = require('../src/debrid/client');
-    const resolverQueryUrl = `${COMET_STREAM_BASE}/stream/movie/tt6386748.json`;
-    console.log('[Resolver] Fetching real stream for verification from:', resolverQueryUrl.replace(/\/eyJ[^/]+/, '/<config>'));
-    const resolverRes = await fetch(resolverQueryUrl);
-    const resolverData = await resolverRes.json();
+    const { ask } = require('../src/debrid/client');
+    const { asSource } = require('../src/debrid/search');
+    const found = await ask('/v1/search', { tag: 'streaming', kind: 'movie', imdb: 'tt6386748' }, 75000);
+    const resolverData = { streams: found.releases.filter(r => r.ready).map(asSource) };
     assert.ok(Array.isArray(resolverData.streams) && resolverData.streams.length > 0, 'The stream resolver must return stream results');
     
     // Pick the 1080p stream

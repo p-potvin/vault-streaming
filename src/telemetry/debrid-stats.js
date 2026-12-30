@@ -41,6 +41,14 @@ const PROVIDER_CODES = {
     dl: 'debridlink',
     oc: 'offcloud',
     pk: 'putio',
+    db: 'deepbrid',
+    en: 'easynews',
+};
+
+/** The two letters of a service ("alldebrid" -> "AD"), as the source names start with. */
+const codeOf = (service) => {
+    const code = Object.keys(PROVIDER_CODES).find(k => PROVIDER_CODES[k] === service);
+    return code ? code.toUpperCase() : String(service || '?').slice(0, 2).toUpperCase();
 };
 
 function emptyProvider() {
@@ -73,6 +81,7 @@ function detectDebridProvider(name) {
     if (/real-?debrid/i.test(text)) return 'realdebrid';
     if (/all-?debrid/i.test(text)) return 'alldebrid';
     if (/tor-?box/i.test(text)) return 'torbox';
+    if (/^(deepbrid|easynews)$/i.test(text)) return text.toLowerCase();
     if (/premiumize/i.test(text)) return 'premiumize';
     if (/debrid-?link/i.test(text)) return 'debridlink';
     return 'unknown';
@@ -193,6 +202,7 @@ function registerDebridStatsIpc(ipcMain) {
 
 module.exports = {
     detectDebridProvider,
+    codeOf,
     recordResolve,
     recordSelection,
     recordOutcome,

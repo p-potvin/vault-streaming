@@ -592,12 +592,14 @@ public class StreamingBackend: ObservableObject {
         return StreamPicker.rankTorrents(streams)
     }
 
-    public func resolveStream(_ stream: TorrentStream) async throws -> ResolvedStream? {
+    /// `lang`: the audio wanted. Without it a source plays whatever its language is.
+    public func resolveStream(_ stream: TorrentStream, lang: String? = nil) async throws -> ResolvedStream? {
         var payload: [String: Any] = [
             "name": stream.name,
             "cached": stream.isCached
         ]
         if let url = stream.url { payload["url"] = url }
+        if let lang { payload["lang"] = lang }
         if let hash = stream.hash { payload["hash"] = hash }
         if let magnet = stream.magnet { payload["magnet"] = magnet }
 

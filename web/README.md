@@ -188,11 +188,10 @@ piece of remaining work for full playback parity.
 `VW_WEB_TOKEN` gates every request. The server **refuses to start** if bound to
 a non-loopback address without one.
 
-Be deliberate about exposing this beyond loopback: Comet stream URLs carry the
-debrid service configuration — including API keys — in the base64 path segment.
-Anyone who can load the client, read devtools, or read the server log can
-recover those keys. Loopback or a trusted LAN behind the token is fine; the open
-internet is not.
+Be deliberate about exposing this beyond loopback: a source's address at the
+debrid gateway plays for whoever has it (no key is in it, but the traffic is on
+the debrid accounts). Loopback or a trusted LAN behind the token is fine; the
+open internet is not.
 
 `/api/media` resolves and confirms every path is inside a configured vault root
 before reading, so an exposed port can't be walked into an arbitrary-file read.

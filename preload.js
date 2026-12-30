@@ -97,7 +97,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   peopleFollowedNews: (data) => ipcRenderer.invoke('people-followed-news', data),
   searchTorrents: (movieTitle) => ipcRenderer.invoke('search-torrents', movieTitle),
   streamDebridTorrent: (data) => ipcRenderer.invoke('debrid-stream-torrent', data),
-  // Backup debrid: the fallback when no debrid service / the stream resolver source plays (src/debrid-backup/client.js)
+  // nothing ready: a debrid service fetches a release, and says how far it is (src/debrid/stream.js)
   streamBackupDebrid: (data) => ipcRenderer.invoke('backup-debrid-stream', data),
   keepStreamWarm: (data) => ipcRenderer.invoke('stream-keep-warm', data),
   getTorrentStatus: (torrentId) => ipcRenderer.invoke('debrid-torrent-status', torrentId),
@@ -106,15 +106,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
   testDebridProxy: (proxy) => ipcRenderer.invoke('debrid-test-proxy', proxy),
   onDownloadProgress: (cb) => ipcRenderer.on('debrid-download-progress', (_, data) => cb(data)),
   offDownloadProgress: () => ipcRenderer.removeAllListeners('debrid-download-progress'),
-
-  // Usenet API
-  searchUsenet: (data) => ipcRenderer.invoke('search-usenet', data),
-  verifyUsenetHealth: (data) => ipcRenderer.invoke('verify-usenet-health', data),
-  streamUsenetNzb: (data) => ipcRenderer.invoke('stream-usenet-nzb', data),
-  getUsenetStatus: (nzoId) => ipcRenderer.invoke('get-usenet-status', nzoId),
-  finalizeUsenetStream: (data) => ipcRenderer.invoke('finalize-usenet-stream', data),
-  moveUsenetToDrive: (data) => ipcRenderer.invoke('move-usenet-to-drive', data),
-  getStreamingMode: () => ipcRenderer.invoke('get-streaming-mode'),
 
   // Live AI subtitles (Parakeet daemon)
   warmLiveSubtitles: () => ipcRenderer.invoke('warm-live-subtitles'),

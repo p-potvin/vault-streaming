@@ -133,12 +133,12 @@ function posterFor(history, given, existing, item) {
     return other ? realPoster(other.poster) : null;
 }
 
-// Stream links are kept without their stream resolver config (the debrid keys): "comet:/playback/…" (debrid/client.js).
+// Stream links are kept as they are, except one of the former resolver: it held the debrid keys (debrid/client.js safeLink).
 function withoutSecrets(item) {
-    const { resolverPath } = require('./debrid/client');
+    const { safeLink } = require('./debrid/client');
     const out = { ...item };
-    if (out.streamUrl) out.streamUrl = resolverPath(out.streamUrl);
-    if (out.lastSource && out.lastSource.url) out.lastSource = { ...out.lastSource, url: resolverPath(out.lastSource.url) };
+    if (out.streamUrl) out.streamUrl = safeLink(out.streamUrl);
+    if (out.lastSource && out.lastSource.url) out.lastSource = { ...out.lastSource, url: safeLink(out.lastSource.url) };
     return out;
 }
 

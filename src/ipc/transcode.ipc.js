@@ -12,6 +12,7 @@
 // easy, universally-decodable 1080p/720p H.264+AAC stream.
 
 const child_process = require('child_process');
+const { redact } = require('../app-log');
 const utils = require('../utils');
 const { mseCodecForCopy } = require('./audio-tracks.ipc');
 
@@ -170,7 +171,7 @@ function registerTranscodeIpc(ipcMain) {
             console.log(`[transcode] audio-track switch -> a:${audioIndex} ` +
                 `(video ${copyVideo ? 'copied' : (forceReencode ? 're-encoded: the copy was not playable' : 're-encoded: codec not MSE-expressible')})`);
         }
-        console.log(`[transcode] spawning: ${ffmpegPath} ${args.join(' ')}`);
+        console.log(redact(`[transcode] spawning: ${ffmpegPath} ${args.join(' ')}`));
 
         const session = ++transcodeSession;
         const sendStatus = (type, data = {}) => {
@@ -197,16 +198,16 @@ function registerTranscodeIpc(ipcMain) {
                 // Keep only the tail so a long run doesn't balloon memory.
                 stderrTail = (stderrTail + str).slice(-4000);
                 // the source connection dropped and ffmpeg reopened it (-reconnect): the likeliest start of a
-                // mid-play failure, so it goes to the log (app-log.js strips the stream resolver config from the address)
+                // mid-play failure, so it goes to the log (app-log.js shortens the address)
                 const drop = str.match(/[^\r\n]*(?:Will reconnect|reconnect at|Connection reset|End of file|I\/O error|Invalid data found)[^\r\n]*/i);
-                if (drop) console.warn(`[transcode] ffmpeg source: ${drop[0].trim().slice(0, 300)}`);
+                if (drop) console.warn(`[transcode] ffmpeg source: ${redact(drop[0].trim()).slice(0, 300)}`);
                 const m = str.match(/time=(\d+:\d+:\d+\.\d+)/);
                 if (m) sendStatus('processing', { time: m[1] });
             });
 
             proc.on('close', (code) => {
                 console.log(`[transcode] ffmpeg exited with code ${code}`);
-                if (code) console.warn(`[transcode] ffmpeg's last words: ${stderrTail.trim().slice(-600)}`);
+                if (code) console.warn(`[transcode] ffmpeg's last words: ${redact(stderrTail.trim()).slice(-600)}`);
                 if (transcodeProcess === proc) { transcodeProcess = null; transcodeEvent = null; }
                 if (code === 0 || code === null) sendStatus('done');
                 else sendStatus('error', { error: stderrTail.trim() || `ffmpeg exited with code ${code}` });

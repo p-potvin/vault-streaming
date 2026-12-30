@@ -6,7 +6,7 @@ const assert = require('assert');
 
 const { mseCodecForCopy } = require('../src/ipc/audio-tracks.ipc');
 const { redact } = require('../src/app-log');
-const { resolverPath, resolverUrl, COMET_STREAM_BASE } = require('../src/debrid/client');
+const { safeLink, oldLink, watchRoute } = require('../src/debrid/client');
 
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
@@ -34,12 +34,19 @@ test('log lines: the stream resolver config (debrid keys) never reaches the cons
         '[Resolver] Fetching: http://h:5173/<config>/stream/movie/tt1.json');
 });
 
-test('saved links: stored without the config, restored with the current one', () => {
-    const p = resolverPath('http://100.67.25.118:5173/eyJhYmNkZWZnaGlqa2xtbm9w/playback/abc/0/0/n/n?torrent_name=X.mkv');
-    assert.strictEqual(p, 'comet:/playback/abc/0/0/n/n?torrent_name=X.mkv');
-    assert.strictEqual(resolverPath(p), p, 'idempotent');
-    assert.strictEqual(resolverPath('https://cdn.example/x.mp4'), 'https://cdn.example/x.mp4', 'other links untouched');
-    if (COMET_STREAM_BASE) assert.strictEqual(resolverUrl(p), `${COMET_STREAM_BASE}/playback/abc/0/0/n/n?torrent_name=X.mkv`);
+test('saved links: the ones of the former resolver lose its keys and still say what to play; ours stay as they are', () => {
+    const hash = 'a'.repeat(40);
+    const p = safeLink(`http://100.67.25.118:5173/eyJhYmNkZWZnaGlqa2xtbm9w/playback/${hash}/0/0/2/4?torrent_name=X.mkv`);
+    assert.strictEqual(p, `comet:/playback/${hash}/0/0/2/4?torrent_name=X.mkv`);
+    assert.strictEqual(safeLink(p), p, 'idempotent');
+    assert.deepStrictEqual(oldLink(p), { hash, season: 2, episode: 4, name: 'X.mkv' });
+    assert.deepStrictEqual(oldLink(`comet:/playback/${hash}/n/n/n/n`), { hash, season: null, episode: null, name: undefined });
+    const ours = 'http://100.71.101.21:8801/v1/watch/WyJ4Il0.abc-_1/Show%20S01E01.mkv';
+    assert.strictEqual(safeLink(ours), ours);
+    assert.strictEqual(oldLink(ours), null);
+    assert.strictEqual(watchRoute(`${ours}?reload=1`), '/v1/watch/WyJ4Il0.abc-_1/Show%20S01E01.mkv');
+    assert.strictEqual(watchRoute('https://cdn.example/x.mp4'), null);
+    assert.strictEqual(redact(`playing ${ours}`), 'playing http://100.71.101.21:8801/v1/watch/<source>/Show%20S01E01.mkv');
 });
 
 test('start tab: discover by default; the removed "files" tab means discover', () => {

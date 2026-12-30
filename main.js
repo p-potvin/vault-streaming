@@ -75,7 +75,6 @@ const debridHandlers = require('./src/debrid');
 const watchHistoryHandlers = require('./src/watch-history');
 const tasteHistory = require('./src/taste-history');
 const liveSubtitlesHandlers = require('./src/live-subtitles');
-// usenet disabled — VaultWares single-IP/Resolver-only policy
 
 
 let mainWindow;

@@ -30,9 +30,9 @@
             .catch(() => null);
         const src = prog && prog.lastSource;
         if (!src || !src.url || prog.season !== season || prog.episode !== episode) return null;
-        const r = await window.electronAPI.streamDebridTorrent({ url: src.url, hash: src.hash, name: src.name, cached: false }).catch(() => null);
+        const r = await window.electronAPI.streamDebridTorrent({ url: src.url, name: src.name }).catch(() => null);
         if (!r || !r.success || !r.streamUrl || r.placeholder) return null;
-        const t = { ...src, isDebridCached: true, cached: true, fit: 'exact', type: `⚡ ${src.name || ''}`, seeds: '—', peers: '—' };
+        const t = { ...src, url: r.sourceUrl || src.url, isDebridCached: true, cached: true, fit: 'exact', type: `⚡ ${src.name || ''}`, seeds: '—', peers: '—' };
         return { streamUrl: r.streamUrl, source: t, list: [t] };
     }
 
@@ -44,17 +44,21 @@
             console.log(`[preload] search: ${res && res.success ? 'no sources' : `failed (${(res && res.error) || 'no answer'})`}`);
             return null;
         }
-        const scored = window.rankTorrents(torrents.map(t => ({ ...t, isUsenet: false, isDebridCached: !!t.cached })));
+        const scored = window.rankTorrents(torrents.map(t => ({ ...t, isDebridCached: !!t.cached })));
         const queue = window.buildPlayQueue(scored, { max: Infinity });
         const list = [...queue, ...scored.filter(t => !queue.includes(t))];
         const rejected = window.isRejectedForAutoPlay || (() => false);
         const tries = queue.filter(t => t.url && !rejected(t) && t.fit !== 'other').slice(0, MAX_TRIES);
+        const lang = typeof getPreferredLang === 'function' ? getPreferredLang() : null;
+        let spare = null;     // opens, but not in the wanted language (as stream-flow.js does)
         for (const t of tries) {
-            const r = await window.electronAPI.streamDebridTorrent({ magnet: t.magnet, hash: t.hash, url: t.url, name: t.name, cached: !!t.isDebridCached })
-                .catch(() => null);
+            if (spare && window.mayHaveLanguage && window.mayHaveLanguage(t, lang) !== true) continue;
+            const r = await window.electronAPI.streamDebridTorrent({ url: t.url, name: t.name, lang }).catch(() => null);
             if (r && r.success && r.streamUrl) return { streamUrl: r.streamUrl, source: t, list };
+            if (r && r.wrongLanguage && r.streamUrl) { spare = spare || { streamUrl: r.streamUrl, source: t, list }; continue; }
             console.log(`[preload] source not resolved (${(r && r.error) || 'no answer'}): ${String(t.desc || t.name || '').slice(0, 60)}`);
         }
+        if (spare) return spare;
         if (!tries.length) console.log(`[preload] ${torrents.length} source(s), none to try ahead (no link, rejected or another episode)`);
         return null;
     }

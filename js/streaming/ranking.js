@@ -91,29 +91,13 @@ function _detectQualityRank(text) {
     return 0;
 }
 
-/**
- * DISABLED (VaultWares single-IP / Resolver-only policy).
- *
- * This used to call api.real-debrid.com/torrents/instantAvailability directly
- * from the account's own IP — a ban risk, and pointless now that the debrid service
- * removed that endpoint (it always returns empty / triggers a grab). The stream resolver
- * already flags cached streams server-side: search.js sets `cached:true` on any
- * result the stream resolver returned a resolved `url` for. stream-flow.js reads that flag instead
- * of calling this. Kept as a no-op for signature compatibility.
- *
- * Do NOT restore a direct the debrid service call here.
- */
-async function checkDebridCachedBatch(hashes, apiKey) {
-    return new Set();
-}
-
 // ── Language scoring (regex with boundaries — no "vf"-in-"flavor" hits) ─────
-// (plus the stream resolver's language flags, src/debrid/search.js streamLanguages: "Intouchables FR" names no "french")
+// (plus the languages the debrid gateway read in the name: "Intouchables FR" names no "french")
 function _langScore(torrent, text, preferredLang) {
     let score = 0;
     const langs = Array.isArray(torrent.languages) ? torrent.languages : [];
-    const isFR    = /\b(vf|vff|vfq|vfi|french|truefrench)\b/.test(text) || (langs.includes('fr') && !langs.includes('multi'));
-    const isMulti = /\b(multi|dual|vostfr)\b/.test(text) || langs.includes('multi');
+    const isFR    = /\b(vf|vff|vfq|vfi|french|truefrench)\b/.test(text) || langs.includes('fr');
+    const isMulti = /\b(multi|dual|vostfr)\b/.test(text) || langs.includes('multi') || langs.length > 1;
 
     if (preferredLang === 'fr') {
         if (isFR)               score += 40;
@@ -127,7 +111,7 @@ function _langScore(torrent, text, preferredLang) {
         if (isFR && !isMulti)            score -= 20;
         // A lone non-English dub (Russian, etc.) shouldn't ride the 4K bonus to
         // the top; only penalize when it isn't a multi/dual-audio release.
-        if (FOREIGN_DUB_RE.test(text) && !isMulti && !isFR) score -= 60;
+        if ((FOREIGN_DUB_RE.test(text) || (langs.length && !langs.includes('en'))) && !isMulti && !isFR) score -= 60;
     }
     return score;
 }
@@ -141,19 +125,9 @@ function scoreTorrent(torrent, preferredLang) {
 
     const text = `${torrent.quality || ''} ${torrent.desc || ''} ${torrent.type || ''}`.toLowerCase();
 
-    // ── Usenet / the debrid service verified cache (HIGHEST priority) ──────────────
-    if (torrent.isUsenet) {
-        if (torrent.health === 'healthy') {
-            score += 10000;
-        } else if (torrent.cached) {
-            score += 1000;
-        } else if (torrent.health === 'unhealthy' || torrent.isPassworded) {
-            score -= 100000;
-        }
-    } else {
-        if (torrent.isDebridCached)   score += 10000;
-        else if (torrent.cached)  score += 1000;
-    }
+    // ── A debrid service has it ready (HIGHEST priority) ──────────────
+    if (torrent.isDebridCached)   score += 10000;
+    else if (torrent.cached)      score += 1000;
 
     // ── Reject bad release types (HEAVY penalty) ────────────────────────────
     // Uses -100000 (matching vault-tv) so the +10000 cache bonus can never offset
@@ -228,7 +202,7 @@ function scoreTorrent(torrent, preferredLang) {
     // The stream resolver's description often carries no seeder count ("—"): unknown is
     // neutral, not dead — it used to cost every entry 30 points.
     const seedsKnown = /^\d+$/.test(String(torrent.seeds == null ? '' : torrent.seeds).trim());
-    if (!torrent.isUsenet && seedsKnown) {
+    if (seedsKnown) {
         const seeds = parseInt(torrent.seeds, 10) || 0;
         if      (seeds === 0) score -= 30;
         else if (seeds < 5)   score -= 10;
@@ -329,15 +303,10 @@ const PLAY_QUEUE_BUDGET_MS = 120 * 1000;
 /**
  * The sources to try, in order, for one play.
  *
- *   1. Only entries with a stream resolver link (a bare magnet can't play through the stream resolver)
- *      and never a CAM / 3D / promo release or a different episode.
- *   2. Cached (⚡) first — then the single episode / film not marked cached
- *      (the stream resolver's cache list is very incomplete; the debrid service often has it), then
- *      uncached season packs last.
+ *   1. Only entries with a link, never a CAM / 3D / promo release or a different episode.
+ *   2. What a debrid service has ready (⚡) first, then the single episode / film, then season packs.
  *   3. Within a tier, the ranked order (`ranked` is already rankTorrents' output).
  *   4. A manual pick goes first whatever it is; the rest follow.
- *
- * search.js has already removed sync entries, lapsed services and duplicate hashes.
  */
 function buildPlayQueue(ranked, { pick = null, max = PLAY_QUEUE_MAX } = {}) {
     const list = Array.isArray(ranked) ? ranked : [];
@@ -363,33 +332,16 @@ function sourcesOfQuality(ranked, label, labelOf, max = 4) {
 }
 
 /**
- * The one magnet handed to the backup debrid when nothing played through the debrid service.
- * The backup debrid has no cache check and waits ~16 s, so prefer what is most likely
- * to be there and small enough to finish: a manual pick that had no stream resolver link,
- * else the best-ranked single episode / film, else any acceptable magnet.
+ * Whether a release may hold audio in `lang` ('en', 'fr', …), going by its name: true (it names it, or several), false (it
+ * names others only), null (it says nothing: usually the original language).
  */
-function pickBackupDebridSource(ranked, { pick = null } = {}) {
-    if (pick && pick.magnet && !pick.url) return pick;
-    const ok = (Array.isArray(ranked) ? ranked : [])
-        .filter(t => t && t.magnet && t.fit !== 'other' && !isRejectedForAutoPlay(t));
-    return ok.find(t => t.fit !== 'pack') || ok[0] || null;
-}
-
-/**
- * Waiting for the debrid service. The debrid service no longer says what it has cached, so the stream resolver marks almost nothing ⚡; a source
- * that is not on the debrid service yet answers its first try with a placeholder, and that try is what makes the stream resolver add it to
- * The debrid service. Popular episodes then finish within a minute or two, so the flow asks again for the likeliest of those
- * sources before giving up: single episodes / films before packs (a pack is a far longer download), at most
- * DEBRID_WAIT_SOURCES of them, every DEBRID_WAIT_INTERVAL_MS for DEBRID_WAIT_ROUNDS rounds (≤ 12 requests to our stream resolver).
- */
-const DEBRID_WAIT_SOURCES = 2;
-const DEBRID_WAIT_ROUNDS = 6;
-const DEBRID_WAIT_INTERVAL_MS = 15000;
-
-function pickWaitSources(placeholderSources, max = DEBRID_WAIT_SOURCES) {
-    const list = (Array.isArray(placeholderSources) ? placeholderSources : []).filter(t => t && t.url && t.fit !== 'other');
-    const singles = list.filter(t => t.fit !== 'pack');
-    return [...singles, ...list.filter(t => t.fit === 'pack')].slice(0, Math.max(0, max));
+function mayHaveLanguage(t, lang) {
+    if (!lang || lang === 'multi') return true;
+    const langs = Array.isArray(t.languages) ? t.languages : [];
+    const text = `${t.desc || ''} ${t.name || ''}`.toLowerCase();
+    if (langs.includes(lang) || langs.includes('multi') || /\b(multi|dual)\b/.test(text)) return true;
+    if (lang === 'fr' && /\b(vf|vff|vfq|vfi|french|truefrench)\b/.test(text)) return true;
+    return langs.length ? false : null;
 }
 
 /**
@@ -424,14 +376,13 @@ window.rankTorrents = rankTorrents;
 window.preferSmallerCopies = preferSmallerCopies;
 window.buildPlayQueue = buildPlayQueue;
 window.sourcesOfQuality = sourcesOfQuality;
-window.pickBackupDebridSource = pickBackupDebridSource;
+window.mayHaveLanguage = mayHaveLanguage;
+window.PLAY_QUEUE_MAX = PLAY_QUEUE_MAX;
 window.PLAY_QUEUE_BUDGET_MS = PLAY_QUEUE_BUDGET_MS;
-window.pickWaitSources = pickWaitSources;
-window.DEBRID_WAIT = { rounds: DEBRID_WAIT_ROUNDS, intervalMs: DEBRID_WAIT_INTERVAL_MS };
 
 // Node (tests): the same functions without a browser.
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { scoreTorrent, rankTorrents, preferSmallerCopies, SMALLER_COPY_RATIO, isRejectedForAutoPlay, buildPlayQueue, sourcesOfQuality, pickBackupDebridSource, momentsCopyCandidates,
-                       pickWaitSources, PLAY_QUEUE_MAX, PLAY_QUEUE_BUDGET_MS, DEBRID_WAIT_ROUNDS, DEBRID_WAIT_INTERVAL_MS };
+    module.exports = { scoreTorrent, rankTorrents, preferSmallerCopies, SMALLER_COPY_RATIO, isRejectedForAutoPlay, buildPlayQueue, sourcesOfQuality, momentsCopyCandidates, mayHaveLanguage,
+                       PLAY_QUEUE_MAX, PLAY_QUEUE_BUDGET_MS };
 }
 

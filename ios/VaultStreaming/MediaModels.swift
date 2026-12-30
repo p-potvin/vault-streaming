@@ -600,7 +600,7 @@ public struct TorrentStream: Identifiable, Codable, Hashable {
     public let cached: Bool?
     public let url: String?
     public let fit: String?
-    /// The same release through another debrid service (src/debrid/candidates.js `alt`, e.g. AllDebrid): tried
+    /// The same release through another debrid service (`alt`, no longer sent since 2.48.0): tried
     /// when Real-Debrid refuses it, as the desktop app does.
     public let alt: AltLink?
 
@@ -690,6 +690,8 @@ public struct ResolvedStream: Codable {
     public let placeholder: Bool?
     public let notCachedYet: Bool?
     public let refused: Bool?
+    /// It opens (`streamUrl` is there), but no audio track is in the language asked for.
+    public let wrongLanguage: Bool?
     public let downloading: Bool?
     public let progress: Double?
     public let torrentId: String?

@@ -1,5 +1,8 @@
 # Streaming served from this PC alone
 
+**No app uses Comet any more since 2.48.0 (Wed, 30 Dec 2026): vault-debrid took its place. What is described here is kept,
+unused, for about a week as a way back.**
+
 Written Wed, 30 Dec 2026. michael: "it shouldnt ever need greencloud. only comet, which is on OVH, is external and we
 should definitely bring it here since double IPs are not a concern anymore".
 
