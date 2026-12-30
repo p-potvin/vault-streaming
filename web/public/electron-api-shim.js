@@ -411,6 +411,7 @@
     forYouRows: inv('for-you:rows'),
     personCredits: inv('catalog-person-credits'),
     peoplePerson: inv('people-person'),
+    peopleEpisodes: inv('people-episodes'),
     peopleTitle: inv('people-title'),
     peopleSearch: inv('people-search'),
     peopleFollowedNews: inv('people-followed-news'),

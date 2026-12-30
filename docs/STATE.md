@@ -4,7 +4,7 @@ Read this first every session; update it before you stop. Keep it under about 20
 `docs/state/SESSIONS.md` (newest first) or a dated file under `docs/state/`. Hard rules are in `AGENTS.md`.
 
 Owner: agents
-Last updated: Wed, 30 Dec 2026 01:10 (Claude Opus 5.6: the iOS app's video straight from the PC, 2.44.0)
+Last updated: Wed, 30 Dec 2026 (Claude Opus 5.6: the iOS app's video straight from the PC, 2.45.0)
 
 ## Mandate
 
@@ -15,15 +15,14 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## Live now
 
-- **Web server on Clopeux-Desktop**: 2.41.0 since Sat, 26 Dec 2026.
-- **Desktop installer** 2.40.1 built there on Sat, 26 Dec 2026, signed, not installed:
-  `dist\vault-streaming-setup-2.40.1.exe`. Each `npm run dist` takes the next third number (`package.json` is not
+- **Web server on Clopeux-Desktop**: 2.44.0 since Wed, 30 Dec 2026 03:19.
+- **Desktop app** 2.44.0 installed there on Wed, 30 Dec 2026, from `dist\vault-streaming-setup-2.44.0.exe` (signed). Each `npm run dist` takes the next third number (`package.json` is not
   rewritten) and removes the installers before it (`scripts/build-installer.cjs`).
 - **Taste profile** `vault-streaming/default` in the shared store since Thu, 24 Dec 2026 16:12: 54 titles, all known to
   the catalog; 129 plays, 30 ratings, 24 on the watchlist.
 - Web client: `web/server.js` on 8722, the **VaultStreamingWeb runnable** (vault-runnables; the old Windows task
   stays disabled on purpose). greencloud nginx serves `streaming.vaultwares.ca`, tailnet only (`web/service/`).
-- **The iOS app's video does not cross greencloud** (2.44.0, `web/direct-video.js`): its playlist and trailer requests are
+- **The iOS app's video does not cross greencloud** (2.45.0, `web/direct-video.js`): its playlist and trailer requests are
   answered with a redirect to this PC's tailnet address and a ticket (12 h, video only, one address). Browsers stay on
   the front door (https page, http video). A device that does not arrive within 8 s is relayed for an hour, with a log
   line `[web:direct]`. `VW_WEB_DIRECT=off` switches it off. Not yet seen on a real iPad.
@@ -43,6 +42,30 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## Lately (older ones: `docs/state/SESSIONS.md`)
 
+- **2.44.1** (branch `claude/episode-ratings`, Wed, 30 Dec 2026): **every episode's public rating comes from our own catalog**
+  (`raggae.episodeRatings`, `GET /v1/catalog/episode-ratings`, vault-raggae 0.86.0; the outside source stays for what it lacks,
+  and for a gateway without the route). `matchPublicEpisodes` (`js/player/episodes.js`) also matches by the English names, by
+  the same name under another number, and by number and year in a season that is otherwise in the same order.
+- **2.44.0** (branch `claude/front-page-player-fixes`, Wed, 30 Dec 2026): **For You is the front page.** Continue watching,
+  the For You rows, then "Popular movies and series" (the grid) under them; the rows go away as soon as something is
+  searched, asked, filtered or a service is picked. Every row is a **shelf** (`js/shelf.js`: arrows, no scrollbar) of the
+  same cards as the grid (`window.catalogCard`). A row says what it is named after (`about`, `src/for-you.js`): the person or
+  the title in the heading opens its page. **The kind can be All** (the default): movies and series together, in Discover,
+  the services and Ask (`discoverBoth`, `askCards`). **Header**: tabs as words at the left, search and Ask at the right;
+  under them one line with All / Movies / Series, the services (their colours and logos; press again to leave) and
+  Advanced. **One column rule**, `--vs-cols` (`css/header.css`, `css/mobile.css`): always even, a Continue watching item is two
+  posters wide, so the edges line up. **Player**: the previous/next preview stays while the cursor moves inside the
+  button, the episode panel starts under the title bar and is more compact, Jump to starts at the line itself
+  (vault-raggae's transcript has each line's times). **Details**: an episode's whole box plays it. **Episode ratings**: the
+  online catalog's average counts only from 10 votes (one vote made whole series 10/10); the ratings source has few
+  episodes of some older series, which then show no rating.
+- **2.43.0** (branch `claude/people-episodes-player`, Wed, 30 Dec 2026): a person's page has an **Episodes** button, and each
+  of their series a small one on its poster: a window lists the episodes they were in, by season (`js/person-episodes.js`,
+  `personEpisodes` in `src/people.js`: guest episodes from the cast catalog, main-cast seasons from the online catalog's credit
+  pages, at most 8 requests per series, kept 6 hours). The **player bar** follows vault-hub's: clip, jump to and who-is-this in the
+  top right corner, the seek bar on its own row, icons without words (the picked quality and audio are in the tooltip),
+  picture-in-picture at the bottom. In fullscreen `#player-topbar` moves into `.video-wrapper`, the only element on screen
+  then. The empty strip under the top bar on phones and tablets is gone.
 - **2.42.0** (branch `claude/redesign`, Sat, 26 Dec 2026): **the app wears the VaultWares Redesign** (michael's choice, Sat,
   26 Dec 2026; rules in `DESIGN.md`). `css/index.css` loads `vaultwares-themes/vaultwares-redesign/redesign.css`; the
   `--vault-*`, `--vt-*` and `--console-*` names are gone, colours come from `--vwr-*` only. The player's base rules moved from

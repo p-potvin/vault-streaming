@@ -1,6 +1,6 @@
 // js/player/who-is-this.js — "who is this" on the paused frame (vault-raggae semantic plan section 3.5).
 //
-// One small button among the right-hand controls, shown only while a catalog title streams. A click pauses the video,
+// One small button in the top right corner, shown only while a catalog title streams. A click pauses the video,
 // reads the frame (the window's canvas, else ffmpeg in the main process when the source is cross-origin), and asks
 // vault-raggae (POST /v1/faces/who) who the faces are: the ColONEL-KFC Celebrities gallery, scored against the playing
 // title's cast first. Each face found gets a thin box and its name (and role) on the picture; a face no one matches

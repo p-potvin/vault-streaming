@@ -29,7 +29,7 @@ raggae.getItems = async () => items;
 raggae.getItem = async () => item;
 raggae.isOffline = () => false;
 
-const { roleOf, mergeCredits, personPage, titlePeople, searchPeople, followedNews, cache } = require('../src/people')._internals;
+const { roleOf, mergeCredits, personPage, personEpisodes, titlePeople, searchPeople, followedNews, cache } = require('../src/people')._internals;
 
 (async () => {
     // 1. roles
@@ -67,6 +67,36 @@ const { roleOf, mergeCredits, personPage, titlePeople, searchPeople, followedNew
     cache.clear();
     assert.deepStrictEqual(await personPage({ id: 7 }), { success: false, error: 'person not found' });
     console.log('✓ an unknown person says so');
+
+    // 3b. the episodes a person was in: guest episodes from the cast catalog, whole seasons of the main cast from the online catalog
+    person = { name: 'Regular', credits: [
+        credit(3, { category: 'tv', character: 'Joel', episode_count: 12 }),
+        credit(3, { category: 'tv', kind: 'guest', character: 'Joel', episode_count: 2, episodes: [[2, 1], [2, 6]] }),
+        credit(4, { category: 'tv', kind: 'guest', character: 'Other show', episode_count: 1, episodes: [[1, 1]] })] };
+    item = { catalog_id: 'imdb:tt3', external_ids: { tmdb: '100' } };
+    const plainFetch = global.fetch;
+    global.fetch = async (url) => {
+        const body = /tv_credits/.test(url)
+            ? { cast: [{ id: 100, credit_id: 'c1', character: 'Joel', episode_count: 11 }, { id: 200, credit_id: 'c9', character: 'No' }],
+                crew: [{ id: 100, credit_id: 'c2', job: 'Director', episode_count: 1 }] }
+            : /credit\/c1/.test(url) ? { media: { character: 'Joel', episodes: [{ season_number: 2, episode_number: 1, name: 'Future Days' }], seasons: [{ season_number: 1, episode_count: 9 }] } }
+                : /credit\/c2/.test(url) ? { media: { episodes: [{ season_number: 0, episode_number: 4, name: 'Special' }], seasons: [{ season_number: 1, episode_count: 9 }] } } : null;
+        return { ok: !!body, status: body ? 200 : 404, json: async () => body };
+    };
+    const eps = await personEpisodes({ id: 'tmdb:55', catalogId: 'imdb:tt3' });
+    assert.ok(eps.success);
+    assert.strictEqual(eps.seriesId, 100);
+    assert.strictEqual(eps.total, 12);
+    assert.deepStrictEqual(eps.seasons.map(s => [s.season, s.every, s.episodes.map(e => [e.episode, e.name, e.parts])]), [
+        [1, true, []], [2, false, [[1, 'Future Days', ['Joel']], [6, null, ['Joel']]]], [0, false, [[4, 'Special', ['Director']]]]]);
+    global.fetch = async () => { throw new Error('offline'); };
+    cache.clear();
+    const offline = await personEpisodes({ id: 'tmdb:55', catalogId: 'imdb:tt3' });
+    assert.deepStrictEqual(offline.seasons.map(s => [s.season, s.episodes.length]), [[2, 2]], 'without the online catalog: the guest episodes');
+    global.fetch = plainFetch;
+    person = null; item = null;
+    cache.clear();
+    console.log('✓ the episodes a person was in, by season');
 
     // 4. a title's people: cast and crew asked apart, crew one entry per role with all jobs
     titles = {

@@ -2,8 +2,8 @@
 //
 // A line ("where they say winter") or a scene ("the car chase") in what is playing, from the Moments vault-raggae
 // keeps of every streamed title (src/ipc/moments.ipc.js: lines said first, then scenes seen). Low-key on purpose
-// (operator: a cool feature but rarely used): one small button among the right-hand controls, shown only while a
-// catalog title streams, and a compact box above it. A title becomes searchable after it has played a little while.
+// (operator: a cool feature but rarely used): one small button in the top right corner, shown only while a
+// catalog title streams, and a compact box under it. A title becomes searchable after it has played a little while.
 
 (function () {
     const MAX_ROWS = 6;
@@ -109,8 +109,10 @@
             }
             row.append(time, text);
             row.onclick = () => {
+                // `at`: just before the line or the scene (src/ipc/moments.ipc.js)
+                const at = Number.isFinite(h.at) ? h.at : h.t0 - 1.5;
                 if (vp && Number.isFinite(h.t0)) {
-                    const t = Number.isFinite(vp.duration) ? Math.min(h.t0, Math.max(0, vp.duration - 1)) : h.t0;
+                    const t = Math.max(0, Number.isFinite(vp.duration) ? Math.min(at, vp.duration - 1) : at);
                     vp.currentTime = t;
                     if (vp.paused) vp.play().catch(() => { });
                 }

@@ -91,6 +91,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   personCredits: (data) => ipcRenderer.invoke('catalog-person-credits', data),
   // people pages (src/people.js): one person with their work, a title's people, people search, followed people's news
   peoplePerson: (data) => ipcRenderer.invoke('people-person', data),
+  peopleEpisodes: (data) => ipcRenderer.invoke('people-episodes', data),
   peopleTitle: (data) => ipcRenderer.invoke('people-title', data),
   peopleSearch: (data) => ipcRenderer.invoke('people-search', data),
   peopleFollowedNews: (data) => ipcRenderer.invoke('people-followed-news', data),

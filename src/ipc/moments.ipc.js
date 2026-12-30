@@ -37,10 +37,35 @@ async function streamKeyFor({ tmdbId, mediaType, season, episode } = {}) {
     return { key: `stream:${catalogId}${category === 'tv' ? episodeSuffix(season, episode) : ''}`, catalogId, category };
 }
 
+const LEAD_LINE_S = 0.5;    // before the line's own start
+const LEAD_WINDOW_S = 1.5;  // before a window's start, when no line of the transcript is known
+
+/** The plain words of a text, without accents. */
+const wordsOf = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().match(/[a-z0-9]+/g) || [];
+
+/**
+ * The transcript line a "said" hit is about: among the lines of its 10 seconds, the one holding most of the words asked
+ * for (the first of equals). { text, start } in seconds, or null when none of them has any.
+ */
+function lineOfHit(hit, cues, q) {
+    const asked = new Set(wordsOf(q));
+    const same = (a, b) => a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)));   // apple, apples
+    let best = null;
+    for (const c of cues) {
+        const start = Number(c.start_ms) / 1000, end = Number(c.end_ms) / 1000;
+        if (!(start < hit.t1 && end > hit.t0)) continue;
+        const words = wordsOf(c.text);
+        const score = [...asked].filter(a => words.some(w => same(a, w))).length;
+        if (score && (!best || score > best.score)) best = { score, start, text: String(c.text).replace(/\s+/g, ' ').trim() };
+    }
+    return best && { text: best.text, start: best.start };
+}
+
 /**
  * Jump-to inside the playing title (semantic plan section 3.3): a line, a scene or a sound in this stream's Moments.
  * { tmdbId, mediaType, season, episode, q } -> { indexed, state, duration, hits: [{ kind: 'said' | 'seen', t0, t1,
- *   said }], error? }. `indexed` false: the
+ *   said, at }], error? }. `at` is where to play from: just before the line that is said, or a little before the scene
+ * (a hit is a window of 10 seconds: its own times are the window's). `indexed` false: the
  * title has not been read yet (it is after 15 s of playback, src/ipc/moments.ipc.js above).
  */
 async function jumpSearch(p = {}) {
@@ -49,18 +74,26 @@ async function jumpSearch(p = {}) {
     if (!sk || !q) return { indexed: false, state: null, hits: [] };
     // Lines said first (the words typed), then scenes seen: fused in one list, a snowy shot outranked the line that
     // says "winter". Sound alone is left out (it rarely answers a sentence).
-    const [said, seen, status] = await Promise.all([
+    const [said, seen, status, files] = await Promise.all([
         raggae.momentsSearch(q, sk.key, { mode: 'said', k: 4 }),
         raggae.momentsSearch(q, sk.key, { mode: 'look', k: 4 }),
         raggae.streamStatus(sk.key).catch(() => null),
+        raggae.transcriptsByPath(sk.key).catch(() => []),
     ]);
+    const cues = (files || []).flatMap(f => (f && Array.isArray(f.cue_list) ? f.cue_list : []));
     if (said === null && seen === null) return { key: sk.key, indexed: false, state: null, hits: [], error: 'unreachable' };
     const hits = [];
-    const near = (t) => hits.some(h => Math.abs(h.t0 - t) < 10);
+    const taken = [];           // the windows shown already
+    const near = (t) => taken.some(x => Math.abs(x - t) < 10);
     for (const [kind, list] of [['said', said || []], ['seen', seen || []]]) {
         for (const h of list) {
             if (!Number.isFinite(h.t0) || near(h.t0)) continue;
-            hits.push({ kind, t0: h.t0, t1: h.t1, said: h.said || '' });
+            taken.push(h.t0);
+            const t1 = Number.isFinite(h.t1) ? h.t1 : h.t0 + 10;
+            const line = kind === 'said' ? lineOfHit({ t0: h.t0, t1 }, cues, q) : null;
+            if (line && hits.some(x => x.said === line.text && x.t0 === line.start)) continue;   // one line over two windows
+            hits.push({ kind, t0: line ? line.start : h.t0, t1, said: line ? line.text : h.said || '',
+                at: Math.max(0, line ? line.start - LEAD_LINE_S : h.t0 - LEAD_WINDOW_S) });
         }
     }
     return {
@@ -167,4 +200,4 @@ function registerMomentsIpc(ipcMain) {
     });
 }
 
-module.exports = { registerMomentsIpc, streamKeyFor, jumpSearch, whoIsThis, grabFrame, _episodeSuffix: episodeSuffix };
+module.exports = { registerMomentsIpc, streamKeyFor, jumpSearch, whoIsThis, grabFrame, _lineOfHit: lineOfHit, _episodeSuffix: episodeSuffix };

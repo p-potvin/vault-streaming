@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- v2.44.0 -->
+<!-- v2.45.0 -->
 <html lang="en">
 
 <head>
@@ -49,6 +49,7 @@
   <script src="js/streaming/ask.js" defer></script>
   <script src="js/streaming/pages.js" defer></script>
   <script src="js/people.js" defer></script>
+  <script src="js/person-episodes.js" defer></script>
   <script src="js/streaming/title-page.js" defer></script>
   <script src="js/streaming/details-modal.js" defer></script>
   <script src="js/streaming/stream-flow.js" defer></script>
@@ -60,6 +61,7 @@
   <script src="js/catalog.js" defer></script>
   <script src="js/navigation/tabs.js" defer></script>
   <script src="js/navigation/keybindings.js" defer></script>
+  <script src="js/shelf.js" defer></script>
   <script src="js/continue-watching.js" defer></script>
   <script src="js/for-you.js" defer></script>
   <script src="js/app.js" defer></script>
@@ -100,14 +102,27 @@
   </div>
 
 
-  <!-- Unified Secondary Sub-Navigation Pill Bar -->
+  <!-- The header: the tabs, and on Discover the two ways to find a title -->
   <div id="sub-nav-bar" class="sub-nav-bar">
-    <!-- Streaming Tab Subcategories -->
-    <div id="sub-nav-streaming" class="sub-nav-streaming">
-      <button id="subtab-streaming-discover" data-i18n="tabDiscover" class="sub-nav-pill active sub-nav-pill-active">Discover</button>
-      <button id="subtab-streaming-library" data-i18n="tabLibrary" class="sub-nav-pill sub-nav-pill-inactive">Library</button>
-      <button id="subtab-streaming-history" data-i18n="tabWatchHistory" class="sub-nav-pill sub-nav-pill-inactive">Watch history</button>
-      <button id="subtab-streaming-people" data-i18n="tabPeople" class="sub-nav-pill sub-nav-pill-inactive">People</button>
+    <nav id="sub-nav-streaming" class="sub-nav-streaming">
+      <button type="button" id="subtab-streaming-discover" data-i18n="tabDiscover" class="sub-nav-tab active" aria-current="page">Discover</button>
+      <button type="button" id="subtab-streaming-library" data-i18n="tabLibrary" class="sub-nav-tab">Library</button>
+      <button type="button" id="subtab-streaming-history" data-i18n="tabWatchHistory" class="sub-nav-tab">Watch history</button>
+      <button type="button" id="subtab-streaming-people" data-i18n="tabPeople" class="sub-nav-tab">People</button>
+    </nav>
+    <div id="header-search" class="header-search">
+      <div class="catalog-search-wrapper">
+        <input type="text" id="catalog-search-input" data-i18n-placeholder="searchMoviesPlaceholder" placeholder="Search movies & TV…" class="catalog-search-input">
+      </div>
+      <!-- The Ask bar (js/streaming/ask.js): a sentence becomes filters, the rest is searched by meaning in
+           vault-raggae's catalog. A box of its own; the search beside it stays as it was. -->
+      <div id="ask-wrapper" class="ask-wrapper" data-i18n-title="askTip"
+        title="Ask in plain words. Films or series, a year or decade (90s, before 1980) and genres become filters; the rest is searched by meaning. Words in &quot;quotes&quot; are searched as written.">
+        <svg class="ask-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 L13.8 10.2 L21 12 L13.8 13.8 L12 21 L10.2 13.8 L3 12 L10.2 10.2 Z"/></svg>
+        <input type="text" id="ask-input" class="ask-input" data-i18n-placeholder="askPlaceholder"
+          placeholder="Ask… “90s heist in Paris”" aria-label="Ask" autocomplete="off" spellcheck="false">
+        <button id="ask-clear" class="ask-clear" type="button" aria-label="Clear" style="display:none;">×</button>
+      </div>
     </div>
   </div>
 
@@ -136,39 +151,25 @@
 
     <!-- Persistent online catalog Browser Tab Container -->
     <div id="catalog-container" class="catalog-container">
-      <!-- Single-row compact toolbar: providers · search + toggle pill · advanced -->
+      <!-- What to browse, on one line: the kind, a streaming service (press it again to leave it), the filters -->
       <div id="streaming-toolbar" class="streaming-toolbar">
-        <div id="media-type-switch" class="media-type-switch" role="group" aria-label="Movies or Series">
-          <button id="media-type-movie" class="media-type-btn active" data-media="movie" data-i18n="tabMovies">Movies</button>
-          <button id="media-type-tv" class="media-type-btn" data-media="tv" data-i18n="tabSeries">Series</button>
-        </div>
-        <div id="streaming-providers" class="streaming-providers">
-          <button class="provider-btn active" data-provider="all" data-i18n="providerAll">All</button>
-          <button class="provider-btn" data-provider="foryou" data-i18n="providerForYou">For you</button>
-          <button class="provider-btn" data-provider="8">Netflix</button>
-          <button class="provider-btn" data-provider="337">Disney+</button>
-          <button class="provider-btn" data-provider="350">Apple TV+</button>
-          <button class="provider-btn" data-provider="119">Prime</button>
-        </div>
-        <div class="streaming-toolbar-right">
-          <div class="catalog-search-wrapper">
-            <input type="text" id="catalog-search-input" data-i18n-placeholder="searchMoviesPlaceholder" placeholder="Search movies & TV…" class="catalog-search-input">
+        <div class="filter-strip">
+          <div id="media-type-switch" class="media-type-switch" role="group" aria-label="Movies, series or both">
+            <button type="button" id="media-type-all" class="media-type-btn active" data-media="all" data-i18n="kindAll">All</button>
+            <button type="button" id="media-type-movie" class="media-type-btn" data-media="movie" data-i18n="tabMovies">Movies</button>
+            <button type="button" id="media-type-tv" class="media-type-btn" data-media="tv" data-i18n="tabSeries">Series</button>
           </div>
-          <button id="catalog-search-btn" data-i18n="searchAction" class="catalog-search-btn">Search</button>
-          <!-- The Ask bar (js/streaming/ask.js): a sentence becomes filters, the rest is searched by meaning in
-               vault-raggae's catalog. A box of its own; the search beside it stays as it was. -->
-          <div id="ask-wrapper" class="ask-wrapper" data-i18n-title="askTip"
-            title="Ask in plain words. Films or series, a year or decade (90s, before 1980) and genres become filters; the rest is searched by meaning. Words in &quot;quotes&quot; are searched as written.">
-            <svg class="ask-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 L13.8 10.2 L21 12 L13.8 13.8 L12 21 L10.2 13.8 L3 12 L10.2 10.2 Z"/></svg>
-            <input type="text" id="ask-input" class="ask-input" data-i18n-placeholder="askPlaceholder"
-              placeholder="Ask… “90s heist in Paris”" aria-label="Ask" autocomplete="off" spellcheck="false">
-            <button id="ask-clear" class="ask-clear" type="button" aria-label="Clear" style="display:none;">×</button>
+          <div id="streaming-providers" class="streaming-providers">
+            <button type="button" class="provider-btn is-netflix" data-provider="8" aria-pressed="false"><img src="public/providers/netflix.png" alt="">Netflix</button>
+            <button type="button" class="provider-btn is-disney" data-provider="337" aria-pressed="false"><img src="public/providers/disneyplus.png" alt="">Disney+</button>
+            <button type="button" class="provider-btn is-apple" data-provider="350" aria-pressed="false"><img src="public/providers/appletv.png" alt="">Apple TV+</button>
+            <button type="button" class="provider-btn" data-provider="119" aria-pressed="false">Prime</button>
           </div>
-          <button id="catalog-advanced-toggle" class="catalog-advanced-toggle">
-            <span data-i18n="advancedFilters">Advanced</span>
-            <svg id="advanced-chevron" width="16" height="16" class="advanced-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
-          </button>
         </div>
+        <button type="button" id="catalog-advanced-toggle" class="catalog-advanced-toggle" aria-expanded="false" aria-controls="streaming-advanced-filters">
+          <span data-i18n="advancedFilters">Advanced</span>
+          <svg id="advanced-chevron" width="16" height="16" class="advanced-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
       </div>
 
       <!-- How the Ask bar read the sentence: one chip per part, a click drops it -->
@@ -179,13 +180,6 @@
 
       <!-- Advanced Filters Drawer -->
       <div id="streaming-advanced-filters" class="streaming-advanced-filters">
-        <div class="filter-group">
-          <span class="filter-label" data-i18n="filterFormat">Format</span>
-          <div class="filter-btn-row">
-            <button id="filter-format-movies" class="filter-pill active filter-pill-active" data-i18n="i18nMovies">Movies</button>
-            <button id="filter-format-series" class="filter-pill filter-pill-inactive" data-i18n="i18nSeries">Series</button>
-          </div>
-        </div>
         <div class="filter-group">
           <span class="filter-label" data-i18n="filterGenre">Genre</span>
           <select id="filter-genre" class="filter-select">
@@ -256,9 +250,12 @@
       </div>
 
       <section id="continue-watching" class="continue-watching" style="display:none;" aria-labelledby="continue-watching-heading">
-        <h2 id="continue-watching-heading" class="continue-watching-heading" data-i18n="continueWatching">Continue watching</h2>
-        <div class="continue-watching-list"></div>
+        <h2 id="continue-watching-heading" class="shelf-heading" data-i18n="continueWatching">Continue watching</h2>
       </section>
+
+      <!-- For You: the front page's first rows (js/for-you.js); what is popular follows -->
+      <div id="for-you" class="for-you" style="display:none;"></div>
+      <h2 id="catalog-heading" class="shelf-heading catalog-heading" style="display:none;"></h2>
 
       <div id="catalog-results-grid" class="file-grid catalog-grid catalog-results-grid">
         <!-- Trending movies displayed here -->
@@ -620,10 +617,7 @@
         <button type="button" id="btn-trailer-play" class="vw-more" hidden data-i18n="playTrailer">Play trailer</button>
         <!-- Embed video site Trailer at bottom of Right Column, size-restricted -->
         <div id="movie-trailer-wrapper">
-          <button id="btn-trailer-mute"
-            style="display:none; position:absolute; top:8px; right:8px; z-index:20; border:none; background:var(--vwr-media-scrim); color:var(--vwr-title); width:32px; height:32px; border-radius:50%; cursor:pointer; display:none; align-items:center; justify-content:center; transition:background 0.2s;"
-            title="Mute/Unmute Trailer">
-          </button>
+          <button type="button" id="btn-trailer-mute" class="trailer-mute" style="display:none;"></button>
           <div id="movie-trailer-loading">
             <svg class="spinner-inline" viewBox="0 0 24 24" fill="none" stroke="var(--vwr-violet)"
               stroke-width="3" style="width: 18px; height: 18px; animation: spin 1s linear infinite;">
@@ -709,9 +703,29 @@
     <div id="player-topbar">
       <span class="player-title" id="player-title">—</span>
       <div class="player-corner-btns">
-        <button class="player-corner-btn" id="minimize-modal" aria-label="Picture-in-Picture"
-          title="Picture-in-Picture"><span data-icon="pip"
-            data-icon-style="width:15px;height:15px;vertical-align:middle;"></span></button>
+        <!-- Clip, jump to and who is this: the same corner as in vault-hub's player -->
+        <button id="btn-clip" data-i18n-title="tipClip" class="ctrl-btn-sm" title="Create clip (C)" aria-label="Create clip">
+          <svg style="width:18px; height:18px; display:block;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg>
+        </button>
+        <!-- Jump to a line or a scene in the playing title (js/player/jump-to.js; streams of catalog titles only) -->
+        <div id="jump-dropdown-container" class="quality-dropdown-container" style="display:none;">
+          <button id="btn-jump" data-i18n-title="tipJumpTo" class="ctrl-btn-sm" title="Jump to a line or a scene"
+            aria-label="Jump to a line or a scene" aria-haspopup="true" aria-expanded="false">
+            <svg width="2" style="width:18px; height:18px; display:block;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          </button>
+          <div id="jump-menu" role="dialog" aria-label="Jump to">
+            <input id="jump-input" type="search" autocomplete="off" spellcheck="false"
+              data-i18n-placeholder="jumpPlaceholder" placeholder="A line, or a scene…" />
+            <div id="jump-results"></div>
+          </div>
+        </div>
+        <!-- Who is this, on the paused frame (js/player/who-is-this.js; streams of catalog titles only) -->
+        <div id="who-container" style="display:none;">
+          <button id="btn-who" data-i18n-title="tipWhoIsThis" class="ctrl-btn-sm" title="Who is this?"
+            aria-label="Who is this?">
+            <svg width="2" style="width:18px; height:18px; display:block;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          </button>
+        </div>
         <button class="player-corner-btn" id="close-modal" data-i18n-title="tipCloseEsc" aria-label="Close" title="Close (Esc)"><span
             data-icon="close"></span></button>
       </div>
@@ -751,7 +765,7 @@
       <div id="custom-controls">
         <div class="player-controls-container">
 
-          <!-- Left controls: Prev, Play, Next, Volume -->
+          <!-- Left controls: Prev, Play, Next, Volume, Time (play is drawn first: css/player.css) -->
           <div class="controls-left">
             <button id="btn-prev" data-i18n-title="tipPrevious" class="ctrl-btn" title="Previous" aria-label="Previous">
               <span data-icon="skipBack" data-icon-style="width:16px; height:16px; display:block;"></span>
@@ -762,9 +776,6 @@
             <button id="btn-next" data-i18n-title="tipNext" class="ctrl-btn" title="Next" aria-label="Next">
               <span data-icon="skipForward" data-icon-style="width:16px; height:16px; display:block;"></span>
             </button>
-            <button id="btn-clip" data-i18n-title="tipClip" class="ctrl-btn" title="Create clip (C)" aria-label="Create clip">
-              <span data-icon="zap" data-icon-style="width:16px; height:16px; display:block;"></span>
-            </button>
             <div class="volume-container">
               <button class="ctrl-btn" id="btn-volume-icon" title="Volume" aria-label="Volume">
               <span data-icon="volume" data-icon-style="width:16px; height:16px; display:block;"></span>
@@ -774,6 +785,7 @@
                   aria-label="Volume">
               </div>
             </div>
+            <span id="time-display">0:00 / 0:00</span>
           </div>
 
           <!-- Center controls: Seek Bar surrounded by times -->
@@ -791,8 +803,6 @@
 
           <!-- Right controls -->
           <div class="controls-right">
-            <span id="time-display">0:00 / 0:00</span>
-
             <button id="btn-autoplay" data-i18n-title="tipAutoplay" class="ctrl-btn-sm" title="Toggle autoplay" aria-label="Toggle autoplay">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
                 stroke-linejoin="round" style="width:16px; height:16px; display:block;">
@@ -803,32 +813,12 @@
               </svg>
             </button>
 
-            <!-- Jump to a line or a scene in the playing title (js/player/jump-to.js; streams of catalog titles only) -->
-            <div id="jump-dropdown-container" class="quality-dropdown-container" style="display:none;">
-              <button id="btn-jump" data-i18n-title="tipJumpTo" class="ctrl-btn-sm" title="Jump to a line or a scene"
-                aria-label="Jump to a line or a scene" aria-haspopup="true" aria-expanded="false">
-                <svg width="2" style="width:16px; height:16px; display:block;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-              </button>
-              <div id="jump-menu" role="dialog" aria-label="Jump to">
-                <input id="jump-input" type="search" autocomplete="off" spellcheck="false"
-                  data-i18n-placeholder="jumpPlaceholder" placeholder="A line, or a scene…" />
-                <div id="jump-results"></div>
-              </div>
-            </div>
 
-            <!-- Who is this, on the paused frame (js/player/who-is-this.js; streams of catalog titles only) -->
-            <div id="who-container" style="display:none;">
-              <button id="btn-who" data-i18n-title="tipWhoIsThis" class="ctrl-btn-sm" title="Who is this?"
-                aria-label="Who is this?">
-                <svg width="2" style="width:16px; height:16px; display:block;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-              </button>
-            </div>
 
             <!-- Stream quality picker -->
             <div id="quality-dropdown-container" class="quality-dropdown-container">
               <button id="btn-quality" data-i18n-title="tipQuality" class="ctrl-btn-sm" title="Stream quality" aria-label="Stream quality">
                 <svg width="2" style="width:16px; height:16px; display:block;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7 L20 7"/><path d="M4 17 L20 17"/><path d="M6.8 7 A2.2 2.2 0 1 0 11.2 7 A2.2 2.2 0 1 0 6.8 7"/><path d="M12.8 17 A2.2 2.2 0 1 0 17.2 17 A2.2 2.2 0 1 0 12.8 17"/></svg>
-                <span id="quality-btn-text">AUTO</span> ▾
               </button>
               <div id="quality-menu"></div>
             </div>
@@ -836,14 +826,12 @@
             <!-- Episodes panel (series only; js/player/series-controls.js) -->
             <button id="btn-episodes" data-i18n-title="tipEpisodes" class="ctrl-btn-sm" title="Episodes" aria-label="Episodes" style="display:none;">
                 <span data-icon="list" data-icon-style="width:15px; height:15px; display:block;"></span>
-                <span class="ctrl-btn-label" data-i18n="playerEpisodes">Episodes</span>
               </button>
 
             <!-- Audio track picker (shown only when a source has >1 audio track) -->
             <div id="audio-dropdown-container" class="quality-dropdown-container" style="display:none;">
               <button id="btn-audio" data-i18n-title="tipAudio" class="ctrl-btn-sm" title="Audio track" aria-label="Audio track">
-                <svg width="2" style="width:16px; height:16px; display:block;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
-                <span id="audio-btn-text">AUDIO</span> ▾
+                <span data-icon="globe" data-icon-style="width:16px; height:16px; display:block;"></span>
               </button>
               <div id="audio-menu"></div>
             </div>
@@ -851,7 +839,6 @@
             <div class="subtitle-dropdown-container">
               <button id="btn-subtitles" data-i18n-title="tipSubtitles" class="ctrl-btn-sm" title="Subtitles (CC)" aria-label="Subtitles">
                 <svg width="2" style="width:16px; height:16px; display:block;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 5 H19.5 A2 2 0 0 1 21.5 7 V17 A2 2 0 0 1 19.5 19 H4.5 A2 2 0 0 1 2.5 17 V7 A2 2 0 0 1 4.5 5 Z"/><path d="M6 12.5 L10 12.5"/><path d="M12.5 12.5 L18 12.5"/><path d="M6 15.5 L14 15.5"/></svg>
-                <span id="subtitles-btn-text">CC</span> ▾
               </button>
               <div id="subtitles-menu" role="menu" aria-label="Subtitles">
                 <div id="subtitle-off-row"></div>
@@ -878,6 +865,10 @@
 
             <button id="btn-upscale" data-i18n-title="tipUpscale" class="ctrl-btn-sm" title="AI upscaling" aria-label="Toggle AI upscaling">
               <svg width="2" style="width:16px; height:16px; display:block;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20 L15 9"/><path d="M13 7 L17 11"/><path d="M18 3v3M16.5 4.5h3M20 9v2M19 10h2"/></svg>
+            </button>
+
+            <button id="minimize-modal" class="ctrl-btn-sm" data-i18n-title="tipPip" title="Picture-in-picture" aria-label="Picture-in-picture">
+              <span data-icon="pip" data-icon-style="width:16px; height:16px; display:block;"></span>
             </button>
 
             <button id="btn-fullscreen" data-i18n-title="tipFullscreen" class="ctrl-btn" title="Fullscreen (F)" aria-label="Toggle fullscreen">

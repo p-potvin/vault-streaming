@@ -4,7 +4,7 @@
 //     carries autoplay: at the end it counts down 5 s (autoplay on) or waits for "Play now";
 //   • the per-series "skip intro / skip credits" seconds (set in the series' details window): the intro is jumped over
 //     when an episode starts from the beginning, the credits point counts as the end;
-//   • the episodes panel (a drawer from the top of the app to the player's control bar, a light shade over the video):
+//   • the episodes panel (a drawer from under the app's bar to the player's control bar, a light shade over the video):
 //     seasons, episodes with still, title, description, watched marks, the public rating and the viewer's own, click to
 //     play. A click outside or Escape closes it; the video plays on.
 // Library files keep the playlist behaviour in player.js; everything here applies only while a series episode plays.
@@ -74,6 +74,7 @@
 
     function showNavPreview(btn, target, label) {
         const p = previewEl();
+        p.classList.toggle('has-still', !!(target && target.info && target.info.still_path));
         if (!target) {
             p.innerHTML = `<div class="snp-body"><div class="snp-label">${window.escapeHtml(label)}</div>
                 <div class="snp-title">${window.escapeHtml(tx('No episode', 'Aucun épisode'))}</div></div>`;
@@ -97,17 +98,26 @@
         const btn = el(id);
         if (!btn) return;
         const label = () => (dir > 0 ? tx('Next', 'Suivant') : tx('Previous', 'Précédent'));
+        let over = false;
+        // (mouseenter / mouseleave are captured, so the icon's own come through here too: only the button's count, or
+        // the preview went away each time the pointer crossed a line of the icon)
         btn.addEventListener('mouseenter', (e) => {
-            if (!isSeries() || !state) return;
+            if (!isSeries() || !state) {
+                if (e.target === btn && !btn.hasAttribute('data-tooltip')) btn.title = btn.getAttribute('aria-label') || '';
+                return;
+            }
             e.stopImmediatePropagation();
+            if (e.target !== btn) return;
+            btn.removeAttribute('data-tooltip');   // the preview already says it: the tooltip covered its corner
+            over = true;
             const t = dir > 0 ? state.next : state.prev;
-            if (t && typeof t.then === 'function') t.then(x => showNavPreview(btn, x, label()));
+            if (t && typeof t.then === 'function') t.then((x) => { if (over) showNavPreview(btn, x, label()); });
             else showNavPreview(btn, t, label());
         }, true);
         btn.addEventListener('mouseleave', (e) => {
             if (!isSeries()) return;
             e.stopImmediatePropagation();
-            if (preview) preview.style.display = 'none';
+            if (e.target === btn) { over = false; if (preview) preview.style.display = 'none'; }
         }, true);
         btn.addEventListener('click', async (e) => {
             if (!isSeries() || !state) return;
@@ -317,24 +327,35 @@
             const pct = it && it.durationSec > 0 ? Math.min(100, Math.round(it.positionSec / it.durationSec * 100)) : 0;
             const row = document.createElement('div');
             row.className = `ep-panel-row${current ? ' current' : ''}${it && it.completed ? ' watched' : ''}`;
+            const name = ep.name || `Episode ${ep.episode_number}`;
+            const facts = [ep.air_date ? ep.air_date.slice(0, 4) : '', ep.runtime ? `${ep.runtime} min` : ''].filter(Boolean).join(' · ');
             row.innerHTML = `
-                <button type="button" class="ep-panel-play"${current ? ' aria-current="true"' : ''}>
-                  <span class="ep-panel-thumb">${ep.still_path ? `<img alt="" loading="lazy" src="${STILL(ep.still_path)}">` : ''}
-                    ${it && (it.completed || pct) ? `<span class="ep-panel-bar"><span style="width:${it.completed ? 100 : pct}%"></span></span>` : ''}</span>
-                  <span class="ep-panel-text">
-                    <span class="ep-panel-num">${window.escapeHtml(`E${ep.episode_number}`)}${it && it.completed ? ' <span class="ep-panel-check">✓</span>' : ''}${current ? ` <span class="ep-panel-now">${window.escapeHtml(tx('Playing', 'En cours'))}</span>` : ''}</span>
-                    <span class="ep-panel-name">${window.escapeHtml(ep.name || `Episode ${ep.episode_number}`)}</span>
-                    <span class="ep-panel-meta">${window.escapeHtml([ep.air_date ? ep.air_date.slice(0, 4) : '', ep.runtime ? `${ep.runtime} min` : ''].filter(Boolean).join(' · '))}</span>
-                  </span>
+                <button type="button" class="ep-panel-thumb" aria-label="${window.escapeHtml(`${tx('Play', 'Lire')} E${ep.episode_number} ${name}`)}"${current ? ' aria-current="true"' : ''}>
+                  ${ep.still_path ? `<img alt="" loading="lazy" src="${STILL(ep.still_path)}">` : ''}
+                  ${it && (it.completed || pct) ? `<span class="ep-panel-bar"><span style="width:${it.completed ? 100 : pct}%"></span></span>` : ''}
                 </button>
+                <div class="ep-panel-text">
+                  <div class="ep-panel-line">
+                    <span class="ep-panel-num">${window.escapeHtml(`E${ep.episode_number}`)}${it && it.completed ? ' <span class="ep-panel-check">✓</span>' : ''}</span>
+                    <span class="ep-panel-name">${window.escapeHtml(name)}</span>
+                  </div>
+                  <div class="ep-panel-line ep-panel-meta">
+                    <span>${window.escapeHtml(facts)}</span>
+                    ${current ? `<span class="ep-panel-now">${window.escapeHtml(tx('Playing', 'En cours'))}</span>` : ''}
+                    ${ep.overview ? `<button type="button" class="ep-panel-more" aria-expanded="false" aria-controls="ep-panel-overview-${ep.episode_number}" hidden></button>` : ''}
+                  </div>
+                  ${ep.overview ? `<p class="ep-panel-overview" id="ep-panel-overview-${ep.episode_number}">${window.escapeHtml(ep.overview)}</p>` : ''}
+                </div>
                 <div class="ep-panel-ratings">
                   <span class="ep-panel-public" hidden></span>
                   <button type="button" class="my-rating-modal-btn ep-panel-rate"></button>
                 </div>
-                <div class="ep-panel-rate-host"></div>
-                ${ep.overview ? `<p class="ep-panel-overview" id="ep-panel-overview-${ep.episode_number}">${window.escapeHtml(ep.overview)}</p>
-                <button type="button" class="ep-panel-more" aria-expanded="false" aria-controls="ep-panel-overview-${ep.episode_number}" hidden></button>` : ''}`;
-            row.querySelector('.ep-panel-play').addEventListener('click', () => { if (!current) playEpisode(Number(season), ep.episode_number); });
+                <div class="ep-panel-rate-host"></div>`;
+            // the whole row plays, but for its own buttons
+            row.addEventListener('click', (e) => {
+                if (current || e.target.closest('.ep-panel-ratings, .ep-panel-rate-host, .ep-panel-more')) return;
+                playEpisode(Number(season), ep.episode_number);
+            });
             wireRating(row, { media_type: 'episode', id: m.tmdbId, season: Number(season), episode: ep.episode_number });
             wireMore(row);
             list.appendChild(row);
@@ -345,8 +366,10 @@
                 list.scrollTop = Math.max(0, row.offsetTop - list.clientHeight / 2 + row.offsetHeight / 2);
             });
         }
-        // "Show more" only where the text is really cut (known once laid out)
+        // "More" and the title's tooltip only where the text is really cut (known once laid out)
         requestAnimationFrame(() => rows.forEach((row) => {
+            const name = row.querySelector('.ep-panel-name');
+            if (name.scrollWidth > name.clientWidth) name.title = name.textContent;
             const text = row.querySelector('.ep-panel-overview');
             if (text) row.querySelector('.ep-panel-more').hidden = text.scrollHeight <= text.clientHeight + 1;
         }));
@@ -355,7 +378,8 @@
         for (const [n, rating] of imdb) {
             const at = rows.get(n) && rows.get(n).querySelector('.ep-panel-public');
             if (!at) continue;
-            at.textContent = `Rating ${rating.toLocaleString(fr() ? 'fr-CA' : 'en-US', { minimumFractionDigits: 1 })}`;
+            at.innerHTML = `${window.icons.starFilled('', 'width:12px;height:12px;')}<span>${rating.toLocaleString(fr() ? 'fr-CA' : 'en-US', { minimumFractionDigits: 1 })}</span>`;
+            at.title = tx('Public rating', 'Note du public');
             at.hidden = false;
         }
     }
@@ -380,7 +404,7 @@
         const paint = (open) => {
             row.classList.toggle('expanded', open);
             btn.setAttribute('aria-expanded', String(open));
-            btn.textContent = open ? tx('Show less', 'Voir moins') : tx('Show more', 'Voir plus');
+            btn.textContent = open ? tx('Less', 'Moins') : tx('More', 'Plus');
         };
         paint(false);
         btn.addEventListener('click', () => paint(!row.classList.contains('expanded')));

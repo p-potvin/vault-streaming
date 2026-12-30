@@ -492,6 +492,7 @@ function initPlayer() {
     // Close on PiP or Modal Close
     el('minimize-modal').addEventListener('click', (e) => {
         e.stopPropagation();
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => { });
         el('video-modal').classList.toggle('minimized');
     });
 
@@ -584,6 +585,7 @@ function initPlayer() {
 
     el('close-modal').addEventListener('click', (e) => {
         e.stopPropagation();
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => { });
         el('video-modal').style.display = 'none';
         el('video-modal').classList.remove('minimized');
         el('video-ended-overlay').style.display = 'none';
@@ -600,7 +602,6 @@ function initPlayer() {
         const btnSubs = el('btn-subtitles');
         if (btnSubs) {
             btnSubs.classList.remove('active');
-            btnSubs.innerHTML = `${window.icons ? window.icons.subtitles('', 'width:14px; height:14px; display:block; flex-shrink:0;') : ''}<span>CC</span> ▾`;
         }
         // Re-disable AI button
         const btnUpscale = el('btn-upscale');
@@ -1150,6 +1151,9 @@ function initPlayer() {
     // screen edges over the video.
     document.addEventListener('fullscreenchange', () => {
         const isFs = !!document.fullscreenElement;
+        // the wrapper alone is on screen in fullscreen: the top bar (title, clip, jump to, who is this) goes in with it
+        const bar = el('player-topbar');
+        if (bar) { if (isFs && document.fullscreenElement === vp.parentElement) vp.parentElement.append(bar); else el('video-modal').prepend(bar); }
         if (window.electronAPI && typeof window.electronAPI.setWindowFullScreen === 'function') {
             window.electronAPI.setWindowFullScreen(isFs).catch(() => { });
         }
@@ -1230,6 +1234,14 @@ function initPlayer() {
         });
     }
 
+    /** The bar's buttons are icons alone: what is picked is in their tooltip ("Stream quality: 1080P"). */
+    function nameButton(id, what, value) {
+        const btn = el(id);
+        if (!btn) return;
+        btn.title = `${what}: ${value}`;
+        btn.setAttribute('aria-label', btn.title);
+    }
+
     // Shared quality-label classifier (used by the picker and by the stream flow to
     // record what's currently playing).
     window.qualityLabelOf = function (t) {
@@ -1274,8 +1286,7 @@ function initPlayer() {
         // quality field, so the old lookup never matched and nothing was marked active.
         const currentLabel = window._activeStreamLabel || null;
 
-        const txt = el('quality-btn-text');
-        if (txt) txt.innerText = currentLabel ? currentLabel.toUpperCase() : 'AUTO';
+        nameButton('btn-quality', tr('tipQuality', 'Stream quality'), currentLabel ? currentLabel.toUpperCase() : 'AUTO');
 
         menu.innerHTML = '';
         // every release of the title, listed at once to pick from (js/streaming/stream-flow.js findOtherSources)
@@ -1349,9 +1360,8 @@ function initPlayer() {
         const currentIdx = (window._activeAudioIndex != null)
             ? window._activeAudioIndex : info.defaultAudioIndex;
 
-        const btnTxt = el('audio-btn-text');
         const cur = tracks.find((t) => t.audioIndex === currentIdx) || tracks[0];
-        if (btnTxt) btnTxt.innerText = (cur.lang || 'und').toUpperCase();
+        nameButton('btn-audio', tr('tipAudio', 'Audio track'), (cur.lang || 'und').toUpperCase());
 
         menu.innerHTML = '';
         tracks.forEach((t) => {
