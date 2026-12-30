@@ -27,7 +27,7 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
   names every segment by this PC's tailnet address and a ticket (12 h, video only, one address). Browsers stay on the
   front door (https page, http video), trailers too. A device that never comes for its segments is relayed for an hour, with a log
   line `[web:direct]`. `VW_WEB_DIRECT=off` switches it off. Not yet seen on a real iPad.
-- **Comet and our own StremThru run here**, the **Comet** runnable (115), in the `vw-comet` WSL system: it holds the debrid keys, the
+- **Comet and our own StremThru run here**, the **Comet** runnable (115), natively on Windows: it holds the debrid keys, the
   app never calls a debrid service directly. Home connection, no VPN. `STREMTHRU_PEER_URI=-` stays off: with the public instance
   (Comet's default) every debrid key would go to it.
 - The installed desktop app has its own `.env` (`resources\.env`, packaged at build time): it points here too.
@@ -40,6 +40,8 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## Lately (older ones: `docs/state/SESSIONS.md`)
 
+- **2.47.0** (branch `claude/comet-native`, Wed, 30 Dec 2026): **Comet runs natively on Windows** instead of in WSL: under half the
+  memory. StremThru is built from source (`docs/COMET-AT-HOME.md`), `tests/test_comet_home.js`.
 - **2.46.0** (branch `claude/home-front-door`, Wed, 30 Dec 2026): **this PC's own https door** (`web/service/front-door.js`:
   the name's certificate, the token, the viewer's address, tailnet only; Comet for the TV on 5173) and **Comet at home**
   (`web/service/start-comet.ps1`, `web/service/comet/run.py`). The Prime pill has its logo and blue; player buttons' icons are centred
