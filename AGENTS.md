@@ -11,7 +11,7 @@ is enough.
 - **Debrid goes through Comet** (OVH); never call a debrid service directly. Never log a Comet URL: it carries the
   keys (`src/app-log.js` strips them).
 - **Tailnet only:** the web server (8722) is reachable only from 100.64.0.0/10 (Windows firewall rule) and needs
-  `VW_WEB_TOKEN`; greencloud's nginx denies everything outside the tailnet. Loosening either is an ask-first.
+  `VW_WEB_TOKEN`; this PC's front door (`web/service/front-door.js`) drops everything outside the tailnet. Loosening either is an ask-first.
 - **Runnables, not scheduled tasks:** the web server is the VaultStreamingWeb runnable; restart it from the Runnables
   window or the runner API (`127.0.0.1:8760`), never by re-enabling the old task.
 - **GUI tests** (Playwright `_electron`) run with `VAULT_STREAMING_E2E=1 VAULT_STREAMING_USER_DATA=<scratch copy>`,
