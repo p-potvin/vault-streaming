@@ -4,7 +4,7 @@ Read this first every session; update it before you stop. Keep it under about 20
 `docs/state/SESSIONS.md` (newest first) or a dated file under `docs/state/`. Hard rules are in `AGENTS.md`.
 
 Owner: agents
-Last updated: Sat, 26 Dec 2026 12:30 (Claude Opus 5.6: the VaultWares Redesign, 2.42.0)
+Last updated: Wed, 30 Dec 2026 01:10 (Claude Opus 5.6: the iOS app's video straight from the PC, 2.44.0)
 
 ## Mandate
 
@@ -23,6 +23,10 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
   the catalog; 129 plays, 30 ratings, 24 on the watchlist.
 - Web client: `web/server.js` on 8722, the **VaultStreamingWeb runnable** (vault-runnables; the old Windows task
   stays disabled on purpose). greencloud nginx serves `streaming.vaultwares.ca`, tailnet only (`web/service/`).
+- **The iOS app's video does not cross greencloud** (2.44.0, `web/direct-video.js`): its playlist and trailer requests are
+  answered with a redirect to this PC's tailnet address and a ticket (12 h, video only, one address). Browsers stay on
+  the front door (https page, http video). A device that does not arrive within 8 s is relayed for an hour, with a log
+  line `[web:direct]`. `VW_WEB_DIRECT=off` switches it off. Not yet seen on a real iPad.
 - Comet on OVH (`100.67.25.118`) holds the debrid keys; the app never calls a debrid service directly.
 - **Comet's debrid client is our own StremThru** (since Sat, 12 Dec 2026): container `stremthru` in `/opt/vw-comet`,
   inside `comet-vpn`, on 127.0.0.1:8090, peering with the public instance off (`STREMTHRU_PEER_URI=-`). Before that,
