@@ -10,6 +10,7 @@
 
 const { execFile } = require('child_process');
 const utils = require('../utils');
+const { redact } = require('../app-log');
 
 // Language of an audio track, most trusted first (operator, Wed 18 Nov 2026: what the stream reports wins; a model
 // guess mislabels close languages, e.g. Ukrainian as Russian):
@@ -119,11 +120,6 @@ const MIN_FEATURE_DURATION_SECONDS = 15 * 60;
 
 function ffprobePath() {
     return utils.getFFprobePath();
-}
-
-// Strip the stream resolver base64 config segment (it embeds the debrid API keys).
-function redact(u) {
-    return String(u || '').replace(/\/eyJ[^/\s]+/, '/<config>');
 }
 
 // ffmpeg/ffprobe honour the http_proxy / https_proxy environment variables, so

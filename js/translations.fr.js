@@ -247,7 +247,6 @@ window.translationsFr = {
   toastUpscaleNeedsLocal: "Le rehaussement nécessite un fichier vidéo local",
   toastUpscaleStarting: "Démarrage du rehaussement en temps réel…",
   toastUpscaleStopped: "Rehaussement arrêté",
-  toastUsenetLoaded: "Flux Usenet chargé via la passerelle WebDAV !",
   toastViewsRefreshed: "Vues actualisées avec succès",
   toastWaitForVideo: "Attendez le chargement de la vidéo",
   toastPlaybackError: "Erreur de lecture",

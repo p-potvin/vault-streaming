@@ -40,7 +40,7 @@ window.switchStreamQuality = async function (label) {
         if (stopped()) return false;
         const found = res && res.success && Array.isArray(res.torrents) ? res.torrents : [];
         if (found.length) {
-            list = window.currentTorrentList = rankTorrents(found.map(t => ({ ...t, isUsenet: false, isDebridCached: !!t.cached })));
+            list = window.currentTorrentList = rankTorrents(found.map(t => ({ ...t, isDebridCached: !!t.cached })));
             sources = window.sourcesOfQuality(list, label, window.qualityLabelOf);
         }
     }
@@ -48,24 +48,20 @@ window.switchStreamQuality = async function (label) {
     const until = Date.now() + 60000;
     for (const src of sources) {
         if (Date.now() > until) break;
-        // the same release through another service (`alt`) when the first one refuses it
-        for (const link of [src, src.alt].filter(l => l && l.url)) {
-            const r = await window.electronAPI.streamDebridTorrent({ magnet: src.magnet, hash: src.hash, url: link.url, name: link.name,
-                cached: !!(link === src ? src.isDebridCached : link.cached) }).catch(() => null);
-            if (stopped()) return false;
-            if (!r || !r.success || !r.streamUrl) continue;
-            window._activeStreamLabel = label;
-            media.quality = src.quality || '';
-            media.release = String(src.desc || '').replace(/^📄\s*/, '');
-            media.lastSource = { url: src.url, hash: src.hash || null, name: src.name || '', desc: src.desc || '',
-                quality: src.quality || '', size: src.size || '', savedAt: new Date().toISOString() };
-            const vp = el('video-player');
-            window._resumePosAfterSwitch = vp ? vp.currentTime : 0;
-            // the quality asked for, as it is: the settings' ceiling must not bring it back down
-            window._qualityOverride = (window.qualityToHeight && window.qualityToHeight(label)) || 'original';
-            window.playStream(r.streamUrl, window.currentMovieTitle || media.title || '');
-            return true;
-        }
+        const r = await window.electronAPI.streamDebridTorrent({ url: src.url, name: src.name }).catch(() => null);
+        if (stopped()) return false;
+        if (!r || !r.success || !r.streamUrl) continue;
+        window._activeStreamLabel = label;
+        media.quality = src.quality || '';
+        media.release = String(src.desc || '').replace(/^📄\s*/, '');
+        media.lastSource = { url: src.url, hash: src.hash || null, name: src.name || '', desc: src.desc || '',
+            quality: src.quality || '', size: src.size || '', savedAt: new Date().toISOString() };
+        const vp = el('video-player');
+        window._resumePosAfterSwitch = vp ? vp.currentTime : 0;
+        // the quality asked for, as it is: the settings' ceiling must not bring it back down
+        window._qualityOverride = (window.qualityToHeight && window.qualityToHeight(label)) || 'original';
+        window.playStream(r.streamUrl, window.currentMovieTitle || media.title || '');
+        return true;
     }
     window.showToast(fr ? `Aucune source ${name} disponible : choisissez-en une.` : `No ${name} source available: choose one.`, 'info');
     const vp = el('video-player');
@@ -74,7 +70,7 @@ window.switchStreamQuality = async function (label) {
     return false;
 };
 
-/** A source's languages as short badges (the stream resolver's flags, src/debrid/search.js streamLanguages). */
+/** A source's languages as short badges (read from its name by the debrid gateway). */
 const LANG_BADGE = { multi: 'MULTI', fr: 'FR', en: 'EN' };
 function langBadges(t) {
     const langs = Array.isArray(t.languages) ? t.languages : [];
@@ -123,7 +119,7 @@ async function playLastSource(requestNum, movieTitle, epLabel, statusText) {
     statusText.innerHTML = `${window.icons ? window.icons.lightning('tab-icon spinner-inline', 'width:13px; height:13px; display:inline-block; vertical-align:middle; color:var(--vwr-violet); margin-right:4px;') : ''} ${window.currentLang === 'fr' ? 'Ouverture de la dernière source' : 'Opening the last source'}:<br><strong>${window.escapeHtml(`${movieTitle}${epLabel}`)}</strong><br><span style="font-size:12px; color:var(--vwr-muted);">${window.escapeHtml(`${src.quality || ''} ${src.desc || ''}`)}</span>`;
     let r = null;
     try {
-        r = await window.electronAPI.streamDebridTorrent({ url: src.url, hash: src.hash, name: src.name, cached: false });
+        r = await window.electronAPI.streamDebridTorrent({ url: src.url, name: src.name });
     } catch (_) { r = null; }
     if (requestNum !== _torrentRequestCounter) return true;
     if (!r || !r.success || !r.streamUrl) {
@@ -137,7 +133,7 @@ async function playLastSource(requestNum, movieTitle, epLabel, statusText) {
     if (typeof window.qualityLabelOf === 'function') window._activeStreamLabel = window.qualityLabelOf(t);
     m.quality = src.quality || '';
     m.release = String(src.desc || '').replace(/^📄\s*/, '');
-    m.lastSource = { ...src, savedAt: new Date().toISOString() };
+    m.lastSource = { ...src, url: r.sourceUrl || src.url, savedAt: new Date().toISOString() };
     console.log('[streaming] playing the last source:', (src.desc || src.name || '').slice(0, 80));
     window.playStream(r.streamUrl, movieTitle);
     window.showToast(window.currentLang === 'fr' ? 'Dernière source rouverte.' : 'Opened the last source.', 'success');
@@ -185,33 +181,12 @@ window.triggerStream = async function(movieTitle, tmdbId = null, mediaType = 'mo
     const chooseManuallyBtn = el('btn-stream-choose-manually');
     if (chooseManuallyBtn) chooseManuallyBtn.style.display = 'none';
 
-    // Usenet is disabled (VaultWares single-IP / Resolver-only policy). Force
-    // torrent-only so the usenet-only / hybrid branches (which call the removed
-    // searchUsenet handler) can never run. Do not restore the settings read.
-    const streamingMode = 'torrent-only';
-
-    if (titleTextEl) {
-        // The debrid service through the stream resolver, with the backup debrid as the fallback, so naming a
-        // single provider here would be inaccurate.
-        if (streamingMode === 'usenet-only') {
-            titleTextEl.textContent = 'Usenet streaming';
-        } else if (streamingMode === 'hybrid') {
-            titleTextEl.textContent = 'Hybrid streaming';
-        } else {
-            titleTextEl.textContent = 'VaultWares Streaming';
-        }
-    }
+    if (titleTextEl) titleTextEl.textContent = 'VaultWares Streaming';
 
     const isTV = mediaType === 'tv';
     const epLabel = isTV && season != null ? ` S${String(season).padStart(2,'0')}E${String(episode || 1).padStart(2,'0')}` : '';
 
-    if (streamingMode === 'usenet-only') {
-        statusText.innerHTML = `${window.icons ? window.icons.search('tab-icon spinner-inline', 'width:13px; height:13px; display:inline-block; vertical-align:middle; color:var(--vwr-violet); margin-right:4px;') : ''} Scraping Usenet index for:<br><strong>${window.escapeHtml(movieTitle)}${epLabel}</strong>...`;
-    } else if (streamingMode === 'hybrid') {
-        statusText.innerHTML = `${window.icons ? window.icons.search('tab-icon spinner-inline', 'width:13px; height:13px; display:inline-block; vertical-align:middle; color:var(--vwr-violet); margin-right:4px;') : ''} Scraping Torrents & Usenet for:<br><strong>${window.escapeHtml(movieTitle)}${epLabel}</strong>...`;
-    } else {
-        statusText.innerHTML = `${window.icons ? window.icons.search('tab-icon spinner-inline', 'width:13px; height:13px; display:inline-block; vertical-align:middle; color:var(--vwr-violet); margin-right:4px;') : ''} ${window.escapeHtml(tr('statusQueryingResolver', 'Looking for ready streams:'))}<br><strong>${window.escapeHtml(movieTitle)}${epLabel}</strong>...`;
-    }
+    statusText.innerHTML = `${window.icons ? window.icons.search('tab-icon spinner-inline', 'width:13px; height:13px; display:inline-block; vertical-align:middle; color:var(--vwr-violet); margin-right:4px;') : ''} ${window.escapeHtml(tr('statusQueryingResolver', 'Looking for ready streams:'))}<br><strong>${window.escapeHtml(movieTitle)}${epLabel}</strong>...`;
 
     const preferredQuality = getPreferredQuality();
     const preferredLang = getPreferredLang();
@@ -294,60 +269,16 @@ window.triggerStream = async function(movieTitle, tmdbId = null, mediaType = 'mo
         let torrents = [];
         let title = movieTitle;
 
-        if (streamingMode === 'usenet-only') {
-            const usenetResponse = await window.electronAPI.searchUsenet({
-                movieTitle,
-                tmdbId,
-                mediaType,
-                season: season || 1,
-                episode: episode || 1
-            });
-            if (usenetResponse && usenetResponse.success) {
-                torrents = (usenetResponse.streams || []).map(s => ({ ...s, isUsenet: true }));
-                title = usenetResponse.title || movieTitle;
-            }
-        } else if (streamingMode === 'hybrid') {
-            const [torrentResponse, usenetResponse] = await Promise.all([
-                window.electronAPI.searchTorrents({
-                    movieTitle,
-                    tmdbId,
-                    mediaType,
-                    season: season || 1,
-                    episode: episode || 1
-                }).catch(e => ({ success: false, torrents: [] })),
-                window.electronAPI.searchUsenet({
-                    movieTitle,
-                    tmdbId,
-                    mediaType,
-                    season: season || 1,
-                    episode: episode || 1
-                }).catch(e => ({ success: false, streams: [] }))
-            ]);
-
-            let tList = [];
-            if (torrentResponse && torrentResponse.success && torrentResponse.torrents) {
-                tList = torrentResponse.torrents.map(t => ({ ...t, isUsenet: false }));
-                title = torrentResponse.title || movieTitle;
-            }
-            let uList = [];
-            if (usenetResponse && usenetResponse.success && usenetResponse.streams) {
-                uList = usenetResponse.streams.map(s => ({ ...s, isUsenet: true }));
-                if (!title) title = usenetResponse.title || movieTitle;
-            }
-            torrents = [...tList, ...uList];
-        } else {
-            // torrent-only
-            const torrentResponse = await window.electronAPI.searchTorrents({
-                movieTitle,
-                tmdbId,
-                mediaType,
-                season: season || 1,
-                episode: episode || 1
-            });
-            if (torrentResponse && torrentResponse.success && torrentResponse.torrents) {
-                torrents = torrentResponse.torrents.map(t => ({ ...t, isUsenet: false }));
-                title = torrentResponse.title || movieTitle;
-            }
+        const torrentResponse = await window.electronAPI.searchTorrents({
+            movieTitle,
+            tmdbId,
+            mediaType,
+            season: season || 1,
+            episode: episode || 1
+        });
+        if (torrentResponse && torrentResponse.success && torrentResponse.torrents) {
+            torrents = torrentResponse.torrents.map(t => ({ ...t, isDebridCached: !!t.cached }));   // `cached`: a debrid service has it ready
+            title = torrentResponse.title || movieTitle;
         }
 
         // Cancel output if a different movie was opened in the meantime
@@ -357,33 +288,16 @@ window.triggerStream = async function(movieTitle, tmdbId = null, mediaType = 'mo
         }
 
         if (torrents.length === 0) {
+            if (!(meta && meta.manual) && await playOnSite(window.activeStreamingMedia, movieTitle)) return;
             loadingStatus.querySelector('.spinner').style.display = 'none';
             statusText.innerHTML = `${window.icons ? window.icons.close('tab-icon', 'width:13px; height:13px; display:inline-block; vertical-align:middle; margin-right:4px; stroke:var(--vwr-danger);') : ''} ${window.escapeHtml(tr('statusNoSources', 'No media sources found for:'))}<br><strong>${window.escapeHtml(movieTitle)}${epLabel}</strong>.`;
             return;
         }
 
-        // ── Check debrid service cache status for all p2p torrents only ──
-        const torrentItems = torrents.filter(t => !t.isUsenet);
-        const usenetItems = torrents.filter(t => t.isUsenet);
-
-        // The stream resolver tells us which streams are cached (it returns a resolved `url`
-        // for those; search.js sets `cached:true`). We trust that flag instead
-        // of hitting the debrid service directly — a direct call would use the account
-        // IP and, since the debrid service killed instantAvailability, would trigger a grab.
-        let torrentsWithCacheStatus = [];
-        if (torrentItems.length > 0) {
-            torrentsWithCacheStatus = torrentItems.map(t => ({
-                ...t,
-                isDebridCached: !!t.cached
-            }));
-        }
-
-        const mergedList = [...torrentsWithCacheStatus, ...usenetItems];
-
-        // ── Rank torrents/nzbs by user's quality + language prefs ────────────────
+        // ── Rank by the user's quality and language ─────────────────────────────
         // Listed in the order they will be tried (so "Best Match" is what plays
         // first), then the entries auto-play skips (no link, CAM/3D, other episode).
-        const scored = rankTorrents(mergedList);
+        const scored = rankTorrents(torrents);
         const autoQueue = window.buildPlayQueue(scored, { max: Infinity });
         const ranked = [...autoQueue, ...scored.filter(t => !autoQueue.includes(t))];
         window.currentTorrentList = ranked;
@@ -405,7 +319,7 @@ window.triggerStream = async function(movieTitle, tmdbId = null, mediaType = 'mo
             </span>`;
         torrentsList.appendChild(header);
 
-        // Language filter (the stream resolver's flags): French releases were in the list but could not be told apart
+        // Language filter (what the names say): French releases were in the list but could not be told apart
         const groupsOf = new Map(ranked.map(t => [t, langGroups(t)]));
         const counts = { fr: 0, en: 0, multi: 0 };
         for (const g of groupsOf.values()) for (const k of g) counts[k]++;
@@ -445,10 +359,7 @@ window.triggerStream = async function(movieTitle, tmdbId = null, mediaType = 'mo
                 ${isPlaying ? `<span class="src-playing">● ${window.escapeHtml(tr('srcNowPlaying', 'Now playing'))}</span>` : ''}
                 <div style="display:flex; justify-content:space-between; align-items:center; width:100%; padding-right:${isBest || isPlaying ? '96px' : '0'};">
                     <strong style="color:var(--vwr-violet); font-family:var(--vwr-font-text); font-size:12px; display:inline-flex; align-items:center; gap:6px;">
-                        ${t.isUsenet 
-                            ? `<span title="Usenet NZB" style="display:inline-flex; align-items:center; gap:4px; background:var(--vwr-violet-soft); color:var(--vwr-violet); font-size:12px; font-weight:600; padding:2px 5px; border-radius:var(--vwr-radius-control); font-family:var(--vwr-font-text); border:1px solid var(--vwr-violet);">${window.icons.package('', 'width:14px;height:14px;')} NZB</span>` 
-                            : `<span title="Torrent" style="display:inline-flex; align-items:center; gap:4px; background:var(--vwr-violet-soft); color:var(--vwr-info); font-size:12px; font-weight:600; padding:2px 5px; border-radius:var(--vwr-radius-control); font-family:var(--vwr-font-text); border:1px solid var(--vwr-violet);">${window.icons.share('', 'width:14px;height:14px;')} P2P</span>`
-                        }
+                        ${t.hash ? `<span title="Torrent" style="display:inline-flex; align-items:center; gap:4px; background:var(--vwr-violet-soft); color:var(--vwr-info); font-size:12px; font-weight:600; padding:2px 5px; border-radius:var(--vwr-radius-control); font-family:var(--vwr-font-text); border:1px solid var(--vwr-violet);">${window.icons.share('', 'width:14px;height:14px;')} P2P</span>` : ''}
                         ${window.escapeHtml(t.quality)} ${langBadges(t)}
                         <span style="color:var(--vwr-muted); font-weight:400; font-size:12px;">(${window.escapeHtml(t.type.substring(0, 30).toUpperCase())})</span>
                     </strong>
@@ -456,15 +367,8 @@ window.triggerStream = async function(movieTitle, tmdbId = null, mediaType = 'mo
                 </div>
                 <div style="font-size:12px; color:var(--vwr-text); text-align:left; margin:2px 0; font-weight:500; font-family:var(--vwr-font-text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:100%;">${window.escapeHtml(t.desc || '')}</div>
                 <div style="display:flex; gap:15px; font-size:12px; color:var(--vwr-muted); margin-top:2px;">
-                    ${t.isUsenet ? `
-                    <span style="display:inline-flex; align-items:center; gap:4.5px;">
-                        <span style="display:inline-block; width:5.5px; height:5.5px; border-radius:50%; background:${t.health === 'healthy' ? 'var(--vwr-success)' : (t.health === 'unhealthy' ? 'var(--vwr-danger)' : 'var(--vwr-muted)')};"></span>
-                        Health: ${t.health ? t.health.toUpperCase() : 'UNKNOWN'} ${t.completionPercent ? '(' + t.completionPercent + '%)' : ''}
-                    </span>
-                    ` : `
                     <span style="display:inline-flex; align-items:center; gap:4.5px;"><span style="display:inline-block; width:5.5px; height:5.5px; border-radius:50%; background:var(--vwr-success); box-shadow: 0 0 5px var(--vwr-success);"></span> Seeds: ${t.seeds}</span>
                     <span style="display:inline-flex; align-items:center; gap:4.5px;"><span style="display:inline-block; width:5.5px; height:5.5px; border-radius:50%; background:var(--vwr-danger); box-shadow: 0 0 5px var(--vwr-danger);"></span> Peers: ${t.peers}</span>
-                    `}
                 </div>`;
 
             btn.addEventListener('mouseenter', () => {
@@ -476,11 +380,7 @@ window.triggerStream = async function(movieTitle, tmdbId = null, mediaType = 'mo
                 btn.style.background = 'var(--vwr-surface)';
             });
             
-            if (t.isUsenet) {
-                btn.addEventListener('click', () => window.startUsenetStreamFlow(t, title, idx));
-            } else {
-                btn.addEventListener('click', () => window.startDebridFlow(t, title, idx));
-            }
+            btn.addEventListener('click', () => window.startDebridFlow(t, title, { manual: true }));
 
             torrentsList.appendChild(btn);
         });
@@ -516,250 +416,40 @@ window.triggerStream = async function(movieTitle, tmdbId = null, mediaType = 'mo
             return;
         }
 
-        // The queue head, or — when no entry has a debrid link — no pick at
-        // all: the flow then goes straight to its backup debrid fallback.
-        window.startDebridFlow(autoQueue[0] || null, title, 0);
+        window.startDebridFlow(null, title);
 
     } catch (e) {
         console.error('[streaming] triggerStream failed:', e);
         loadingStatus.querySelector('.spinner').style.display = 'none';
-        statusText.innerText = streamingMode === 'usenet-only' ? 'Error scraping Usenet indexers.' : (streamingMode === 'hybrid' ? 'Error scraping media indexes.' : tr('statusSearchError', 'Error searching for sources.'));
+        statusText.innerText = tr('statusSearchError', 'Error searching for sources.');
     }
 };
 
-window.startUsenetStreamFlow = async function(usenetItem, movieTitle, index = 0) {
-    const loadingStatus = el('stream-loading-status');
-    const statusText = el('stream-status-text');
-    const torrentsList = el('stream-torrents-list');
+/** The streaming sites' pages for a title (src/streaming-sites.js); none when none is set up. */
+async function sitesFor({ mediaType, tmdbId, season, episode } = {}) {
+    if (!window.openSitePlayer || !window.electronAPI.streamingSites) return [];
+    return await window.electronAPI.streamingSites({ mediaType, tmdbId, season, episode }).catch(() => null) || [];
+}
 
-    torrentsList.style.display = 'none';
-    loadingStatus.style.display = 'block';
-    loadingStatus.querySelector('.spinner').style.display = 'block';
-    statusText.innerHTML = `${window.icons ? window.icons.lightning('tab-icon', 'width:13px; height:13px; display:inline-block; vertical-align:middle; color:var(--vwr-violet); margin-right:4px;') : ''} Verifying Usenet stream completion & health...<br><span style="font-size:12px; color:var(--vwr-muted);">Checking message segments on NNTP provider</span>`;
+/** The title on such a page (site-player.js): true when it was opened. */
+async function playOnSite(media, movieTitle, onDownload) {
+    const { mediaType, season, episode } = media;
+    const sites = await sitesFor(media);
+    if (!sites.length || window.activeStreamingMedia !== media) return false;
+    for (const id of ['stream-dialog', 'stream-backdrop']) if (el(id)) el(id).style.display = 'none';
+    window.openSitePlayer({ sites, onDownload, title: `${movieTitle}${mediaType === 'tv' && season != null ? ` S${String(season).padStart(2, '0')}E${String(episode || 1).padStart(2, '0')}` : ''}` });
+    return true;
+}
 
-    const chooseManuallyBtn = el('btn-stream-choose-manually');
-    if (chooseManuallyBtn) {
-        chooseManuallyBtn.style.display = 'block';
-        chooseManuallyBtn.onclick = () => {
-            window.activeStreamFlowId = null;
-            loadingStatus.style.display = 'none';
-            torrentsList.style.display = 'flex';
-            chooseManuallyBtn.style.display = 'none';
-        };
-    }
-
-    const currentFlowId = Math.random();
-    window.activeStreamFlowId = currentFlowId;
-
-    const allStreams = window.currentTorrentList || [];
-    let startIndex = index;
-    if (usenetItem && !index) {
-        startIndex = allStreams.findIndex(s => s.guid === usenetItem.guid || s.downloadUrl === usenetItem.downloadUrl);
-    }
-
-    const streamsToTry = [...allStreams].slice(startIndex);
-
-    try {
-        const maxAttempts = Math.min(streamsToTry.length, 5);
-        let lastError = null;
-        let successfulStream = null;
-
-        for (let attempt = 0; attempt < maxAttempts; attempt++) {
-            const currentItem = streamsToTry[attempt];
-            if (!currentItem) break;
-            
-            // Fallback to torrent if the next ranked item is a torrent
-            if (!currentItem.isUsenet) {
-                if (window.activeStreamFlowId !== currentFlowId) return;
-                window.startDebridFlow(currentItem, movieTitle, startIndex + attempt);
-                return;
-            }
-
-            if (attempt > 0) {
-                statusText.innerHTML = `${window.icons ? window.icons.lightning('tab-icon', 'width:13px; height:13px; display:inline-block; vertical-align:middle; color:var(--vwr-violet); margin-right:4px;') : ''} Verifying Usenet stream completion & health...<br><span style="font-size:12px; color:var(--vwr-muted);">Attempt ${attempt + 1}/${maxAttempts}: ${currentItem.quality} ${currentItem.desc || ''}</span>`;
-            }
-
-            // 1. Verify health and password
-            const healthResult = await window.electronAPI.verifyUsenetHealth({
-                downloadUrl: currentItem.downloadUrl,
-                guid: currentItem.guid
-            });
-
-            if (window.activeStreamFlowId !== currentFlowId) {
-                console.log('[Usenet] Flow cancelled during health check');
-                return;
-            }
-
-            if (!healthResult || healthResult.health === 'unhealthy' || healthResult.isPassworded) {
-                console.warn(`[Usenet] Stream ${currentItem.desc} is unhealthy or passworded:`, healthResult);
-                lastError = healthResult ? (healthResult.isPassworded ? 'Password-protected NZB' : healthResult.reason) : 'Health verification failed';
-                currentItem.health = 'unhealthy';
-                currentItem.isPassworded = healthResult ? healthResult.isPassworded : false;
-                continue;
-            }
-
-            currentItem.health = 'healthy';
-            currentItem.completionPercent = healthResult.completionPercent;
-
-            // 2. Add to WebDAV bridge and stream
-            statusText.innerHTML = `${window.icons ? window.icons.lightning('tab-icon', 'width:13px; height:13px; display:inline-block; vertical-align:middle; color:var(--vwr-violet); margin-right:4px;') : ''} Initiating WebDAV stream mount...<br><span style="font-size:12px; color:var(--vwr-muted);">Adding NZB and resolving largest video file</span>`;
-
-            const streamResult = await window.electronAPI.streamUsenetNzb({
-                downloadUrl: currentItem.downloadUrl,
-                title: currentItem.desc
-            });
-
-            if (window.activeStreamFlowId !== currentFlowId) {
-                console.log('[Usenet] Flow cancelled during stream resolution');
-                return;
-            }
-
-            if (streamResult && streamResult.success) {
-                if (streamResult.downloading) {
-                    let progress = streamResult.progress || 0;
-                    let status = streamResult.status || 'downloading';
-                    let speed = streamResult.speed || 0;
-                    const nzoId = streamResult.nzoId;
-
-                    statusText.innerHTML = `
-                        <div style="text-align: center; width: 100%;">
-                            <span style="font-size: 14px; font-weight: 600; color: var(--vwr-violet); display: block; margin-bottom: 8px;">${window.icons ? window.icons.cloud('', 'width:14px; height:14px; display:inline-block; vertical-align:middle; color:var(--vwr-violet); margin-right:4px;') : ''} Downloading NZB via the Usenet bridge...</span>
-                            <div style="width: 100%; height: 8px; background: var(--vwr-raised); border-radius: var(--vwr-radius-control); overflow: hidden; margin: 12px 0;">
-                                <div style="width: ${progress}%; height: 100%; background: linear-gradient(100deg, transparent, var(--vwr-violet-from), var(--vwr-violet-to), transparent); border-radius: var(--vwr-radius-control); transition: width 0.4s ease;"></div>
-                            </div>
-                            <div style="display: flex; justify-content: space-between; font-size: 12px; color: var(--vwr-title); margin-bottom: 6px; font-family: var(--vwr-font-text);">
-                                <span>Progress: <strong>${progress}%</strong></span>
-                                <span>Speed: <strong>${formatSpeed(speed)}</strong></span>
-                            </div>
-                            <div style="font-size: 12px; color: var(--vwr-muted); text-align: left; border-top: 1px solid var(--vwr-line); padding-top: 6px; margin-top: 6px;">
-                                Status: <strong style="color: var(--vwr-title);">${status.replace('_', ' ')}</strong>
-                            </div>
-                        </div>
-                    `;
-
-                    while (status !== 'downloaded') {
-                        if (window.activeStreamFlowId !== currentFlowId || el('stream-dialog').style.display === 'none') {
-                            console.log('[Usenet] Downloading flow aborted.');
-                            return;
-                        }
-
-                        await new Promise(r => setTimeout(r, 3500));
-
-                        if (window.activeStreamFlowId !== currentFlowId || el('stream-dialog').style.display === 'none') {
-                            console.log('[Usenet] Downloading flow aborted post-sleep.');
-                            return;
-                        }
-
-                        const poll = await window.electronAPI.getUsenetStatus(nzoId);
-                        if (window.activeStreamFlowId !== currentFlowId) {
-                            console.log('[Usenet] Flow cancelled post getUsenetStatus.');
-                            return;
-                        }
-
-                        if (!poll || (!poll.success && status !== 'downloading')) {
-                            throw new Error(poll ? poll.error : 'Usenet status check failed');
-                        }
-
-                        if (poll.success) {
-                            status = poll.status;
-                            progress = poll.progress || 0;
-                            speed = poll.speed || 0;
-
-                            if (status === 'downloaded') {
-                                statusText.innerHTML = `${window.icons ? window.icons.lightning('tab-icon', 'width:13px; height:13px; display:inline-block; vertical-align:middle; color:var(--vwr-violet); margin-right:4px;') : ''} <span style="color:var(--vwr-violet);">Download finished!</span> Extracting and mounting WebDAV stream...`;
-                                
-                                const finalRes = await window.electronAPI.finalizeUsenetStream({
-                                    nzoId: nzoId,
-                                    folderName: poll.filename,
-                                    title: currentItem.desc
-                                });
-                                
-                                if (window.activeStreamFlowId !== currentFlowId) return;
-                                
-                                if (finalRes && finalRes.success) {
-                                    successfulStream = finalRes;
-                                    break;
-                                } else {
-                                    lastError = finalRes?.error || 'Failed to mount WebDAV stream after download';
-                                    console.warn(`[Usenet] Final mount failed, trying next...`);
-                                    break;
-                                }
-                            } else if (status === 'error') {
-                                throw new Error(`Usenet download failed: ${poll.error}`);
-                            } else {
-                                // Update progress UI
-                                statusText.querySelector('.spinner') && (statusText.querySelector('.spinner').style.display = 'none');
-                                const pb = statusText.querySelector('div > div > div');
-                                if (pb) pb.style.width = `${progress}%`;
-                                const spans = statusText.querySelectorAll('div > span > strong');
-                                if (spans.length >= 2) {
-                                    spans[0].innerText = `${progress}%`;
-                                    spans[1].innerText = formatSpeed(speed);
-                                }
-                                const statStr = statusText.querySelector('div > strong');
-                                if (statStr) statStr.innerText = status.toUpperCase();
-                            }
-                        }
-                    }
-                } else {
-                    successfulStream = streamResult;
-                }
-                
-                if (successfulStream && successfulStream.success) {
-                    break;
-                }
-            }
-
-            lastError = (streamResult && streamResult.error) ? streamResult.error : lastError;
-            console.warn(`[Usenet] Stream attempt failed for ${currentItem.desc}:`, lastError);
-        }
-
-        if (window.activeStreamFlowId !== currentFlowId) return;
-
-        if (!successfulStream) {
-            loadingStatus.querySelector('.spinner').style.display = 'none';
-            statusText.innerHTML = `${window.icons ? window.icons.close('', 'width:13px; height:13px; display:inline-block; vertical-align:middle; margin-right:4px; stroke:var(--vwr-danger);') : ''} Usenet Stream Error:<br><strong style="color:var(--vwr-danger); font-size:12px; display: block; margin-top: 6px; line-height: 1.4;">${window.escapeHtml(lastError || 'No healthy Usenet streams found')}</strong>`;
-
-            const retryBtn = document.createElement('button');
-            retryBtn.innerText = window.currentLang === 'fr' ? 'Retour aux Flux' : 'Back to Streams';
-            retryBtn.style.cssText = 'margin-top: 15px; background: var(--vs-act); color: var(--vwr-on-violet); border: none; padding: 6px 16px; border-radius: var(--vwr-radius-control); cursor: pointer; font-weight: bold; font-size: 12px;';
-            retryBtn.addEventListener('click', () => {
-                loadingStatus.style.display = 'none';
-                torrentsList.style.display = 'flex';
-            });
-            statusText.appendChild(retryBtn);
-            return;
-        }
-
-        // SUCCESS! The dialog is dismissed by beginPlayerHandoff() once the
-        // player shell is up, so the two never both disappear at once.
-        if (window.activeStreamingMedia) {
-            window.activeStreamingMedia.quality = usenetItem.quality || '';
-            window.activeStreamingMedia.isUsenet = true;
-            window.activeStreamingMedia.nzoId = successfulStream.nzoId;
-            window.activeStreamingMedia.folderName = successfulStream.folderName;
-        }
-        window.playStream(successfulStream.streamUrl, movieTitle);
-        window.showToast(tr('toastUsenetLoaded', 'Usenet stream loaded successfully via WebDAV bridge!'), 'success');
-
-    } catch (e) {
-        console.error('Usenet streaming workflow failed:', e);
-        loadingStatus.querySelector('.spinner').style.display = 'none';
-        statusText.innerHTML = `${window.icons ? window.icons.close('', 'width:13px; height:13px; display:inline-block; vertical-align:middle; margin-right:4px; stroke:var(--vwr-danger);') : ''} Usenet Workflow Error:<br><strong style="color:var(--vwr-danger); font-size:12px; display: block; margin-top: 6px; line-height: 1.4;">${window.escapeHtml(e.message || e)}</strong>`;
-
-        const retryBtn = document.createElement('button');
-        retryBtn.innerText = window.currentLang === 'fr' ? 'Retour aux Flux' : 'Back to Streams';
-        retryBtn.style.cssText = 'margin-top: 15px; background: var(--vs-act); color: var(--vwr-on-violet); border: none; padding: 6px 16px; border-radius: var(--vwr-radius-control); cursor: pointer; font-weight: bold; font-size: 12px;';
-        retryBtn.addEventListener('click', () => {
-            loadingStatus.style.display = 'none';
-            torrentsList.style.display = 'flex';
-        });
-        statusText.appendChild(retryBtn);
-    }
-};
-
-window.startDebridFlow = async function(torrent, movieTitle, index = 0) {
-    // `index` is kept for older callers (the quality picker); the source is found by identity, not position.
+/**
+ * Opens a source and plays it. `torrent` with `manual`: the viewer's own pick, played whatever its language is, fetched
+ * when no service has it ready. Else the ranked list from triggerStream is gone through: what a debrid service has ready, then
+ * the others (the gateway asks every service for them). When none has any: a streaming site's page if one is set up, else, or with
+ * `download`, a debrid service fetches the best release.
+ * A release without audio in the wanted language is kept aside while a few others that may have it are looked at (operator,
+ * Wed 30 Dec 2026); it plays when they do not.
+ */
+window.startDebridFlow = async function(torrent, movieTitle, { manual = false, download = false } = {}) {
     const loadingStatus = el('stream-loading-status');
     const statusText = el('stream-status-text');
     const torrentsList = el('stream-torrents-list');
@@ -792,174 +482,121 @@ window.startDebridFlow = async function(torrent, movieTitle, index = 0) {
     window.activeStreamFlowId = currentFlowId;
     const cancelled = () => window.activeStreamFlowId !== currentFlowId;
 
-    // The ranked, de-duplicated list from triggerStream. The picked source goes first; the rest follow in
-    // queue order (cached, then single episode / film, then packs), never a link-less entry or a duplicate hash.
-    const allTorrents = window.currentTorrentList || [];
-    const queue = window.buildPlayQueue(allTorrents, { pick: torrent && torrent.url ? torrent : null });
-    const budgetMs = window.PLAY_QUEUE_BUDGET_MS || 120000;
-    const started = Date.now();
-
     const media = window.activeStreamingMedia || {};
-    const proxy = (window.appSettings && window.appSettings.debridProxyEnable)
-        ? (window.appSettings.debridProxyAddress || '') : '';
-    let backupDebridTried = false;
-    let backupDebridDownloading = null;   // { src, progress, torrentId } while the backup debrid downloads the torrent it was given
-    const askBackupDebrid = async (src, torrentId = null) => {
-        const db = await window.electronAPI.streamBackupDebrid({ magnet: src.magnet, hash: src.hash, name: src.name, proxy,
-            torrentId,   // a retry polls the torrent the backup debrid is downloading instead of adding the magnet again
-            // a season pack must yield the requested episode, never another one
-            season: media.mediaType === 'tv' ? media.season : null,
-            episode: media.mediaType === 'tv' ? media.episode : null });
-        if (db && db.success) { backupDebridDownloading = null; return { ...db, magnet: src.magnet, hash: src.hash, source: src }; }
-        backupDebridDownloading = db && db.downloading
-            ? { src, progress: Number(db.progress) || 0, torrentId: db.torrentId || torrentId || null } : null;
-        if (db && !db.notConfigured) {
-            console.warn('[Backup debrid] failed:', db.error);
-            if (!backupDebridDownloading) lastError = `${lastError ? lastError + ' — ' : ''}Backup debrid: ${db.error}`;
-        }
-        return null;
-    };
-    const tryBackupDebrid = async (src) => {
-        if (!src || backupDebridTried || !window.electronAPI.streamBackupDebrid) return null;
-        backupDebridTried = true;
-        statusText.innerHTML = `${boltIcon} ${fr ? 'Essai avec le debrid de secours…' : 'Trying the backup debrid…'}<br><span style="font-size:12px; color:var(--vwr-muted);">${window.escapeHtml(`${src.quality || ''} ${src.desc || ''}`)}</span>`;
-        return askBackupDebrid(src);
-    };
+    const started = Date.now();
+    const budgetMs = window.PLAY_QUEUE_BUDGET_MS || 120000;
+    const say = (line, small = '') => { statusText.innerHTML = `${boltIcon} ${window.escapeHtml(line)}<br><span style="font-size:12px; color:var(--vwr-muted);">${window.escapeHtml(small)}</span>`; };
+    const nameOf = (t) => `${t.quality || ''} ${t.desc || ''}`;
+    const isReady = (t) => !!(t.isDebridCached || t.cached);
+
+    const sources = window.buildPlayQueue(window.currentTorrentList || [], { pick: torrent, max: Infinity });
+    const ready = manual ? sources.slice(0, 1) : sources.filter(isReady);
+    const lang = manual || typeof getPreferredLang !== 'function' ? null : getPreferredLang();
 
     let lastError = null;
     let response = null;
+    let spare = null;        // opens, but not in the wanted language
+    let unlabelled = 0;      // sources tried whose name says nothing about the language
+    let otherLanguage = 0;
     let tried = 0;
-    let placeholders = 0;
-    let refused = 0;       // sources the debrid service refused (most often a copyright block on that release)
-    const notReady = [];   // sources the debrid service accepted and is downloading (the stream resolver's MEDIA_NOT_CACHED_YET)
+    let refused = 0;         // sources the debrid services refused (most often a copyright block on that release)
+    let downloading = null;  // { torrentId, progress, stalled } while a debrid service fetches a release
 
     try {
-        // A manual pick the stream resolver has no link for can only play through the backup debrid: try it there first.
-        if (torrent && !torrent.url && torrent.magnet) {
-            response = await tryBackupDebrid(torrent);
-            if (cancelled()) return;
-        }
-
-        for (let i = 0; !response && i < queue.length; i++) {
+        for (const current of download ? [] : ready) {
+            if (response || tried >= (window.PLAY_QUEUE_MAX || 8)) break;
             if (Date.now() - started > budgetMs) {
                 console.warn(`[Stream] Time budget spent after ${tried} sources`);
                 break;
             }
-            const current = queue[i];
+            const may = lang ? window.mayHaveLanguage(current, lang) : true;
+            if (spare && (may === false || (may === null && unlabelled > 1))) continue;
+            if (may === null) unlabelled++;
             tried++;
-            statusText.innerHTML = `${boltIcon} ${fr ? 'Ouverture du flux debrid…' : 'Opening the debrid stream…'}<br><span style="font-size:12px; color:var(--vwr-muted);">${fr ? 'Source' : 'Source'} ${i + 1}/${queue.length}${current.isDebridCached ? ' ⚡' : ''}: ${window.escapeHtml(`${current.quality || ''} ${current.desc || ''}`)}</span>`;
-
-            let r = await window.electronAPI.streamDebridTorrent({
-                magnet: current.magnet,
-                hash: current.hash,
-                url: current.url,
-                name: current.name,
-                cached: !!current.isDebridCached,
-            });
+            say(spare ? (fr ? 'Recherche d\'une version dans votre langue…' : 'Looking for one in your language…') : (fr ? 'Ouverture du flux debrid…' : 'Opening the debrid stream…'),
+                `Source ${tried}${isReady(current) ? ' ⚡' : ''}: ${nameOf(current)}`);
+            const r = await window.electronAPI.streamDebridTorrent({ url: current.url, name: current.name, lang });
             if (cancelled()) {
-                console.log('[Debrid] Flow cancelled during source', i + 1);
+                console.log('[Debrid] Flow cancelled during source', tried);
                 return;
             }
-            // The same torrent through another service (candidates.js `alt`, e.g. The second debrid service): the debrid service refuses
-            // many releases outright (copyright block) that another service still serves.
-            if (!(r && r.success) && current.alt && current.alt.url && Date.now() - started <= budgetMs) {
-                console.log(`[streaming] source ${i + 1}: trying ${current.alt.provider} for the same release`);
-                const r2 = await window.electronAPI.streamDebridTorrent({
-                    magnet: current.magnet, hash: current.hash, url: current.alt.url, name: current.alt.name,
-                    cached: !!current.alt.cached,
-                });
-                if (cancelled()) return;
-                if (r2 && r2.success) r = r2;
-                else if (r2 && r2.notCachedYet && !(r && r.notCachedYet)) {
-                    // that service is downloading it: wait on its link instead
-                    notReady.push({ ...current, url: current.alt.url, name: current.alt.name });
-                }
+            if (r && r.success) { response = { ...r, source: current }; break; }
+            if (r && r.wrongLanguage && r.streamUrl) {
+                spare = spare || { ...r, success: true, source: current };
+                if (++otherLanguage > 3) break;
+                continue;
             }
-            if (r && r.success) {
-                response = { ...r, magnet: current.magnet, hash: current.hash, source: current };
-                break;
-            }
-            if (r && r.placeholder) placeholders++;
             if (r && r.refused) refused++;
-            if (r && r.notCachedYet) notReady.push(current);
             lastError = (r && r.error) || 'Unknown error';
-            console.warn(`[Stream] Source ${i + 1}/${queue.length} failed (${lastError}), trying next`);
+            console.warn(`[Stream] Source ${tried} failed (${lastError}), trying next`);
         }
+        response = response || spare;
 
-        // Nothing played through the debrid service / the stream resolver: one backup debrid try with the likeliest magnet (it starts the backup debrid's
-        // download when it does not have it). Skipped quietly when no backup debrid key is configured.
-        if (!response) {
-            response = await tryBackupDebrid(window.pickBackupDebridSource(allTorrents, { pick: torrent }));
-            if (cancelled()) return;
-        }
-
-        // Still nothing, but something is downloading: the debrid service sources it accepted (MEDIA_NOT_CACHED_YET) and/or
-        // the torrent the backup debrid took. Ask them again every few seconds for a bounded time (ranking.js: pickWaitSources,
-        // DEBRID_WAIT). Sources the debrid service refused (copyright block) are never asked again.
-        const waitFor = !response && typeof window.pickWaitSources === 'function' ? window.pickWaitSources(notReady) : [];
-        const wait = window.DEBRID_WAIT || { rounds: 6, intervalMs: 15000 };
-        for (let round = 1; !response && (waitFor.length || backupDebridDownloading) && round <= wait.rounds; round++) {
-            const who = [waitFor.length ? (fr ? 'Le service debrid' : 'The debrid service') : '', backupDebridDownloading ? (fr ? 'le debrid de secours' : 'the backup debrid') : ''].filter(Boolean).join(' + ');
-            const pct = backupDebridDownloading && backupDebridDownloading.progress ? ` · backup debrid ${Math.round(backupDebridDownloading.progress)} %` : '';
-            for (let left = Math.round(wait.intervalMs / 1000); left > 0; left--) {
-                statusText.innerHTML = `${boltIcon} ${window.escapeHtml(fr ? `${who} télécharge cet épisode…` : `${who} is downloading this…`)}<br><span style="font-size:12px; color:var(--vwr-muted);">${window.escapeHtml(fr
-                    ? `Nouvel essai dans ${left} s (${round}/${wait.rounds})${pct} — ou choisissez un flux manuellement`
-                    : `Checking again in ${left} s (${round}/${wait.rounds})${pct} — or pick a stream manually`)}</span>`;
-                await new Promise(r => setTimeout(r, 1000));
+        // Nothing marked ready played: the gateway asks every service for the likeliest others, and has the best one fetched
+        // when none has any. The viewer sees how far it is, and may choose another source or close at any time.
+        const rest = manual ? sources.slice(0, 1) : sources.filter(t => !isReady(t)).slice(0, 8);
+        if (!response && rest.length && window.electronAPI.streamBackupDebrid) {
+            const episode = media.mediaType === 'tv' ? { season: media.season, episode: media.episode } : {};
+            say(fr ? 'Recherche d\'une source disponible…' : 'Looking for one a service can open…', rest.length > 1 ? `${rest.length} sources` : nameOf(rest[0]));
+            const until = Date.now() + 45 * 60000;
+            const best = { releases: rest.map(t => t.id).filter(Boolean), magnet: rest[0].magnet, hash: rest[0].hash, name: rest[0].desc, ...episode };
+            let r = null;
+            if (!manual && !download && (await sitesFor(media)).length) {
+                r = await window.electronAPI.streamBackupDebrid({ ...best, download: false });
+                if (cancelled()) return;
+                const fetchIt = () => {
+                    window.activeStreamingMedia = media;
+                    for (const [id, shown] of [['stream-dialog', 'flex'], ['stream-backdrop', 'block']]) if (el(id)) el(id).style.display = shown;
+                    window.startDebridFlow(null, movieTitle, { download: true });
+                };
+                if (!(r && r.success) && await playOnSite(media, movieTitle, fetchIt)) return;
                 if (cancelled()) return;
             }
-            for (const current of waitFor) {
-                const r = await window.electronAPI.streamDebridTorrent({
-                    magnet: current.magnet, hash: current.hash, url: current.url, name: current.name, cached: false,
-                });
+            if (!(r && r.success)) r = await window.electronAPI.streamBackupDebrid(best);
+            let source = (r && r.source) || rest[0];
+            let missed = 0;
+            while (r && (r.downloading || missed) && missed < 5 && Date.now() < until) {
                 if (cancelled()) return;
-                if (r && r.success) {
-                    console.log(`[Stream] Ready on the debrid service after ${round} wait round(s)`);
-                    response = { ...r, magnet: current.magnet, hash: current.hash, source: current };
-                    break;
-                }
+                if (r.downloading) downloading = r;
+                const pct = Math.round(downloading.progress || 0);
+                const left = downloading.eta > 0 ? ` · ${downloading.eta > 90 ? `${Math.round(downloading.eta / 60)} min` : `${downloading.eta} s`}` : '';
+                say(fr ? 'Le service debrid télécharge cette version…' : 'The debrid service is downloading this…',
+                    `${pct} %${left}${downloading.stalled ? (fr ? ' · personne ne la partage en ce moment' : ' · nobody is sharing it right now') : ''} · ${nameOf(source)}`);
+                await new Promise(done => setTimeout(done, 3000));
+                if (cancelled()) return;
+                // an answer lost on the way is asked for again, five times in a row at most
+                const next = await window.electronAPI.streamBackupDebrid({ torrentId: downloading.torrentId, magnet: rest[0].magnet, hash: rest[0].hash, ...episode }).catch(() => null);
+                missed = next && (next.success || next.downloading || next.ended) ? 0 : missed + 1;
+                r = next || r;
+                source = r.source || source;
+                if (r.ended) break;
+            }
+            if (cancelled()) return;
+            if (r && r.success) response = { ...r, source: { ...source, isDebridCached: true, cached: true } };
+            else {
+                if (!r || !r.downloading) downloading = null;
                 lastError = (r && r.error) || lastError;
             }
-            if (!response && backupDebridDownloading) {
-                response = await askBackupDebrid(backupDebridDownloading.src, backupDebridDownloading.torrentId);
-                if (cancelled()) return;
-                if (response) console.log(`[Backup debrid] Ready after ${round} wait round(s)`);
-            }
-            if (!response) console.warn(`[Stream] Still downloading after wait round ${round}/${wait.rounds}`);
         }
 
+        if (!response && !rest.length && !manual && await playOnSite(media, movieTitle)) return;
         if (!response || !response.success) {
             loadingStatus.querySelector('.spinner').style.display = 'none';
             let errMsg = lastError || (fr ? 'Échec du chargement du flux.' : 'Failed to load the stream.');
 
-            if (tried === 0 && !backupDebridTried) {
+            if (tried === 0 && !rest.length) {
                 errMsg = fr
                     ? "Aucune source n'a de lien debrid. Choisissez un flux manuellement."
                     : 'No source has a debrid link. Select a stream manually.';
-            } else if (lastError === 'infringing_file') {
+            } else if (downloading) {
+                const pct = Math.round(downloading.progress || 0);
                 errMsg = fr
-                    ? "Tous les flux ont été bloqués pour atteinte aux droits d'auteur (DMCA)."
-                    : 'All streams were blocked due to copyright complaints (DMCA).';
-            } else if (lastError && lastError.includes('bad_token')) {
+                    ? `Le service debrid télécharge encore cette version (${pct} %). Réessayez plus tard.`
+                    : `The debrid service is still downloading this (${pct} %). Try again later.`;
+            } else if (refused > 0 && refused === tried && !rest.length) {
                 errMsg = fr
-                    ? 'Clé API debrid non configurée, invalide ou expirée.'
-                    : 'Debrid API key is unconfigured, invalid, or expired.';
-            } else if (lastError && lastError.includes('link_not_allowed')) {
-                errMsg = fr
-                    ? "Aucun des liens testés n'est autorisé par le service debrid."
-                    : 'None of the tested links are allowed by the debrid service.';
-            } else if (backupDebridDownloading) {
-                errMsg = fr
-                    ? `Le debrid de secours télécharge encore cet épisode (${Math.round(backupDebridDownloading.progress)} %). Réessayez dans quelques minutes.`
-                    : `The backup debrid is still downloading this episode (${Math.round(backupDebridDownloading.progress)} %). Try again in a few minutes.`;
-            } else if (refused > 0 && refused === placeholders) {
-                errMsg = fr
-                    ? `Le service debrid a refusé ${refused} version(s) de cet épisode (le plus souvent un blocage pour droits d'auteur). Choisissez une autre version manuellement.`
-                    : `The debrid service refused ${refused} release(s) of this episode (most often a copyright block). Pick another release manually.`;
-            } else if (placeholders > 0) {
-                errMsg = fr
-                    ? `${tried} source(s) essayée(s), ${placeholders} pas encore disponible(s) sur le service debrid. Choisissez un flux manuellement ou réessayez plus tard.`
-                    : `Tried ${tried} source(s); ${placeholders} not available on the debrid service yet. Select a stream manually or try again later.`;
+                    ? `Le service debrid a refusé ${refused} version(s) (le plus souvent un blocage pour droits d'auteur). Choisissez une autre version manuellement.`
+                    : `The debrid service refused ${refused} release(s) (most often a copyright block). Pick another release manually.`;
             }
 
             statusText.innerHTML = `${window.icons ? window.icons.close('', 'width:13px; height:13px; display:inline-block; vertical-align:middle; margin-right:4px; stroke:var(--vwr-danger);') : ''} ${fr ? 'Erreur de flux' : 'Stream error'}:<br><strong style="color:var(--vwr-danger); font-size:12px; display: block; margin-top: 6px; line-height: 1.4;">${window.escapeHtml(errMsg)}</strong>`;
@@ -986,8 +623,8 @@ window.startDebridFlow = async function(torrent, movieTitle, index = 0) {
             // the release name: subtitles made for the same release (group, source) have the right timing
             window.activeStreamingMedia.release = String((successfulTorrent || {}).desc || '').replace(/^📄\s*/, '');
             // the source that played, so the next play of this title can open it directly (no search, no picking);
-            // saved with the watch progress, its link without the stream resolver config (src/watch-history.js)
-            window.activeStreamingMedia.lastSource = (response.provider !== 'deepbrid' && successfulTorrent && successfulTorrent.url)
+            // saved with the watch progress (its link keeps working)
+            window.activeStreamingMedia.lastSource = (successfulTorrent && successfulTorrent.url)
                 ? { url: successfulTorrent.url, hash: successfulTorrent.hash || null, name: successfulTorrent.name || '',
                     desc: successfulTorrent.desc || '', quality: successfulTorrent.quality || '', size: successfulTorrent.size || '',
                     savedAt: new Date().toISOString() }
@@ -996,23 +633,11 @@ window.startDebridFlow = async function(torrent, movieTitle, index = 0) {
         // another title was asked for while this one resolved: never play this source under it
         if (cancelled() || (window.activeStreamingMedia && window.activeStreamingMedia !== media)) return;
         window.playStream(response.streamUrl, movieTitle);
-        if (response.provider === 'deepbrid') {
-            window.showToast(fr ? 'Flux du debrid de secours chargé.' : 'Backup debrid stream loaded.', 'success');
-        } else {
-            window.showToast(tr('toastDebridStreamLoaded', 'Direct high-speed stream loaded successfully!'), 'success');
-        }
-        const prefLang = typeof getPreferredLang === 'function' ? getPreferredLang() : (window.appSettings?.streamLang || 'en');
-        if (prefLang === 'fr') {
-            const sText = `${(successfulTorrent && successfulTorrent.desc) || ''} ${(successfulTorrent && successfulTorrent.name) || ''}`.toLowerCase();
-            const hasFrench = /\b(vf|vff|vfq|vfi|french|truefrench|multi|dual|vostfr)\b/.test(sText);
-            if (!hasFrench) {
-                setTimeout(() => {
-                    window.showToast(fr
-                        ? 'Aucun flux français en cache. Lecture du meilleur flux en cache (sous-titres français disponibles).'
-                        : 'No cached French stream found. Playing best cached stream (French subtitles available).',
-                        'info', 6000);
-                }, 1200);
-            }
+        window.showToast(tr('toastDebridStreamLoaded', 'Direct high-speed stream loaded successfully!'), 'success');
+        if (response === spare) {
+            setTimeout(() => window.showToast(fr
+                ? 'Aucune version dans votre langue n\'a été trouvée : lecture de la meilleure disponible.'
+                : 'No release with audio in your language was found: playing the best one.', 'info', 6000), 1200);
         }
     } catch (e) {
         console.error('debrid streaming workflow failed:', e);

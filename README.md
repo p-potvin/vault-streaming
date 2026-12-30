@@ -57,9 +57,9 @@ When you start a stream, a Python daemon is spawned that processes audio via FFm
 - **Trailers** are looked up (the trailer source, then the catalog's videos) and downloaded with yt-dlp once, then played
   from `TRAILER_CACHE_DIR` (default `G:\VaultStreaming\trailers`, `src/trailers.js`); the web client gets them at
   `/trailers/<id>.mp4`.
-- **The backup debrid** is used when the main one fails (Debrid Downloader, and one attempt after every stream source
-  failed), through the proxy tunnel when one is enabled, else directly (`src/debrid-backup/client.js`; key `DEEPBRID_API_TOKEN` or
-  `deepbrid_api_token.txt` in the `.access` folder next to this repo, i.e. `..\.access\`).
+- **Sources** come from the debrid gateway, vault-debrid (`src/debrid/client.js`): it searches, asks the debrid services what is ready,
+  and fetches a release when none is. Its address is `VAULT_DEBRID_URL` (default: this PC, port 8801); its token is
+  `VAULT_DEBRID_TOKEN`, else `vault_debrid_tokens.json` in the `.access` folder next to this repo.
 
 ## 📋 FFmpeg Requirements
 

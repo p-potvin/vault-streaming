@@ -3,11 +3,13 @@ require("./client"); // ensure .env side-effects load even if no handler referen
 const { registerSearchHandlers } = require("./search");
 const { registerStreamHandlers } = require("./stream");
 const { registerProxyHandlers } = require("./proxy-handlers");
+const { registerStreamingSites } = require("../streaming-sites");
 
 function registerDebridHandlers(ipcMain) {
     registerSearchHandlers(ipcMain);
     registerStreamHandlers(ipcMain);
     registerProxyHandlers(ipcMain);
+    registerStreamingSites(ipcMain);
 }
 
 module.exports = { registerDebridHandlers };

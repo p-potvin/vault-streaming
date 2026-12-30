@@ -289,64 +289,6 @@ test('a failed download is remembered for a day (the video site is not asked aga
     assert.strictEqual(r.cachedFailure, true);
 }));
 
-// ---- the backup debrid --------------------------------------------------------------------------------------------------
-test('Backup debrid: a season pack yields the requested episode, or fails; never another one', async () => {
-    process.env.DEEPBRID_API_TOKEN = 'test-backupDebrid';
-    const backupDebrid = require('../src/debrid-backup/client');
-    const realFetch = global.fetch;
-    const files = { a: 'Show.S01E01.mkv', b: 'Show.S01E02.mkv', c: 'Show.S01E03.mkv' };
-    global.fetch = async (url, opts = {}) => {
-        url = String(url);
-        if (url.endsWith('/torrents/add')) return json({ error: 0, id: '9' });
-        if (url.includes('/torrents/info')) return json({ status: 'downloaded', links: Object.keys(files).map(f => `https://www.deepbrid.test/mytorrents?torrent=9&file=${f}`) });
-        if (url.endsWith('/generate/link')) {
-            const f = new URLSearchParams(opts.body).get('link').split('file=')[1];
-            return json({ error: 0, link: `https://dl.test/${f}`, filename: files[f], size: '1 GB' });
-        }
-        return json({}, 404);
-    };
-    try {
-        const e2 = await backupDebrid.unrestrictMagnet('magnet:?xt=urn:btih:pack', '', 'pack', { season: 1, episode: 2 });
-        assert.strictEqual(e2.filename, 'Show.S01E02.mkv');
-        const e9 = await backupDebrid.unrestrictMagnet('magnet:?xt=urn:btih:pack', '', 'pack', { season: 1, episode: 9 });
-        assert.strictEqual(e9.success, false);
-        assert.match(e9.error, /S01E09/);
-    } finally {
-        global.fetch = realFetch;
-    }
-});
-
-test('Backup debrid: works without the tunnel (direct), magnet -> poll -> link; sizes parsed', async () => {
-    process.env.DEEPBRID_API_TOKEN = 'test-backupDebrid';
-    const backupDebrid = require('../src/debrid-backup/client');
-    const realFetch = global.fetch;
-    const seen = [];
-    global.fetch = async (url, opts = {}) => {
-        url = String(url);
-        seen.push({ url, auth: (opts.headers || {}).Authorization, body: opts.body });
-        if (url.endsWith('/generate/link')) return json({ error: 0, link: 'https://premium-dl.deepbrid.test/d/x', filename: 'x.mkv', size: '1.50 GB' });
-        if (url.endsWith('/torrents/add')) return json({ error: 0, id: '14648' });
-        if (url.includes('/torrents/info?id=14648')) return json({ error: 0, status: 'downloaded', progress: 100, links: ['https://www.deepbrid.test/mytorrents?torrent=14648&file=a'] });
-        return json({ error: 404 }, 404);
-    };
-    try {
-        const r = await backupDebrid.unrestrictLink('https://hoster.test/file', '');
-        assert.strictEqual(r.success, true);
-        assert.strictEqual(r.download, 'https://premium-dl.deepbrid.test/d/x');
-        assert.strictEqual(r.filesize, Math.round(1.5 * 1024 ** 3));
-        assert.strictEqual(seen[0].auth, 'Bearer test-backupDebrid');
-        seen.length = 0;
-        const m = await backupDebrid.unrestrictMagnet('magnet:?xt=urn:btih:abc', '', 'abc');
-        assert.strictEqual(m.success, true);
-        assert.deepStrictEqual(seen.map(s => new URL(s.url).pathname), ['/api/v1/torrents/add', '/api/v1/torrents/info', '/api/v1/generate/link']);
-    } finally {
-        global.fetch = realFetch;
-    }
-    assert.strictEqual(backupDebrid._parseSize('1.50 GB'), Math.round(1.5 * 1024 ** 3));
-    assert.ok(backupDebrid._isEpisode('Show.S01E01-E03.1080p.mkv', 1, 2) && !backupDebrid._isEpisode('Show.S01E12.mkv', 1, 2));
-    assert.strictEqual(backupDebrid._parseSize('n/a'), 0);
-});
-
 test('order_locked series: stale fetched_at is served from raggae without hitting the online catalog', async () => {
     const stale = '2020-01-01T00:00:00.000Z';
     items.set('imdb:tt0397306', {

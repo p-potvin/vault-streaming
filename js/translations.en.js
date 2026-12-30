@@ -245,7 +245,6 @@ window.translationsEn = {
   toastUpscaleNeedsLocal: "Upscaling requires a local video file",
   toastUpscaleStarting: "Starting real-time upscaling…",
   toastUpscaleStopped: "Upscaling stopped",
-  toastUsenetLoaded: "Usenet stream loaded successfully via WebDAV bridge!",
   toastViewsRefreshed: "Views refreshed successfully",
   toastWaitForVideo: "Wait for video to load",
   toastPlaybackError: "Playback error",

@@ -356,6 +356,10 @@ public final class StreamResolver {
         let started = Date()
         var notReady: [TorrentStream] = []
         var lastError: String? = nil
+        // opens, but without audio in the wanted language: it plays when three others do no better, as in the desktop app
+        var spare: ResolvedPlayOutcome? = nil
+        var otherLanguage = 0
+        let lang = manualPick == nil ? AppConfig.preferredStreamLang : nil
 
         if let manualPick, (manualPick.url == nil || manualPick.url?.isEmpty == true),
            let mag = manualPick.magnet, !mag.isEmpty {
@@ -384,7 +388,7 @@ public final class StreamResolver {
             ))
 
             do {
-                if let resolved = try await Api.shared.resolveStream(candidate) {
+                if let resolved = try await Api.shared.resolveStream(candidate, lang: lang) {
                     if resolved.success == true,
                        let uStr = resolved.streamUrl,
                        let url = URL(string: uStr) {
@@ -395,6 +399,20 @@ public final class StreamResolver {
                             startPosition: resumePos,
                             isDeepbrid: false
                         )
+                    }
+                    if resolved.wrongLanguage == true, let uStr = resolved.streamUrl, let url = URL(string: uStr) {
+                        if spare == nil {
+                            spare = ResolvedPlayOutcome(
+                                streamURL: url,
+                                stream: candidate,
+                                candidates: ranked,
+                                startPosition: resumePos,
+                                isDeepbrid: false
+                            )
+                        }
+                        otherLanguage += 1
+                        if otherLanguage > 3 { break }
+                        continue
                     }
                     if resolved.notCachedYet == true {
                         notReady.append(candidate)
@@ -419,11 +437,21 @@ public final class StreamResolver {
             }
         }
 
-        // 3) Deepbrid fallback
+        if let spare { return spare }
+
+        // 3) Nothing is ready: a debrid service fetches the best one, its progress shown (15 minutes at most)
         if let dbPick = StreamPicker.pickDeepbridSource(ranked: ranked, pick: manualPick) {
             statusCallback?(tr("Trying another source…", "Essai d'une autre source…"))
-            if let db = try? await Api.shared.resolveDeepbridStream(dbPick, season: season, episode: episode),
-               db.success == true, let uStr = db.streamUrl, let url = URL(string: uStr) {
+            var answer = try? await Api.shared.resolveDeepbridStream(dbPick, season: season, episode: episode)
+            while let job = answer, job.downloading == true, let id = job.torrentId, Date().timeIntervalSince(started) < 900 {
+                let pct = Int(job.progress ?? 0)
+                statusCallback?(tr("The debrid service is downloading this… \(pct) %", "Le service debrid télécharge cette version… \(pct) %"))
+                try await Task.sleep(nanoseconds: 5_000_000_000)
+                let next = try? await Api.shared.resolveDeepbridStream(dbPick, season: season, episode: episode, torrentId: id)
+                answer = next ?? job
+            }
+            lastError = answer?.error ?? lastError
+            if let db = answer, db.success == true, let uStr = db.streamUrl, let url = URL(string: uStr) {
                 return ResolvedPlayOutcome(
                     streamURL: url,
                     stream: dbPick,

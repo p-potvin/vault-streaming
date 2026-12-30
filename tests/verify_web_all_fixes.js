@@ -47,10 +47,10 @@ async function testAllFixes() {
 
     // 3. Test video playback through startTranscodePlayback with a real stream resolver stream
     console.log('\n[Test 3] Testing stream playback via startTranscodePlayback...');
-    const { COMET_STREAM_BASE } = require('../src/debrid/client');
-    const resolverQueryUrl = `${COMET_STREAM_BASE}/stream/movie/tt6386748.json`;
-    const resolverRes = await fetch(resolverQueryUrl);
-    const resolverData = await resolverRes.json();
+    const { ask } = require('../src/debrid/client');
+    const { asSource } = require('../src/debrid/search');
+    const found = await ask('/v1/search', { tag: 'streaming', kind: 'movie', imdb: 'tt6386748' }, 75000);
+    const resolverData = { streams: found.releases.filter(r => r.ready).map(asSource) };
     const targetStream = resolverData.streams.find(s => s.url && s.name.includes('1080p')) || resolverData.streams[0];
     console.log(`[Test 3] Stream selected: ${targetStream.name}`);
 

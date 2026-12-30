@@ -397,6 +397,7 @@
     getRatingDetails: inv('get-rating-details'),
     searchTorrents: inv('search-torrents'),
     streamDebridTorrent: inv('debrid-stream-torrent'),
+    streamingSites: inv('streaming-sites'),
     streamBackupDebrid: inv('backup-debrid-stream'),
     keepStreamWarm: inv('stream-keep-warm'),
     // vault-raggae catalog resolution & media index (preload.js parity)
@@ -421,15 +422,6 @@
     testDebridProxy: inv('debrid-test-proxy'),
     onDownloadProgress: (cb) => on('debrid-download-progress', cb),
     offDownloadProgress: () => off('debrid-download-progress'),
-
-    // Usenet
-    searchUsenet: inv('search-usenet'),
-    verifyUsenetHealth: inv('verify-usenet-health'),
-    streamUsenetNzb: inv('stream-usenet-nzb'),
-    getUsenetStatus: inv('get-usenet-status'),
-    finalizeUsenetStream: inv('finalize-usenet-stream'),
-    moveUsenetToDrive: inv('move-usenet-to-drive'),
-    getStreamingMode: inv('get-streaming-mode'),
 
     // Live AI subtitles
     warmLiveSubtitles: inv('warm-live-subtitles'),

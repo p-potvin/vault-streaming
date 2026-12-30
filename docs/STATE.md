@@ -4,11 +4,11 @@ Read this first every session; update it before you stop. Keep it under about 20
 `docs/state/SESSIONS.md` (newest first) or a dated file under `docs/state/`. Hard rules are in `AGENTS.md`.
 
 Owner: agents
-Last updated: Wed, 30 Dec 2026 (Claude Opus 5.6: this PC's own front door and Comet, 2.46.0)
+Last updated: Wed, 30 Dec 2026 (Claude Opus 5.6: sources through vault-debrid, 2.48.0)
 
 ## Mandate
 
-The VaultWares streaming client: TMDB discovery, debrid and Usenet resolution through Comet, library and watch
+The VaultWares streaming client: TMDB discovery, sources through the debrid gateway (vault-debrid), library and watch
 history, the player (transcode to a quality ceiling, audio-track picker, subtitles, clips, upscale), as an Electron
 desktop app plus a web client for phones and tablets. Split out of vault-explorer in July 2026
 (`EXTRACTION-NOTES.md`). Tailnet only.
@@ -27,12 +27,12 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
   names every segment by this PC's tailnet address and a ticket (12 h, video only, one address). Browsers stay on the
   front door (https page, http video), trailers too. A device that never comes for its segments is relayed for an hour, with a log
   line `[web:direct]`. `VW_WEB_DIRECT=off` switches it off. Not yet seen on a real iPad.
-- **Comet and our own StremThru run here**, the **Comet** runnable (115), natively on Windows: it holds the debrid keys, the
-  app never calls a debrid service directly. Home connection, no VPN. `STREMTHRU_PEER_URI=-` stays off: with the public instance
-  (Comet's default) every debrid key would go to it.
+- **Sources come from vault-debrid** (its own repository; runnable 117, port 8801 on this PC): search, ready checks, links and
+  downloads on the debrid services, whose keys only it holds. A source's `url` is a `watch` address that keeps working; links saved
+  before that (`comet:/playback/…`) are asked for by their hash (`oldLink`, `src/debrid/client.js`).
 - The installed desktop app has its own `.env` (`resources\.env`, packaged at build time): it points here too.
-- Kept until playback here has proved itself, unused: Comet's containers on OVH (`/opt/vw-comet`) and the **Debrid Egress Proxy**
-  runnable (89), which only they need.
+- Kept about a week, unused, as a way back: **Comet** and StremThru here (runnable 115, `docs/COMET-AT-HOME.md`), Comet's containers on
+  OVH (`/opt/vw-comet`) and the **Debrid Egress Proxy** runnable (89).
 
 ## In flight
 
@@ -40,6 +40,11 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## Lately (older ones: `docs/state/SESSIONS.md`)
 
+- **2.48.0** (branch `claude/vault-debrid`, Wed, 30 Dec 2026): **sources through vault-debrid**. A release whose audio is not in the
+  settings' language is kept aside while up to three others are looked at; nothing ready: a debrid service fetches the best release and
+  the screen says how far it is; before that, the title is offered on a streaming site's own page when `STREAMING_SITES` names one
+  (`js/streaming/site-player.js`, desktop and web only, no watch history). The former resolver, the backup debrid's client and the unused Usenet code are gone.
+  `tests/test_debrid_gateway.js`, `tests/test_stream_picker.js`.
 - **2.47.0** (branch `claude/comet-native`, Wed, 30 Dec 2026): **Comet runs natively on Windows** instead of in WSL: under half the
   memory. StremThru is built from source (`docs/COMET-AT-HOME.md`), `tests/test_comet_home.js`.
 - **2.46.0** (branch `claude/home-front-door`, Wed, 30 Dec 2026): **this PC's own https door** (`web/service/front-door.js`:
@@ -219,7 +224,9 @@ The rest checked against the code on Sat, 12 Dec 2026; the July docs that listed
   as open is done (audio-track picker, OpenSubtitles v5 with IMDb-id episode matching, clip IPC module, upscale
   control, watch-status cues on cards, library backup, flag icons in the build). The real open items are above.
 - Sun, 29 Nov 2026, michael: every server runs as a runnable; the VaultStreamingWeb task was imported and disabled.
-- Wed, 22 Jul 2026, michael: all debrid and torrent traffic goes through Comet; never call Real-Debrid directly.
+- Wed, 30 Dec 2026, michael: vault-debrid is the gateway to all things debrid; this app and vault-hub move to it first. When the opened
+  file does not have the wanted language, the next release is tried.
+- Wed, 22 Jul 2026, michael: all debrid and torrent traffic goes through Comet; never call Real-Debrid directly. (Now vault-debrid.)
 
 ## Ideas
 

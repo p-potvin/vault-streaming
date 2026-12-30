@@ -1,6 +1,4 @@
 // tests/test_stream_picker.js — which sources a play tries, and in what order.
-// The fixture is the stream resolver's real answer for Game of Thrones S01E01 (Thu 19 Nov 2026), links redacted: 71 entries, of
-// which the old picker spent its 5 attempts on link-less torrents and the same torrent twice (RD + the second debrid service).
 //
 //   node tests/test_stream_picker.js
 
@@ -9,88 +7,65 @@ const path = require('path');
 
 global.window = { appSettings: { streamLang: 'en' } };
 global.el = () => null;
-const { filterAndDedupe, episodeFit, isSyncEntry } = require('../src/debrid/candidates');
-const { rankTorrents, buildPlayQueue, pickBackupDebridSource, PLAY_QUEUE_MAX } = require('../js/streaming/ranking');
-const raw = require(path.join(__dirname, 'fixtures', 'comet_got_s01e01.json'));
+const { rankTorrents, buildPlayQueue, mayHaveLanguage, PLAY_QUEUE_MAX } = require('../js/streaming/ranking');
+const { asSource } = require('../src/debrid/search');
+
+// an episode as the debrid gateway answers it: single episodes, packs, ready or not
+const release = (n, title, o = {}) => ({ id: String(n).repeat(40).slice(0, 40), hash: String(n).repeat(40).slice(0, 40), title, size: 2 * 1024 ** 3, seeders: 20,
+    fit: 'exact', ready: false, services: [], languages: [], height: Number((title.match(/(\d{3,4})p/) || [])[1]) || null, watch: `http://pc:8801/v1/watch/${n}.s/x.mkv`, ...o });
+const raw = [
+    release(1, 'Show.S01.Complete.2160p.BluRay.REMUX', { fit: 'pack', size: 90 * 1024 ** 3 }),
+    release(2, 'Show.S01E01.1080p.WEB-DL.x264-NTb', { ready: true, services: ['alldebrid', 'torbox'] }),
+    release(3, 'Show.S01.1080p.BluRay.x265', { fit: 'pack', ready: true, services: ['torbox'], size: 20 * 1024 ** 3 }),
+    ...[4, 5, 6, 7, 8, 9].map(n => release(n, `Show.S01E01.720p.WEB-DL.x264-G${n}`)),
+    release('a', 'Show.S01E01.480p.WEB-DL-NTb'),
+    release('b', 'Show S01E01 1080p WEB', { hash: null, id: 'r-1', kind: 'direct', ready: true, services: ['easynews'] }),
+];
 
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 
 // What search.js hands the renderer, then what stream-flow.js does with it.
-function pipeline(list, season = 1, episode = 1) {
-    const torrents = filterAndDedupe(list).map(t => ({ ...t, magnet: t.hash ? `magnet:?xt=urn:btih:${t.hash}` : '', fit: episodeFit(`${t.desc} ${t.name}`, season, episode),
-                                                       isDebridCached: !!t.cached }));
+function pipeline(list) {
+    const torrents = list.map(asSource).map(t => ({ ...t, isDebridCached: !!t.cached }));
     const ranked = rankTorrents(torrents);
     return { torrents, ranked, queue: buildPlayQueue(ranked) };
 }
 
-test('episode fit: single episode, ranges, season packs, other episodes', () => {
-    const cases = [
-        ['Game.of.Thrones.S01E01.Winter.Is.Coming.1080p', 'exact'],
-        ['Game of Thrones S01 E01 1080p BluRay', 'exact'],
-        ['Game of Thrones S01e01 L Inverno', 'exact'],
-        ['Show 1x01 HDTV', 'exact'],
-        ['Show S01E01-1080p', 'exact'],
-        ['Game.of.Thrones.S01E01-10.BD1080P', 'pack'],
-        ['Game Of Thrones 2011 S1E01-E05 Blu-Ray', 'pack'],
-        ['Game of Thrones S01 E01-10 BluRay', 'pack'],
-        ['Game of Thrones (2011) S01EP(01-10) [720p', 'pack'],
-        ['Game.Of.Thrones.S01E01-02.UHDRip.2160p', 'pack'],
-        ['Game of Thrones S01 Complete 1080p', 'pack'],
-        ['Game of Thrones Season 1 1080p', 'pack'],
-        ['Game.of.Thrones.S01E02.1080p', 'other'],
-        ['Game.of.Thrones.S02E01.1080p', 'other'],
-        ['Game of Thrones S02 1080p', 'other'],
-        ['Game of Thrones 1080p BluRay', 'unknown'],
-    ];
-    for (const [text, want] of cases) assert.strictEqual(episodeFit(text, 1, 1), want, text);
-    // multi-episode files and multi-season bundles contain later episodes / seasons too
-    const later = [
-        ['Show.S01E01E02.1080p', 1, 2, 'pack'],
-        ['Show.S01E01E02E03.1080p', 1, 3, 'pack'],
-        ['Show.S01E01E02.1080p', 1, 4, 'other'],
-        ['Show S01-S08 Complete 1080p', 5, 3, 'pack'],
-        ['Show S01-08 1080p', 8, 1, 'pack'],
-        ['Show Seasons 1-8 1080p', 3, 1, 'pack'],
-        ['Show S01-S08 1080p', 9, 1, 'other'],
-    ];
-    for (const [text, s, e, want] of later) assert.strictEqual(episodeFit(text, s, e), want, `${text} S${s}E${e}`);
-    assert.strictEqual(episodeFit('Anything at all', null, null), 'exact', 'films always fit');
+test('a release of the gateway as the apps know it: the service first in its name, a link that keeps working', () => {
+    const s = asSource(raw[1]);
+    assert.deepStrictEqual([s.name, s.type, s.quality, s.size, s.seeds, s.cached, s.fit], ['[AD⚡] 1080p', '⚡ AD · TB', '1080p', '2.0 GB', '20', true, 'exact']);
+    assert.strictEqual(s.url, raw[1].watch);
+    const none = asSource(raw[3]);
+    assert.deepStrictEqual([none.name, none.cached], ['[TORRENT⬇️] 720p', false]);
+    const direct = asSource(raw.at(-1));
+    assert.deepStrictEqual([direct.name, direct.hash, direct.magnet], ['[EN⚡] 1080p', '', '']);
+    const { detectDebridProvider } = require('../src/telemetry/debrid-stats');
+    assert.deepStrictEqual([s, none, direct].map(x => detectDebridProvider(x.name)), ['alldebrid', 'torrent', 'easynews']);
 });
 
-test('candidates: no sync actions, one entry per torrent, the debrid service kept with the second debrid service link as alt', () => {
-    const { torrents } = pipeline(raw);
-    assert.strictEqual(raw.length, 71);
-    assert.ok(raw.some(isSyncEntry), 'the fixture has the stream resolver Sync entries');
-    assert.ok(!torrents.some(isSyncEntry), 'sync entries are not streams');
-    assert.ok(!torrents.some(t => /^\[(AD|TB)/.test(t.name)), 'The debrid service is preferred for the same torrent');
-    const withAlt = torrents.filter(t => t.alt);
-    assert.ok(withAlt.length > 0 && withAlt.every(t => t.alt.provider === 'alldebrid' && t.alt.url && t.alt.url !== t.url),
-        'the second debrid service link of the same torrent rides along as alt');
-    const hashes = torrents.map(t => t.hash);
-    assert.strictEqual(new Set(hashes).size, hashes.length, 'one entry per hash');
-    assert.strictEqual(torrents.length, 23, '23 distinct torrents');
-    // a torrent listed both as [TORRENT🧲] and [RD…] keeps the debrid service copy (it has a link)
-    const ep = torrents.find(t => t.hash.startsWith('6c3fcaa6'));
-    assert.ok(ep.url && ep.name.startsWith('[RD⚡]'));
-    assert.ok(ep.cached, "a debrid service ⚡ counts as cached (v2.21.3 regression: it no longer did)");
+test('what a release may be spoken in, going by its name', () => {
+    assert.strictEqual(mayHaveLanguage({ desc: 'Film.2024.1080p.WEB', languages: [] }, 'en'), null);
+    assert.strictEqual(mayHaveLanguage({ desc: 'Film.2024.RUSSIAN', languages: ['ru'] }, 'en'), false);
+    assert.strictEqual(mayHaveLanguage({ desc: 'Film.2024.MULTi.1080p', languages: [] }, 'en'), true);
+    assert.strictEqual(mayHaveLanguage({ desc: 'Film.2024.VFF', languages: [] }, 'fr'), true);
+    assert.strictEqual(mayHaveLanguage({ desc: 'x', languages: ['it', 'en'] }, 'en'), true);
+    assert.strictEqual(mayHaveLanguage({ desc: 'x', languages: ['ru'] }, 'multi'), true, 'no preference');
 });
 
 test('play queue: cached first, then single episodes, packs last; every entry has a link', () => {
     const { queue } = pipeline(raw);
     assert.strictEqual(queue.length, PLAY_QUEUE_MAX);
     assert.ok(queue.every(t => t.url), 'no link-less attempts');
-    assert.strictEqual(new Set(queue.map(t => t.hash)).size, queue.length, 'no duplicate attempts');
-    assert.ok(queue[0].cached && queue[0].name.startsWith('[RD⚡]'), 'the [RD⚡] episode is tried first');
-    assert.ok(queue.every(t => t.fit !== 'other'));
-    // all 8 tries are the episode itself: there are enough single-episode releases to fill the queue
-    assert.ok(queue.every(t => t.fit === 'exact'), queue.map(t => `${t.fit} ${t.desc}`).join('\n'));
+    assert.deepStrictEqual(queue.map(t => t.cached), [true, true, true, false, false, false, false, false]);
+    assert.ok(queue[0].fit === 'exact', 'a ready episode before a ready pack');
+    assert.ok(queue.slice(3).every(t => t.fit === 'exact'), queue.map(t => `${t.fit} ${t.desc}`).join('\n'));
 });
 
 test('play queue: an uncached pack only comes after every uncached single episode', () => {
     const { ranked } = pipeline(raw);
     const all = buildPlayQueue(ranked, { max: Infinity });
-    const firstPack = all.findIndex(t => t.fit === 'pack');
+    const firstPack = all.findIndex(t => t.fit === 'pack' && !t.cached);
     const lastExact = all.map(t => t.fit).lastIndexOf('exact');
     assert.ok(firstPack > lastExact, `pack at ${firstPack}, last episode at ${lastExact}`);
 });
@@ -104,7 +79,7 @@ test('play queue: a manual pick goes first, once', () => {
 });
 
 test('play queue: without a cached copy the first try is a single episode, not a 30 GB pack', () => {
-    const uncached = raw.map(t => ({ ...t, cached: false }));
+    const uncached = raw.map(t => ({ ...t, ready: false, services: [] }));
     const { queue } = pipeline(uncached);
     assert.strictEqual(queue[0].fit, 'exact');
 });
@@ -120,7 +95,7 @@ test('Moments copy: only above 1080p; 720p before 480p; the same release group f
     const { momentsCopyCandidates } = require('../js/streaming/ranking');
     const { ranked } = pipeline(raw);
     assert.deepStrictEqual(momentsCopyCandidates(ranked, '1080p', 'x'), [], '1080p and below: read the played stream');
-    const c = momentsCopyCandidates(ranked, '2160p', 'Game.Of.Thrones.S01E01-02.UHDRip.2160p.HEVC-PirateMKV');
+    const c = momentsCopyCandidates(ranked, '2160p', 'Show.S01E01.2160p.HEVC-PirateMKV');
     assert.ok(c.length > 0 && c.every(t => t.url && t.fit !== 'other'));
     assert.ok(c.every(t => /720p|480p/i.test(`${t.quality} ${t.desc}`)));
     assert.ok(/720p/i.test(c[0].quality), 'a 720p first');
@@ -143,41 +118,7 @@ test('imdbId: an id given as one is used as is (no catalog or the online catalog
     delete require.cache[require.resolve('../src/catalog')];
 });
 
-test('Stream resolver config: the language requirement is cleared (untagged English releases were dropped), the rest kept', () => {
-    const { keepUntaggedReleases } = require('../src/debrid/client');
-    const cfg = { maxResultsPerResolution: 0, debridServices: [{ service: 'realdebrid', apiKey: 'K'.repeat(52) }],
-                  languages: { required: ['multi', 'en', 'fr'], allowed: ['en', 'fr'], exclude: [], preferred: ['multi', 'en', 'fr'] } };
-    const base = `http://comet.test:5173/${Buffer.from(JSON.stringify(cfg)).toString('base64')}`;
-    const out = keepUntaggedReleases(base);
-    const seg = new URL(out).pathname.split('/').filter(Boolean)[0];
-    assert.ok(!seg.includes('/') && seg.startsWith('eyJ'), 'one path segment, still a config');
-    const got = JSON.parse(Buffer.from(seg, 'base64').toString('utf8'));
-    assert.deepStrictEqual(got.languages.required, []);
-    assert.deepStrictEqual(got.languages.allowed, ['en', 'fr']);
-    assert.deepStrictEqual(got.languages.preferred, ['multi', 'en', 'fr']);
-    assert.strictEqual(got.debridServices[0].apiKey, 'K'.repeat(52));
-    assert.strictEqual(keepUntaggedReleases(out), out, 'nothing required: unchanged');
-    assert.strictEqual(keepUntaggedReleases('http://comet.test:5173/plain'), 'http://comet.test:5173/plain');
-});
-
-test('Stream resolver status videos: "downloading" is told apart from a debrid service refusal by its size', () => {
-    const { placeholderKind } = require('../src/debrid/stream');
-    assert.strictEqual(placeholderKind(433923), 'notCachedYet');   // MEDIA_NOT_CACHED_YET.mp4
-    assert.strictEqual(placeholderKind(410511), 'refused');        // UNAVAILABLE_FOR_LEGAL_REASONS.mp4 (infringing_file)
-    assert.strictEqual(placeholderKind(421667), 'unknown');        // UNKNOWN.mp4: no wait
-});
-
-test('waiting for the debrid service: single episodes before packs, at most 2, never another episode or a link-less one', () => {
-    const { pickWaitSources } = require('../js/streaming/ranking');
-    const src = (desc, fit, url = 'comet:/playback/x') => ({ desc, fit, url });
-    const picked = pickWaitSources([src('pack', 'pack'), src('other', 'other'), src('e1', 'exact'), src('nolink', 'exact', null),
-                                    src('e2', 'exact'), src('e3', 'exact')]);
-    assert.deepStrictEqual(picked.map(t => t.desc), ['e1', 'e2']);
-    assert.deepStrictEqual(pickWaitSources([src('pack', 'pack')]).map(t => t.desc), ['pack'], 'a pack when that is all');
-    assert.deepStrictEqual(pickWaitSources([]), []);
-});
-
-test('magnet for Backup debrid: the release name, several live trackers, never the dead coppersurfer one', () => {
+test('a magnet: the release name, several live trackers, never the dead coppersurfer one', () => {
     const { magnetOf, PUBLIC_TRACKERS } = require('../src/debrid/search');
     const m = magnetOf('68d3b43a6a628ba7b8f686d88462f37c674b0585', 'Family Guy S04E02 - Fast Times.avi');
     assert.ok(m.startsWith('magnet:?xt=urn:btih:68d3b43a6a628ba7b8f686d88462f37c674b0585&dn=Family%20Guy%20S04E02'));
@@ -186,103 +127,94 @@ test('magnet for Backup debrid: the release name, several live trackers, never t
     assert.ok(new URLSearchParams(m.slice('magnet:?'.length)).getAll('tr').includes('udp://tracker.opentrackr.org:1337/announce'));
 });
 
-test('The backup debrid retry: with the torrent id of a download in progress, the magnet is never added again', async () => {
-    // Stub the network (src/debrid/proxy.js) before the backup debrid client loads; no request leaves this process.
-    const calls = [];
-    const proxyPath = require.resolve('../src/debrid/proxy');
-    const realProxy = require.cache[proxyPath];
-    require.cache[proxyPath] = { id: proxyPath, filename: proxyPath, loaded: true, exports: {
-        makeProxiedRequest: async (url, opts) => {
-            calls.push(`${opts.method} ${url.replace(/^.*\/api\/v1/, '')}`);
-            const body = url.includes('/torrents/add') ? { id: 'T42' }
-                : url.includes('/torrents/info') ? { status: 'downloaded', links: ['https://h/1'] }
-                : { error: 0, link: 'https://dl/ep.mkv', filename: 'Show.S04E02.mkv', size: '350 MB' };
-            return { ok: true, status: 200, json: async () => body };
-        } } };
-    const clientPath = require.resolve('../src/debrid-backup/client');
-    delete require.cache[clientPath];
-    process.env.DEEPBRID_API_TOKEN = 'test-token';
-    try {
-        const backupDebrid = require('../src/debrid-backup/client');
-        const retry = await backupDebrid.unrestrictMagnet('magnet:?xt=urn:btih:abc', null, 'abc', null, 'T42');
-        assert.ok(retry.success && retry.torrentId === 'T42');
-        assert.ok(!calls.some(c => c.includes('/torrents/add')), calls.join(', '));
-        assert.ok(calls.some(c => c.includes('/torrents/info?id=T42')));
-        calls.length = 0;
-        await backupDebrid.unrestrictMagnet('magnet:?xt=urn:btih:def', null, 'def');
-        assert.strictEqual(calls[0], 'POST /torrents/add', 'a first try adds the magnet');
-    } finally {
-        delete process.env.DEEPBRID_API_TOKEN;
-        delete require.cache[clientPath];
-        if (realProxy) require.cache[proxyPath] = realProxy; else delete require.cache[proxyPath];
-    }
-});
-
-test('Backup debrid: a single episode before a pack; a link-less manual pick wins', () => {
-    const { ranked } = pipeline(raw);
-    assert.notStrictEqual(pickBackupDebridSource(ranked).fit, 'pack');
-    const bare = { magnet: 'magnet:?xt=urn:btih:abc', hash: 'abc', url: null, desc: 'Show S01E01', fit: 'exact' };
-    assert.strictEqual(pickBackupDebridSource(ranked, { pick: bare }), bare);
-});
-
-test("languages: the stream resolver's flag line read; a French release ranks first under a French preference", () => {
-    const { streamLanguages } = require('../src/debrid/search');
-    assert.deepStrictEqual(streamLanguages('📄 Intouchables.2011.Rus.Fre.mkv\n⭐ BluRay\n💾 15.3 GB 🔎 BitMagnet\n🌎/🇫🇷/🇷🇺'), ['multi', 'fr', 'ru']);
-    assert.deepStrictEqual(streamLanguages('📄 Intouchables (2011) FR [1080p]\n💾 2.2 GB\n🇫🇷'), ['fr']);
-    assert.deepStrictEqual(streamLanguages('📄 A title with a flag 🇫🇷 in it\n💾 1 GB'), [], 'only a line of flags counts');
-    assert.deepStrictEqual(streamLanguages('📄 no flags\n💾 1 GB'), []);
-    const fr = { quality: '1080p', desc: 'Intouchables (2011) FR [1080p] BluRay x264', type: 'The stream resolver 1080p', size: '2.2 GB', languages: ['fr'] };
-    const en = { quality: '1080p', desc: 'The Intouchables 2011 1080p BluRay x264', type: 'The stream resolver 1080p', size: '2.2 GB', languages: ['en'] };
+test("languages: a French release ranks first under a French preference", () => {
+    const fr = { quality: '1080p', desc: 'Intouchables (2011) FR [1080p] BluRay x264', size: '2.2 GB', languages: ['fr'] };
+    const en = { quality: '1080p', desc: 'The Intouchables 2011 1080p BluRay x264', size: '2.2 GB', languages: ['en'] };
     const before = window.appSettings.streamLang;
     try {
         window.appSettings.streamLang = 'fr';
-        assert.strictEqual(rankTorrents([en, fr])[0], fr, 'the flag alone makes it French');
+        assert.strictEqual(rankTorrents([en, fr])[0], fr, 'the language alone makes it French');
         window.appSettings.streamLang = 'en';
         assert.strictEqual(rankTorrents([fr, en])[0], en);
+        const it = { quality: '2160p', desc: 'Film 2011 2160p BluRay x264', size: '2.2 GB', languages: ['it'] };
+        assert.strictEqual(rankTorrents([it, en])[0], en, 'a dub in another language does not ride on its quality');
     } finally { window.appSettings.streamLang = before; }
 });
 
-test('candidates: a service the stream resolver reports lapsed ([❌] alldebrid) is dropped, alt included; the debrid service always', () => {
-    const { lapsedProviders, isErrorEntry } = require('../src/debrid/candidates');
-    const lapsedNote = { name: '[❌] alldebrid', desc: 'alldebrid: No active subscription.', url: 'https://example.invalid' };
-    assert.ok(isErrorEntry(lapsedNote));
-    assert.deepStrictEqual([...lapsedProviders([lapsedNote])], ['alldebrid']);
-    const torrents = filterAndDedupe([lapsedNote, ...raw]);
-    assert.ok(!torrents.some(isErrorEntry), 'the error entry is not a stream');
-    assert.ok(!torrents.some(t => t.alt || /^\[AD/.test(t.name)), 'no second debrid service link at all while it is lapsed');
-    const tb = filterAndDedupe([{ name: '[TB⬇️] the stream resolver 1080p', desc: 'x', hash: 'f'.repeat(40), url: 'https://example.invalid/tb' }]);
-    assert.strictEqual(tb.length, 0);
+/** stream-flow.js in a page of stand-ins: `open(url, lang)` and `fetch(args)` answer for the server. */
+function flowPage(list, { open, fetch = async () => ({ success: false, error: 'none' }), lang = 'en' }) {
+    const calls = [];
+    const node = () => ({ style: {}, dataset: {}, innerHTML: '', appendChild() {}, addEventListener() {}, querySelector: () => ({ style: {} }) });
+    const nodes = {};
+    Object.assign(window, { appSettings: { streamLang: lang }, activeStreamingMedia: { mediaType: 'tv', title: 'Show', season: 1, episode: 1 }, currentTorrentList: pipeline(list).ranked,
+        escapeHtml: s => s, showToast: m => calls.push(`toast ${m}`), qualityLabelOf: t => t.quality, playStream: url => calls.push(`play ${url}`),
+        electronAPI: { streamDebridTorrent: async (a) => { calls.push(`open ${a.url.match(/watch\/(\w+)/)[1]} ${a.lang}`); return open(a); },
+            streamBackupDebrid: async (a) => { calls.push(a.torrentId ? `ask ${a.torrentId}` : `fetch ${a.releases.map(r => r[0]).join('')}`); return fetch(a); } } });
+    global.el = id => (nodes[id] = nodes[id] || node());
+    global.document = { createElement: node };
+    const code = require('fs').readFileSync(path.join(__dirname, '..', 'js', 'streaming', 'stream-flow.js'), 'utf8');
+    new Function('rankTorrents', 'getPreferredLang', 'tr', 'setTimeout', code)(rankTorrents, () => lang, (k, en) => en, f => { setImmediate(f); });
+    return { calls, nodes };
+}
+test('nothing ready: a streaming site when one is set up, and the debrid download from there', async () => {
+    const list = [release(4, 'Show.S01E01.720p.WEB')];
+    const asked = [];
+    const p = flowPage(list, { open: () => null, fetch: async (a) => { asked.push(a.download); return a.download === false ? { success: false, ended: true, error: 'no' } : { success: true, streamUrl: 'http://pc/4', source: asSource(list[0]) }; } });
+    let site = null;
+    window.openSitePlayer = s => { site = s; };
+    window.electronAPI.streamingSites = async t => require('../src/streaming-sites').sitesFor({ ...t, tmdbId: 7 }, 'https://a.test/{path}?x=1 http://no.test/{path} https://b.test/e/{path}');
+    try {
+        await window.startDebridFlow(null, 'Show');
+        assert.deepStrictEqual([site.sites, site.title, asked], [['https://a.test/tv/7/1/1?x=1', 'https://b.test/e/tv/7/1/1'], 'Show S01E01', [false]]);
+        assert.strictEqual(p.nodes['stream-dialog'].style.display, 'none');
+        site.onDownload();
+        await later();
+        assert.ok(p.calls.includes('play http://pc/4'));
+        assert.strictEqual(p.nodes['stream-dialog'].style.display, 'flex');
+        // a pick of the viewer's is fetched, never swapped for a site
+        site = null;
+        await window.startDebridFlow(window.currentTorrentList[0], 'Show', { manual: true });
+        assert.strictEqual(site, null);
+    } finally { delete window.openSitePlayer; }
+    const { sitesFor } = require('../src/streaming-sites');
+    assert.deepStrictEqual(sitesFor({ mediaType: 'movie', tmdbId: 278 }, 'https://a.test/{path}'), ['https://a.test/movie/278']);
+    assert.deepStrictEqual([sitesFor({ tmdbId: 'tt1' }, 'https://a.test/{path}'), sitesFor({ tmdbId: 1 }, '')], [[], []]);
 });
 
-test('candidates: a second debrid service cached link wins over an uncached the debrid service one, RD kept as alt', () => {
-    const h = 'a'.repeat(40);
-    const [t] = filterAndDedupe([
-        { name: '[RD⬇️] the stream resolver 1080p', desc: 'Film.2019.1080p', hash: h, url: 'https://example.invalid/rd', cached: false },
-        { name: '[AD⚡] the stream resolver 1080p', desc: 'Film.2019.1080p', hash: h, url: 'https://example.invalid/ad', cached: true },
-    ]);
-    assert.strictEqual(t.provider, 'alldebrid');
-    assert.strictEqual(t.alt.provider, 'realdebrid');
+const later = () => new Promise(r => setTimeout(r, 30));
+
+test('a play: a release without the wanted audio is set aside, one that may have it is looked for, else it plays after all', async () => {
+    const list = [release(1, 'Show.S01E01.2160p.WEB-DL', { ready: true, services: ['torbox'] }), release(2, 'Show.S01E01.1080p.WEB-DL', { ready: true, services: ['torbox'], languages: ['ru'] }),
+        release(3, 'Show.S01E01.720p.WEB-DL.DUAL', { ready: true, services: ['torbox'] }), release(4, 'Show.S01E01.480p.WEB')];
+    const answers = { 1: { success: false, wrongLanguage: true, streamUrl: 'http://pc/1' }, 3: { success: true, streamUrl: 'http://pc/3' } };
+    const open = ({ url }) => answers[url.match(/watch\/(\w+)/)[1]] || { success: false, error: 'x' };
+    let p = flowPage(list, { open });
+    await window.startDebridFlow(null, 'Show');
+    await later();
+    assert.deepStrictEqual(p.calls.filter(c => !c.startsWith('toast')), ['open 1 en', 'open 3 en', 'play http://pc/3'], 'the Russian one is not even opened');
+    answers[3] = { success: false, wrongLanguage: true, streamUrl: 'http://pc/3' };
+    p = flowPage(list, { open });
+    await window.startDebridFlow(null, 'Show');
+    await later();
+    assert.deepStrictEqual(p.calls.filter(c => !c.startsWith('toast')), ['open 1 en', 'open 3 en', 'play http://pc/1'], 'the first one, and nothing is fetched');
+    assert.ok(p.calls.some(c => /your language/.test(c)));
+    assert.strictEqual(window.activeStreamingMedia.lastSource.hash, '1'.repeat(40));
 });
 
-test("cache flag: a debrid service ⚡ and a second debrid service ⚡ both count", () => {
-    const { isResolverCached } = require('../src/debrid/search');
-    const { cacheFlagMeaningful } = require('../src/debrid/candidates');
-    assert.strictEqual(cacheFlagMeaningful('realdebrid'), true);
-    assert.strictEqual(cacheFlagMeaningful('alldebrid'), true);
-    assert.strictEqual(isResolverCached({ name: '[RD⚡] the stream resolver 1080p', url: 'https://example.invalid/rd' }), true);
-    assert.strictEqual(isResolverCached({ name: '[RD⬇️] the stream resolver 1080p', url: 'https://example.invalid/rd' }), false);
-    assert.strictEqual(isResolverCached({ name: '[AD⚡] the stream resolver 1080p', url: 'https://example.invalid/ad' }), true);
-    assert.strictEqual(isResolverCached({ name: '[AD⚡] the stream resolver 1080p' }), false, 'no link, not playable');
-    // both flagged: the debrid service copy is tried first, the second debrid service link rides along as alt
-    const h = 'b'.repeat(40);
-    const [t] = filterAndDedupe([
-        { name: '[RD⚡] the stream resolver 1080p', desc: 'Film.2019.1080p', hash: h, url: 'https://example.invalid/rd', cached: true },
-        { name: '[AD⚡] the stream resolver 1080p', desc: 'Film.2019.1080p', hash: h, url: 'https://example.invalid/ad', cached: true },
-    ]);
-    assert.strictEqual(t.provider, 'realdebrid');
-    assert.strictEqual(t.cached, true);
-    assert.strictEqual(t.alt.provider, 'alldebrid');
-    assert.strictEqual(t.alt.cached, true);
+test('a play: nothing ready is fetched, its progress shown until it plays; a pick is played or fetched itself', async () => {
+    const list = [release(4, 'Show.S01E01.720p.WEB'), release(5, 'Show.S01E01.480p.WEB')];
+    const answers = [{ success: false, downloading: true, torrentId: 'j1', progress: 5, eta: 300, source: asSource(list[1]) }, null, { success: false, downloading: true, torrentId: 'j1', progress: 60 },
+        { success: true, streamUrl: 'http://pc/5', source: asSource(list[1]) }];
+    const seen = [];
+    let p = flowPage(list, { open: () => { throw new Error('not opened one by one'); }, fetch: async () => { seen.push(p && p.nodes['stream-status-text'].innerHTML); return answers.shift(); } });
+    await window.startDebridFlow(null, 'Show');
+    assert.deepStrictEqual(p.calls.filter(c => !c.startsWith('toast')), ['fetch 45', 'ask j1', 'ask j1', 'ask j1', 'play http://pc/5']);
+    assert.ok(/5 % · 5 min/.test(seen[1]) && /60 %/.test(seen[3]), seen.join('\n'));
+    assert.strictEqual(window.activeStreamingMedia.lastSource.hash, '5'.repeat(40), 'the release that was fetched');
+    p = flowPage(list, { open: () => ({ success: false, error: 'not ready' }), fetch: async () => ({ success: false, ended: true, error: 'dead' }) });
+    await window.startDebridFlow(window.currentTorrentList.find(t => t.hash[0] === '5'), 'Show', { manual: true });
+    assert.deepStrictEqual(p.calls, ['open 5 null', 'fetch 5']);
+    assert.ok(/dead/.test(p.nodes['stream-status-text'].innerHTML));
 });
 
 // Size ratio (Wed 16 Dec 2026): the Spider-Man case, a 43 GB 4K remux against a 1.4 GB 720p

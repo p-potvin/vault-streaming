@@ -20,6 +20,8 @@ function redact(text) {
         // a config cut by a stderr tail (no /eyJ left): any long base64 run right before a stream resolver route (Sun, 20 Dec
         // 2026: an audio probe failure logged one this way)
         .replace(/[A-Za-z0-9_\-+=/]{24,}(?=\/(?:stream|playback|manifest|configure)\/)/g, '<config>')
+        // an address of the debrid gateway: long, and it plays for whoever has it
+        .replace(/\/v1\/watch\/[^/\s]+/g, '/v1/watch/<source>')
         .replace(/([?&](?:api_?key|apikey|token|access_token|key)=)[^&\s"']+/gi, '$1<redacted>');
 }
 

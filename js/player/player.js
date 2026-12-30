@@ -688,17 +688,6 @@ function initPlayer() {
         }
 
 
-        // Trigger post-playback Usenet cleanup before clearing active media state
-        if (window.activeStreamingMedia && window.activeStreamingMedia.isUsenet) {
-            const { folderName, nzoId } = window.activeStreamingMedia;
-            if (folderName && nzoId) {
-                console.log(`[Player] Closing Usenet playback, launching remote drive transfer for ${folderName}...`);
-                window.electronAPI.moveUsenetToDrive({ folderName, nzoId }).catch(err => {
-                    console.error('[Player] Failed to trigger Usenet cleanup IPC:', err);
-                });
-            }
-        }
-
         // Reset active streaming media cache + any in-flight stream / quality switch
         // state. If we leave these set, the NEXT stream attempt can race against
         // a stale flow id or seek to the previous movie's pause position.

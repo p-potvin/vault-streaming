@@ -201,6 +201,16 @@
 
 .sl-detail:empty { display: none; }
 
+/* a title on a streaming site's own page (js/streaming/site-player.js) */
+#site-player { position: fixed; inset: 0; z-index: 100000; display: flex; flex-direction: column; background: #000; }
+#site-player iframe { flex: 1; min-height: 0; width: 100%; border: 0; }
+.site-player-bar { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 6px 12px; padding-top: max(env(safe-area-inset-top, 0px), 6px);
+  padding-right: max(12px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 8px));   /* the window's own buttons */
+  background: var(--vwr-surface); color: var(--vwr-title); font: 13px var(--vwr-font-text); -webkit-app-region: no-drag; }
+.site-player-bar strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.site-player-from { flex: 1; min-width: 0; color: var(--vwr-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.site-player-bar button { flex: none; }
+
 .sl-choose {
   margin-top: 2px;
   padding: 2px 4px;
