@@ -348,6 +348,10 @@ async function similarCards(params = {}) {
  * last, in their rank order. Resolves { success, results } like searchCatalog, success false when the gateway is down.
  */
 async function askCards(params = {}) {
+    if (params.mediaType === 'all') {   // movies and series: one of each in turn
+        const answers = await Promise.all(['movie', 'tv'].map(mediaType => askCards({ ...params, mediaType })));
+        return answers.every(a => !a.success) ? answers[0] : { success: true, results: inTurn(answers.map(a => a.results || [])) };
+    }
     const items = await raggae.ask(params);
     if (!items) return { success: false, error: 'catalog unavailable', results: [] };
     const language = params.language || null;
@@ -1231,6 +1235,26 @@ async function discoverFromCatalog({ providerId, mediaType, page = 1, language =
     return { success: true, source: 'raggae', list: false, results };
 }
 
+/** One of each list in turn. */
+function inTurn(lists) {
+    const out = [];
+    for (let i = 0; lists.some(l => i < l.length); i++) for (const l of lists) if (i < l.length) out.push(l[i]);
+    return out;
+}
+
+/** A Discover page of movies and series together (`mediaType` 'all'): the same page of each, one of each in turn, or in
+ *  the order asked for (rating, newest first). */
+async function discoverBoth(params) {
+    const answers = await Promise.all(['movie', 'tv'].map(mediaType => discoverFromCatalog({ ...params, mediaType })));
+    if (answers.every(a => !a.success)) return answers[0];
+    const results = inTurn(answers.map(a => a.results || []));
+    const by = { rating: c => parseFloat(c.rating) || 0, year: c => parseInt(c.year, 10) || 0 };
+    const sort = String(params.sort || '');
+    const value = sort.startsWith('vote_average') ? by.rating : (/release_date|air_date/.test(sort) ? by.year : null);
+    if (value) results.sort((a, b) => value(b) - value(a));
+    return { success: true, source: 'raggae', list: answers.every(a => a.list), results };
+}
+
 /** The trending row (no query): the stored trending list, else the catalog's most voted. */
 async function trendingFromCatalog(page = 1, language = 'en-US') {
     page = Math.max(1, parseInt(page, 10) || 1);
@@ -1457,7 +1481,7 @@ function registerCatalogHandlers(ipcMain) {
     ipcMain.handle('discover-catalog', async (event, { providerId, mediaType, page = 1, language = 'en-US', withGenres, decade, region, sort, watchRegion }) => {
         try {
             // From the catalog's front-page lists (scripts/ingest-front-page.js), never live the online catalog
-            return await discoverFromCatalog({ providerId, mediaType, page, language, withGenres, decade, region, sort, watchRegion });
+            return await (mediaType === 'all' ? discoverBoth : discoverFromCatalog)({ providerId, mediaType, page, language, withGenres, decade, region, sort, watchRegion });
         } catch (e) {
             console.error('[Catalog] discover-catalog failed:', e);
             return { success: false, error: e.message };
@@ -1591,7 +1615,7 @@ module.exports = {
     askCards,
     // for tests/test_raggae_integration.js
     _internals: { catalogToCard, localIsEnough, mergeAfterLocal, redact, toCatalogId, toCatalogRef, localSearchCache, catalogIdCache,
-                  slimDetails, slimSeason, slimCredits, slimPerson, catalogDetails, listItemMatches, GENRE_CODES, genreSpec, isReleased, decadeRange, discoverFromCatalog, cachedList, listCache, personCredits,
+                  slimDetails, slimSeason, slimCredits, slimPerson, catalogDetails, listItemMatches, GENRE_CODES, genreSpec, isReleased, decadeRange, discoverFromCatalog, discoverBoth, cachedList, listCache, personCredits,
                   trendingFromCatalog, detailsToIngest, catalogImage,
                   localizeCards, fetchWithTimeout, catalogHeaders }
 };

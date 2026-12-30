@@ -4,7 +4,7 @@ Read this first every session; update it before you stop. Keep it under about 20
 `docs/state/SESSIONS.md` (newest first) or a dated file under `docs/state/`. Hard rules are in `AGENTS.md`.
 
 Owner: agents
-Last updated: Wed, 30 Dec 2026 (Claude Opus 5.6: a person's episodes, the player bar as in vault-hub, 2.43.0)
+Last updated: Wed, 30 Dec 2026 (Claude Opus 5.6: For You as the front page, a new header, 2.44.0)
 
 ## Mandate
 
@@ -39,6 +39,19 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## Lately (older ones: `docs/state/SESSIONS.md`)
 
+- **2.44.0** (branch `claude/front-page-player-fixes`, Wed, 30 Dec 2026): **For You is the front page.** Continue watching,
+  the For You rows, then "Popular movies and series" (the grid) under them; the rows go away as soon as something is
+  searched, asked, filtered or a service is picked. Every row is a **shelf** (`js/shelf.js`: arrows, no scrollbar) of the
+  same cards as the grid (`window.catalogCard`). A row says what it is named after (`about`, `src/for-you.js`): the person or
+  the title in the heading opens its page. **The kind can be All** (the default): movies and series together, in Discover,
+  the services and Ask (`discoverBoth`, `askCards`). **Header**: tabs as words at the left, search and Ask at the right;
+  under them one line with All / Movies / Series, the services (their colours and logos; press again to leave) and
+  Advanced. **One column rule**, `--vs-cols` (`css/header.css`, `css/mobile.css`): always even, a Continue watching item is two
+  posters wide, so the edges line up. **Player**: the previous/next preview stays while the cursor moves inside the
+  button, the episode panel starts under the title bar and is more compact, Jump to starts at the line itself
+  (vault-raggae's transcript has each line's times). **Details**: an episode's whole box plays it. **Episode ratings**: the
+  online catalog's average counts only from 10 votes (one vote made whole series 10/10); the ratings source has few
+  episodes of some older series, which then show no rating.
 - **2.43.0** (branch `claude/people-episodes-player`, Wed, 30 Dec 2026): a person's page has an **Episodes** button, and each
   of their series a small one on its poster: a window lists the episodes they were in, by season (`js/person-episodes.js`,
   `personEpisodes` in `src/people.js`: guest episodes from the cast catalog, main-cast seasons from the online catalog's credit

@@ -39,45 +39,100 @@ const MOCK_CATALOG_DATA = [
 
 function updateProviderButtonsUI() {
     document.querySelectorAll('.provider-btn').forEach((btn) => {
-        btn.classList.toggle('active', btn.dataset.provider === window.catalogCurrentProvider);
+        const on = btn.dataset.provider === window.catalogCurrentProvider;
+        btn.classList.toggle('active', on);
+        btn.setAttribute('aria-pressed', String(on));
     });
 }
 
 function updateFiltersUI() {
-    // Segmented Movies/Series control: both options always visible, active filled.
     document.querySelectorAll('.media-type-btn').forEach((btn) => {
-        btn.classList.toggle('active', btn.dataset.media === window.catalogCurrentMediaType);
+        const on = btn.dataset.media === window.catalogCurrentMediaType;
+        btn.classList.toggle('active', on);
+        btn.setAttribute('aria-pressed', String(on));
     });
+}
 
-    const btnMovies = el('filter-format-movies');
-    const btnSeries = el('filter-format-series');
-    if (btnMovies && btnSeries) {
-        if (window.catalogCurrentMediaType === 'movie') {
-            btnMovies.classList.add('active');
-            btnMovies.style.background = 'var(--vs-act)';
-            btnMovies.style.color = 'var(--vwr-on-violet)';
-            btnMovies.style.border = 'none';
+/** The front page: nothing searched, asked, or filtered; the kind may be picked (For You then shows that kind). */
+function onFrontPage(query) {
+    const plain = (v) => !v || v === 'all';
+    return !String(query || '').trim() && !window.catalogCurrentAsk && plain(window.catalogCurrentProvider)
+        && plain(window.catalogCurrentGenre) && plain(window.catalogCurrentDecade) && plain(window.catalogCurrentRegion)
+        && window.catalogCurrentSort === 'popularity.desc';
+}
 
-            btnSeries.classList.remove('active');
-            btnSeries.style.background = 'transparent';
-            btnSeries.style.color = 'var(--vwr-text)';
-            btnSeries.style.border = '1px solid var(--vwr-line)';
-        } else {
-            btnSeries.classList.add('active');
-            btnSeries.style.background = 'var(--vs-act)';
-            btnSeries.style.color = 'var(--vwr-on-violet)';
-            btnSeries.style.border = 'none';
-
-            btnMovies.classList.remove('active');
-            btnMovies.style.background = 'transparent';
-            btnMovies.style.color = 'var(--vwr-text)';
-            btnMovies.style.border = '1px solid var(--vwr-line)';
-        }
-    }
+/** The heading over the grid, on the front page only: For You's shelves come before it. */
+function updateCatalogHeading(front) {
+    const heading = el('catalog-heading');
+    if (!heading) return;
+    const kind = window.catalogCurrentMediaType;
+    heading.textContent = kind === 'movie' ? tr('popularMovies', 'Popular movies')
+        : (kind === 'tv' ? tr('popularSeries', 'Popular series') : tr('popularNow', 'Popular movies and series'));
+    heading.style.display = front ? '' : 'none';
 }
 
 window.updateProviderButtonsUI = updateProviderButtonsUI;
 window.updateFiltersUI = updateFiltersUI;
+
+/** A film or a series as a poster card: Discover's grid and the For You shelves (js/for-you.js) show the same one. */
+window.catalogCard = function (movie) {
+    const card = document.createElement('div');
+
+    // Check if movie is currently saved in the library to apply the premium highlight state
+    window.appSettings = window.appSettings || {};
+    window.appSettings.library = window.appSettings.library || [];
+    const isCurrentlySaved = window.appSettings.library.some(item => item.id === movie.id && item.media_type === movie.media_type);
+
+    if (isCurrentlySaved) {
+        card.className = 'file-card catalog-movie-card in-library';
+        card.style.cssText = 'cursor: pointer; background: var(--vwr-surface); border: 1.5px solid var(--vwr-violet); border-radius: var(--vwr-radius-control); box-shadow: none; position: relative;';
+    } else {
+        card.className = 'file-card catalog-movie-card';
+        card.style.cssText = 'cursor: pointer; background: var(--vwr-surface); border: 1px solid var(--vwr-line); border-radius: var(--vwr-radius-control); position: relative;';
+    }
+
+    card.addEventListener('click', () => {
+        window.showMediaDetails(movie);
+    });
+
+    const isTV = movie.media_type === 'tv';
+
+    // Modernized SVGs for standard badging
+    const tvSvg = window.icons ? window.icons.tv('', 'width:14px; height:14px; display:inline-block;') : '';
+    const movieSvg = window.icons ? window.icons.movie('', 'width:14px; height:14px; display:inline-block;') : '';
+
+    card.innerHTML = `
+        <div class="thumbnail-container" style="position:relative; background:var(--vwr-media); width: 100%; border-top-left-radius: 5px; border-top-right-radius: 5px; overflow: hidden;">
+           <!-- Informational only. These were <button>s, but hovering a card
+                sets visibility:hidden on it and swaps in the hover popup, so
+                neither could ever be clicked. The popup already carries play,
+                library and details, so the actions live there and these convey
+                state: what kind of title it is, and whether it is saved. -->
+           <div class="card-type-badge" title="${isTV ? 'Series' : 'Movie'}" style="position: absolute; top: 8px; left: 8px; border: none; background: var(--vwr-media-scrim); color: var(--vwr-gold); width:24px; height:24px; border-radius:var(--vwr-radius-control); display:flex; align-items:center; justify-content:center; z-index:10; padding:0; pointer-events:none;">
+              ${isTV ? tvSvg : movieSvg}
+           </div>
+           ${isCurrentlySaved ? `<div class="card-lib-badge" title="${(window.translations[window.currentLang]||{}).addedToLibrary || 'In your library'}" style="position:absolute; top:8px; right:8px; border:1px solid var(--vwr-violet); background:var(--vs-act); color:var(--vwr-on-violet); width:24px; height:24px; border-radius:var(--vwr-radius-control); display:flex; align-items:center; justify-content:center; z-index:10; padding:0; pointer-events:none;">${window.icons ? window.icons.checkmark('', 'width:12px;height:12px;') : ''}</div>` : ''}
+           <img class="thumbnail" src="${movie.poster}" alt="${window.escapeHtml(movie.title)}" style="object-fit: cover; width:100%; height:100%; transition: opacity 0.25s ease;" onerror="this.src='public/poster_placeholder.svg'">
+        </div>
+        <div class="filename-container" style="padding:12px; text-align:left;">
+           <div class="card-badge-row">
+              <div class="size-badge vs-score">
+              <span>${window.icons.starFilled('', 'width:12px;height:12px;')}</span>
+              <span>${movie.rating}</span>
+              </div>
+           </div>
+           <div style="font-weight:600; font-size:14px; color:var(--vwr-title); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:var(--vwr-font-text);">${window.escapeHtml(movie.title)}</div>
+           <div style="font-size:12px; color:var(--vwr-muted); margin-top:2px; font-weight:500;">${movie.year} • ${window.escapeHtml(movie.genres)}</div>
+           <div style="font-size:12px; color:var(--vwr-text); margin-top:6px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; line-height:1.4; font-family:var(--vwr-font-text);">${window.escapeHtml(movie.overview)}</div>
+        </div>
+    `;
+    card.setAttribute('data-id', String(movie.id));
+    if (typeof window.applyWatchStatusCues === 'function') window.applyWatchStatusCues(card, movie);
+    if (window.MyRatings) window.MyRatings.applyToCard(card, movie);
+    window.attachPremiumHoverCard(card, movie);
+    if (typeof window.attachCardTouchInteractions === 'function') window.attachCardTouchInteractions(card, movie);
+    return card;
+};
 
 window.renderCatalog = async function (query = '', append = false) {
     if (!append) {
@@ -89,9 +144,6 @@ window.renderCatalog = async function (query = '', append = false) {
     if (append && window.catalogCurrentAsk && !window.catalogCurrentQuery) return;
     if (append && window.catalogCurrentPerson && window.catalogCurrentPerson.name === window.catalogCurrentQuery) return;
 
-    const forYou = window.catalogCurrentProvider === 'foryou' && !window.catalogCurrentAsk && !(append ? window.catalogCurrentQuery : query);
-    if (append && forYou) return;
-
     if (window.catalogIsFetching && append) {
         console.log('[Catalog] Fetch already in progress, ignoring duplicate load-more call.');
         return;
@@ -102,6 +154,11 @@ window.renderCatalog = async function (query = '', append = false) {
     if (!append && typeof window.renderContinueWatching === 'function') {
         // an Ask question is a search too: recent titles step aside for its results
         window.renderContinueWatching(!!(query && String(query).trim()) || !!window.catalogCurrentAsk);
+    }
+    if (!append) {
+        const front = onFrontPage(query);
+        updateCatalogHeading(front);
+        window.vwForYou.render(front ? window.catalogCurrentMediaType : null);   // on its own: the grid does not wait for it
     }
 
     window.catalogIsFetching = true;
@@ -134,17 +191,7 @@ window.renderCatalog = async function (query = '', append = false) {
         // a name clicked in the details modal: that person's titles (the search box shows the name)
         const person = window.catalogCurrentPerson && window.catalogCurrentQuery
             && window.catalogCurrentPerson.name === window.catalogCurrentQuery ? window.catalogCurrentPerson : null;
-        if (forYou) {
-            response = await window.vwForYou.load();
-            if (currentRequestId !== window.catalogRequestId) return;
-            if (response && response.success) {
-                if (!window.vwForYou.show(grid, response.rows)) {
-                    grid.innerHTML = `<div class="empty-state" style="grid-column: 1 / -1; padding: 40px 0;"><p>${tr('forYouEmpty', 'Rate or watch a few titles and this page fills up.')}</p></div>`;
-                }
-                window.updateStatusBar();
-                return;
-            }
-        } else if (person && window.electronAPI.personCredits) {
+        if (person && window.electronAPI.personCredits) {
             response = await window.electronAPI.personCredits({ id: person.id, name: person.name, role: person.role, language: langCode });
             if (loadMoreContainer) loadMoreContainer.style.display = 'none';
         } else if (ask) {
@@ -231,64 +278,7 @@ window.renderCatalog = async function (query = '', append = false) {
             await window.refreshWatchStatusMap();
         }
 
-        results.forEach(movie => {
-            const card = document.createElement('div');
-
-            // Check if movie is currently saved in the library to apply the premium highlight state
-            window.appSettings = window.appSettings || {};
-            window.appSettings.library = window.appSettings.library || [];
-            const isCurrentlySaved = window.appSettings.library.some(item => item.id === movie.id && item.media_type === movie.media_type);
-
-            if (isCurrentlySaved) {
-                card.className = 'file-card catalog-movie-card in-library';
-                card.style.cssText = 'cursor: pointer; background: var(--vwr-surface); border: 1.5px solid var(--vwr-violet); border-radius: var(--vwr-radius-control); box-shadow: none; position: relative;';
-            } else {
-                card.className = 'file-card catalog-movie-card';
-                card.style.cssText = 'cursor: pointer; background: var(--vwr-surface); border: 1px solid var(--vwr-line); border-radius: var(--vwr-radius-control); position: relative;';
-            }
-
-            card.addEventListener('click', () => {
-                window.showMediaDetails(movie);
-            });
-
-            const isTV = movie.media_type === 'tv';
-
-            // Modernized SVGs for standard badging
-            const tvSvg = window.icons ? window.icons.tv('', 'width:11px; height:11px; display:inline-block;') : '';
-            const movieSvg = window.icons ? window.icons.movie('', 'width:11px; height:11px; display:inline-block;') : '';
-
-            card.innerHTML = `
-                <div class="thumbnail-container" style="position:relative; background:var(--vwr-media); width: 100%; border-top-left-radius: 5px; border-top-right-radius: 5px; overflow: hidden;">
-                   <!-- Informational only. These were <button>s, but hovering a card
-                        sets visibility:hidden on it and swaps in the hover popup, so
-                        neither could ever be clicked. The popup already carries play,
-                        library and details, so the actions live there and these convey
-                        state: what kind of title it is, and whether it is saved. -->
-                   <div class="card-type-badge" title="${isTV ? 'Series' : 'Movie'}" style="position: absolute; top: 8px; left: 8px; border: none; background: var(--vwr-media-scrim); color: var(--vwr-violet); width:24px; height:24px; border-radius:var(--vwr-radius-control); display:flex; align-items:center; justify-content:center; z-index:10; padding:0; pointer-events:none;">
-                      ${isTV ? tvSvg : movieSvg}
-                   </div>
-                   ${isCurrentlySaved ? `<div class="card-lib-badge" title="${(window.translations[window.currentLang]||{}).addedToLibrary || 'In your library'}" style="position:absolute; top:8px; right:8px; border:1px solid var(--vwr-violet); background:var(--vs-act); color:var(--vwr-on-violet); width:24px; height:24px; border-radius:var(--vwr-radius-control); display:flex; align-items:center; justify-content:center; z-index:10; padding:0; pointer-events:none;">${window.icons ? window.icons.checkmark('', 'width:12px;height:12px;') : ''}</div>` : ''}
-                   <img class="thumbnail" src="${movie.poster}" alt="${window.escapeHtml(movie.title)}" style="object-fit: cover; width:100%; height:100%; transition: opacity 0.25s ease;" onerror="this.src='public/poster_placeholder.svg'">
-                </div>
-                <div class="filename-container" style="padding:12px; text-align:left;">
-                   <div class="card-badge-row">
-                      <div class="size-badge vs-score">
-                      <span>${window.icons.starFilled('', 'width:12px;height:12px;')}</span>
-                      <span>${movie.rating}</span>
-                      </div>
-                   </div>
-                   <div style="font-weight:600; font-size:14px; color:var(--vwr-title); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:var(--vwr-font-text);">${window.escapeHtml(movie.title)}</div>
-                   <div style="font-size:12px; color:var(--vwr-muted); margin-top:2px; font-weight:500;">${movie.year} • ${window.escapeHtml(movie.genres)}</div>
-                   <div style="font-size:12px; color:var(--vwr-text); margin-top:6px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; line-height:1.4; font-family:var(--vwr-font-text);">${window.escapeHtml(movie.overview)}</div>
-                </div>
-            `;
-            card.setAttribute('data-id', String(movie.id));
-            if (typeof window.applyWatchStatusCues === 'function') window.applyWatchStatusCues(card, movie);
-            if (window.MyRatings) window.MyRatings.applyToCard(card, movie);
-            window.attachPremiumHoverCard(card, movie);
-            if (typeof window.attachCardTouchInteractions === 'function') window.attachCardTouchInteractions(card, movie);
-            grid.appendChild(card);
-        });
+        results.forEach(movie => grid.appendChild(window.catalogCard(movie)));
 
         // Show pagination container if results are returned (Ask results are one list)
         if (loadMoreContainer) {
@@ -311,6 +301,15 @@ window.renderCatalog = async function (query = '', append = false) {
         }
     }
 };
+
+// Movies and series together: the genres both have, by the catalog's own names (src/catalog.js, GENRE_CODES)
+const ALL_GENRES = [
+    { id: 'all', name: 'All Genres' }, { id: 28, name: 'Action' }, { id: 12, name: 'Adventure' }, { id: 16, name: 'Animation' },
+    { id: 35, name: 'Comedy' }, { id: 80, name: 'Crime' }, { id: 99, name: 'Documentary' }, { id: 18, name: 'Drama' },
+    { id: 10751, name: 'Family' }, { id: 14, name: 'Fantasy' }, { id: 36, name: 'History' }, { id: 27, name: 'Horror' },
+    { id: 10402, name: 'Music' }, { id: 9648, name: 'Mystery' }, { id: 10764, name: 'Reality' }, { id: 10749, name: 'Romance' },
+    { id: 878, name: 'Sci-Fi' }, { id: 53, name: 'Thriller' }, { id: 10752, name: 'War' }, { id: 37, name: 'Western' }
+];
 
 const MOVIE_GENRES = [
     { id: 'all', name: 'All Genres' },
@@ -358,7 +357,7 @@ const TV_GENRES = [
 function updateGenreOptions() {
     const genreSelect = el('filter-genre');
     if (!genreSelect) return;
-    const genres = window.catalogCurrentMediaType === 'movie' ? MOVIE_GENRES : TV_GENRES;
+    const genres = { movie: MOVIE_GENRES, tv: TV_GENRES }[window.catalogCurrentMediaType] || ALL_GENRES;
 
     // Remember currently selected genre if valid in target format
     const oldVal = genreSelect.value;
@@ -384,7 +383,7 @@ function updateGenreOptions() {
 
 /* -- The Ask bar --------------------------------------------------------------
    window.catalogCurrentAsk holds the parsed sentence (js/streaming/ask.js); renderCatalog() with no query asks the
-   catalog with it. The toolbar's Movies / Series switch carries the kind. */
+   catalog with it. The toolbar's All / Movies / Series switch carries the kind. */
 
 function renderAskChips() {
     const row = el('ask-readas');
@@ -424,8 +423,9 @@ function commitAsk(sentence) {
     const search = el('catalog-search-input');
     if (search) search.value = '';
     clearTimeout(window._catalogSearchDebounce);
-    if (asked.filters.mediaType && asked.filters.mediaType !== window.catalogCurrentMediaType) {
-        window.catalogCurrentMediaType = asked.filters.mediaType;
+    const kind = asked.filters.mediaType || asked.toolbarMediaType;
+    if (kind !== window.catalogCurrentMediaType) {
+        window.catalogCurrentMediaType = kind;
         updateGenreOptions();
     }
     renderAskChips();
@@ -434,6 +434,10 @@ function commitAsk(sentence) {
 
 function clearAsk(rerender) {
     const had = !!window.catalogCurrentAsk;
+    if (had && window.catalogCurrentAsk.toolbarMediaType && window.catalogCurrentAsk.toolbarMediaType !== window.catalogCurrentMediaType) {
+        window.catalogCurrentMediaType = window.catalogCurrentAsk.toolbarMediaType;   // the switch gets its own kind back
+        updateGenreOptions();
+    }
     window.catalogCurrentAsk = null;
     const input = el('ask-input');
     if (input) input.value = '';
@@ -500,7 +504,7 @@ window.initCatalogListeners = function () {
     window.catalogIsFetching = false;
     window.catalogRequestId = 0;
     window.catalogCurrentProvider = 'all';
-    window.catalogCurrentMediaType = 'movie';
+    window.catalogCurrentMediaType = 'all';
     window.catalogCurrentPage = 1;
     window.catalogCurrentQuery = '';
     window.catalogCurrentAsk = null;
@@ -516,14 +520,7 @@ window.initCatalogListeners = function () {
     updateGenreOptions();
 
     // Online catalog Search listeners
-    const catalogSearchBtn = el('catalog-search-btn');
     const catalogSearchInput = el('catalog-search-input');
-    if (catalogSearchBtn) {
-        catalogSearchBtn.addEventListener('click', () => {
-            const query = catalogSearchInput ? catalogSearchInput.value.trim() : '';
-            window.renderCatalog(query);
-        });
-    }
     if (catalogSearchInput) {
         catalogSearchInput.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
@@ -549,8 +546,8 @@ window.initCatalogListeners = function () {
             if (next === window.catalogCurrentMediaType) return;
             window.catalogCurrentMediaType = next;
             if (window.catalogCurrentAsk) {   // the switch overrides the sentence's kind, and is the kind from now on
+                window.catalogCurrentAsk.toolbarMediaType = next;
                 dropAskPart('kind', false);
-                if (window.catalogCurrentAsk) window.catalogCurrentAsk.toolbarMediaType = next;
             }
             if (catalogSearchInput) catalogSearchInput.value = '';
             window.catalogCurrentQuery = '';
@@ -563,48 +560,12 @@ window.initCatalogListeners = function () {
 
     // Advanced Drawer Toggle
     const advancedToggle = el('catalog-advanced-toggle');
-    const advancedChevron = el('advanced-chevron');
     const advancedFiltersDrawer = el('streaming-advanced-filters');
     if (advancedToggle && advancedFiltersDrawer) {
         advancedToggle.addEventListener('click', () => {
-            window.catalogAdvancedExpanded = !window.catalogAdvancedExpanded;
-            if (window.catalogAdvancedExpanded) {
-                advancedFiltersDrawer.style.display = 'flex';
-                if (advancedChevron) advancedChevron.style.transform = 'rotate(180deg)';
-                advancedToggle.style.background = 'var(--vwr-raised)';
-            } else {
-                advancedFiltersDrawer.style.display = 'none';
-                if (advancedChevron) advancedChevron.style.transform = 'rotate(0deg)';
-                advancedToggle.style.background = 'transparent';
-            }
-        });
-    }
-
-    // Filter Format buttons (inside advanced filters)
-    const filterFormatMovies = el('filter-format-movies');
-    const filterFormatSeries = el('filter-format-series');
-    if (filterFormatMovies) {
-        filterFormatMovies.addEventListener('click', () => {
-            if (window.catalogCurrentMediaType !== 'movie') {
-                window.catalogCurrentMediaType = 'movie';
-                if (catalogSearchInput) catalogSearchInput.value = '';
-                window.catalogCurrentQuery = '';
-                window.catalogCurrentPage = 1;
-                updateGenreOptions();
-                window.renderCatalog();
-            }
-        });
-    }
-    if (filterFormatSeries) {
-        filterFormatSeries.addEventListener('click', () => {
-            if (window.catalogCurrentMediaType !== 'tv') {
-                window.catalogCurrentMediaType = 'tv';
-                if (catalogSearchInput) catalogSearchInput.value = '';
-                window.catalogCurrentQuery = '';
-                window.catalogCurrentPage = 1;
-                updateGenreOptions();
-                window.renderCatalog();
-            }
+            const open = window.catalogAdvancedExpanded = !window.catalogAdvancedExpanded;
+            advancedFiltersDrawer.style.display = open ? 'flex' : 'none';
+            advancedToggle.setAttribute('aria-expanded', String(open));
         });
     }
 
@@ -652,7 +613,7 @@ window.initCatalogListeners = function () {
     if (btnResetFilters) {
         btnResetFilters.addEventListener('click', () => {
             window.catalogCurrentProvider = 'all';
-            window.catalogCurrentMediaType = 'movie';
+            window.catalogCurrentMediaType = 'all';
             window.catalogCurrentGenre = 'all';
             window.catalogCurrentDecade = 'all';
             window.catalogCurrentRegion = 'all';
@@ -672,25 +633,14 @@ window.initCatalogListeners = function () {
         });
     }
 
-    // For You has its own rows of films and series: a kind or a filter picked there goes back to the whole catalog
-    // (capture: before the control's own handler asks for the titles)
-    const leaveForYou = () => { if (window.catalogCurrentProvider === 'foryou') window.catalogCurrentProvider = 'all'; };
-    ['media-type-switch', 'filter-format-movies', 'filter-format-series'].forEach((id) => {
-        const node = el(id);
-        if (node) node.addEventListener('click', leaveForYou, true);
-    });
-    ['filter-genre', 'filter-decade', 'filter-region', 'filter-sort'].forEach((id) => {
-        const node = el(id);
-        if (node) node.addEventListener('change', leaveForYou, true);
-    });
-
     // Online catalog Watch Providers click handlers
     document.querySelectorAll('.provider-btn').forEach(btn => {
         btn.addEventListener('click', () => {
             if (catalogSearchInput) catalogSearchInput.value = '';
             window.catalogCurrentQuery = '';
             clearAsk(false);   // providers are the online catalog's Discover, which the Ask bar does not filter
-            window.catalogCurrentProvider = btn.dataset.provider;
+            // the service already picked: leave it
+            window.catalogCurrentProvider = window.catalogCurrentProvider === btn.dataset.provider ? 'all' : btn.dataset.provider;
             window.catalogCurrentPage = 1;
             window.renderCatalog();
         });

@@ -1,6 +1,7 @@
-// js/for-you.js — Discover's "For You": the rows the iOS app and the TV show ("Because you liked X", a director, an
-// actor, "Popular now, picked for you", "Something different"), built by src/for-you.js from the taste sent here: this
-// device's ratings, watch history and watchlist. Shown in place of the grid when the For You pill is the one picked.
+// js/for-you.js — For You, the front page's first rows, as in the iOS app and on the TV ("Because you liked X", a director,
+// an actor, "Popular now, picked for you", "Something different"), built by src/for-you.js from the taste sent here: this
+// device's ratings, watch history and watchlist. Each row is a shelf (js/shelf.js) of the same cards as the grid under
+// them (window.catalogCard, js/catalog.js); a person named in a heading opens their page.
 
 (function (root) {
     'use strict';
@@ -56,34 +57,6 @@
     if (typeof module === 'object' && module.exports) module.exports = api;
     if (!root) return;
 
-    function cardOf(card) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'streaming-similar-card';
-        const why = [...new Set((card.reasons || []).map((r) => r.value))].join(', ');
-        btn.title = [card.year && card.year !== '—' ? `${card.title} (${card.year})` : card.title, why].filter(Boolean).join('\n');
-        const img = document.createElement('img');
-        img.loading = 'lazy';
-        img.alt = '';
-        img.src = card.poster || 'public/poster_placeholder.svg';
-        img.onerror = () => { img.onerror = null; img.src = 'public/poster_placeholder.svg'; };
-        const caption = document.createElement('span');
-        caption.className = 'streaming-similar-caption';
-        const name = document.createElement('span');
-        name.className = 'streaming-similar-title';
-        name.textContent = card.title;
-        caption.append(name);
-        if (card.year && card.year !== '—') {
-            const year = document.createElement('span');
-            year.className = 'streaming-similar-year';
-            year.textContent = String(card.year);
-            caption.append(year);
-        }
-        btn.append(img, caption);
-        btn.addEventListener('click', () => root.showMediaDetails(card));
-        return btn;
-    }
-
     /** The rows for this device: { success, rows }. */
     async function load() {
         const settings = root.appSettings || {};
@@ -92,23 +65,92 @@
             ratings: settings.myRatings || {} }), language: root.catalogLanguage() });
     }
 
-    /** Puts the rows in Discover's grid; false when there are none to show. */
-    function show(grid, rows) {
+    const MIN_ITEMS = 4;   // a row of one kind alone may be left with too few
+
+    /** The rows of one kind ('movie', 'tv'), or as they are ('all'). */
+    function ofKind(rows, kind) {
         const full = (rows || []).filter((r) => r && Array.isArray(r.items) && r.items.length);
-        grid.replaceChildren(...full.map((r) => {
-            const section = document.createElement('section');
-            section.className = 'for-you-row';
-            const heading = document.createElement('h2');
-            heading.className = 'continue-watching-heading';
-            heading.textContent = r.title;
-            const track = document.createElement('div');
-            track.className = 'for-you-track';
-            track.append(...r.items.map(cardOf));
-            section.append(heading, track);
-            return section;
-        }));
-        return full.length > 0;
+        if (kind !== 'movie' && kind !== 'tv') return full;
+        return full.map((r) => ({ ...r, items: r.items.filter((c) => (c.media_type === 'tv' ? 'tv' : 'movie') === kind) }))
+            .filter((r) => r.items.length >= MIN_ITEMS);
     }
 
-    root.vwForYou = { load, show, tasteInput };
+    /** A row's heading; what it is about (`about`: a person, or the title liked) is a button to its page. */
+    function headingOf(row) {
+        const h = document.createElement('h2');
+        h.className = 'shelf-heading';
+        const about = row.about;
+        const at = about && about.name ? row.title.indexOf(about.name) : -1;
+        if (at < 0) { h.textContent = row.title; return h; }
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'shelf-name';
+        b.textContent = about.name;
+        b.title = about.kind === 'person' ? tr('openPerson', 'Open their page') : tr('moreDetails', 'More details');
+        b.addEventListener('click', () => {
+            if (about.kind === 'person') root.vwPeople.open({ id: about.id, name: about.name });
+            else {
+                const { kind, name, ...card } = about;
+                root.showMediaDetails({ ...card, title: name });
+            }
+        });
+        h.append(row.title.slice(0, at), b, row.title.slice(at + about.name.length));
+        return h;
+    }
+
+    function rowOf(row) {
+        const section = document.createElement('section');
+        section.className = 'for-you-row';
+        const shelf = root.vwShelf.make();
+        section.append(headingOf(row), shelf.root);
+        shelf.set(row.items.map(root.catalogCard));
+        return section;
+    }
+
+    /** The places the rows will take, while they are being built (the first time only: it can take some seconds). */
+    function placeholder() {
+        const section = document.createElement('section');
+        section.className = 'for-you-row is-loading';
+        section.setAttribute('aria-hidden', 'true');
+        const h = document.createElement('h2');
+        h.className = 'shelf-heading';
+        h.textContent = tr('providerForYou', 'For you');
+        const track = document.createElement('div');
+        track.className = 'shelf-track';
+        for (let i = 0; i < 12; i++) track.append(Object.assign(document.createElement('div'), { className: 'shelf-blank' }));
+        section.append(h, track);
+        return section;
+    }
+
+    let token = 0;
+    let last = null;      // the last rows, shown at once when the front page comes back
+    let drawn = '';       // what is on screen: drawn again only when it changed
+
+    function draw(box, rows, kind) {
+        const shown = ofKind(rows, kind);
+        const key = JSON.stringify([kind, root.currentLang, shown.map((r) => [r.title, r.items.map((c) => c.id)])]);
+        if (key !== drawn) {
+            drawn = key;
+            box.replaceChildren(...shown.map(rowOf));
+        }
+        box.style.display = shown.length ? '' : 'none';
+    }
+
+    /** Shows the rows for a kind ('all', 'movie', 'tv'), or hides them (null: Discover is showing something else). */
+    async function render(kind) {
+        const box = document.getElementById('for-you');
+        if (!box) return;
+        const mine = ++token;
+        if (!kind) { box.style.display = 'none'; return; }
+        if (last) draw(box, last, kind);
+        else { drawn = ''; box.replaceChildren(placeholder()); box.style.display = ''; }
+        const answer = await load().catch((e) => { console.warn('[for you]', e); return null; });
+        if (answer && answer.success) last = answer.rows;
+        if (mine !== token) return;
+        if (typeof root.refreshWatchStatusMap === 'function') await root.refreshWatchStatusMap();
+        if (mine !== token) return;
+        draw(box, last || [], kind);
+    }
+
+    root.vwForYou = { load, render, tasteInput };
 })(typeof window !== 'undefined' ? window : null);

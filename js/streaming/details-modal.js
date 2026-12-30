@@ -850,7 +850,6 @@ async function _loadSeasonEpisodes(tvId, seasonNumber) {
         episodesList.innerHTML = episodes.map(ep => {
             const num = ep.episode_number;
             const title = window.escapeHtml(ep.name || `${tr('factEpisode', 'Episode')} ${num}`);
-            const rating = ep.vote_average ? `${window.icons.starFilled('', 'width:12px;height:12px;vertical-align:middle;')} ${ep.vote_average.toFixed(1)}` : '';
             const prog = _showProgress.get(_epKey(seasonNumber, num));
             const pct = prog && prog.durationSec > 0 ? Math.min(100, Math.round((prog.positionSec / prog.durationSec) * 100)) : 0;
             let state = '';
@@ -872,15 +871,17 @@ async function _loadSeasonEpisodes(tvId, seasonNumber) {
                         <span class="tv-ep-num">E${num}</span>${bar}</button></td>
                     <td class="tv-ep-text">
                         <div class="tv-ep-title">${title}</div>
-                        <div class="tv-ep-meta">${meta}${rating ? `<span class="tv-ep-rating">${rating}</span>` : ''}${state}</div>
+                        <div class="tv-ep-meta">${meta}<span class="tv-ep-rating" hidden></span>${state}</div>
                         <p class="tv-ep-overview${ep.overview ? '' : ' none'}">${window.escapeHtml(ep.overview || tr('epNoOverview', 'No description for this episode yet.'))}</p>
                     </td>
                     <td class="tv-ep-action"><button type="button" class="tv-ep-play" data-play="${num}">${window.icons.lightning('', 'width:11px;height:11px;vertical-align:middle;')} ${window.escapeHtml(tr('epPlay', 'Play'))}</button></td>
                 </tr>`;
         }).join('');
-        episodesList.querySelectorAll('[data-play]').forEach(b => {
-            b.onclick = () => window._streamEpisode(tvId, seasonNumber, Number(b.dataset.play));
+        // the whole box plays its episode (its two buttons are there for the keyboard)
+        episodesList.querySelectorAll('tr[data-episode]').forEach((row) => {
+            row.onclick = () => window._streamEpisode(tvId, seasonNumber, Number(row.dataset.episode));
         });
+        _rateEpisodes(tvId, seasonNumber, episodes, loadToken);
 
     } catch (e) {
         console.error('[streaming] Failed to load season episodes:', e);
@@ -888,8 +889,25 @@ async function _loadSeasonEpisodes(tvId, seasonNumber) {
     }
 }
 
+const MIN_EPISODE_VOTES = 10;
+
+/** The episodes' public ratings, from the ratings source (js/player/episodes.js). An episode it does not know falls back
+ *  on the online catalog's average, but only with enough votes: a single 10 made whole series "10.0". */
+async function _rateEpisodes(tvId, seasonNumber, episodes, loadToken) {
+    const known = await window.publicSeasonRatings(tvId, seasonNumber).catch(() => new Map());
+    if (loadToken !== _seasonLoadToken) return;
+    for (const ep of episodes) {
+        const rating = known.get(Number(ep.episode_number)) || (ep.vote_count >= MIN_EPISODE_VOTES ? ep.vote_average : 0);
+        const at = rating && document.querySelector(`#tv-episodes-list tr[data-episode="${Number(ep.episode_number)}"] .tv-ep-rating`);
+        if (!at) continue;
+        at.innerHTML = `${window.icons.starFilled('', 'width:12px;height:12px;vertical-align:middle;')} ${Number(rating).toFixed(1)}`;
+        at.title = tr('publicRating', 'Public rating');
+        at.hidden = false;
+    }
+}
+
 /**
- * Called when the user clicks ⚡ Play on an episode row.
+ * Called when the user clicks an episode's box.
  */
 window._streamEpisode = function(tvId, seasonNumber, episodeNumber) {
     window.vwPages.suspend();   // the page returns when the player closes

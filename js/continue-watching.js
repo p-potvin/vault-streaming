@@ -1,11 +1,13 @@
 /* ==========================================================================
-   Continue Watching — the 4 most recent titles of the watch history, at the top of Discover
+   Continue Watching — the most recent titles of the watch history, on a shelf (js/shelf.js) at the top of Discover
    (Settings → "Continue Watching on Discover", on by default). A card resumes the title: its last source opens
    directly (js/streaming/stream-flow.js, playLastSource) and playback continues where it stopped.
    ========================================================================== */
 
 (function () {
-    const COUNT = 4;
+    const COUNT = 12;
+    let shelf = null;
+    let token = 0;
     let searchingNow = false;   // the last state Discover reported (a search hides the row)
 
     function enabled() {
@@ -66,6 +68,7 @@
     window.renderContinueWatching = async function (searching) {
         if (typeof searching === 'boolean') searchingNow = searching;
         searching = searchingNow;
+        const mine = ++token;
         const section = document.getElementById('continue-watching');
         if (!section) return;
         if (!enabled() || searching || !window.electronAPI || !window.electronAPI.getWatchHistory) {
@@ -78,30 +81,49 @@
             const res = await window.electronAPI.getWatchHistory({ limit: 100000 });   // all of it: grouping comes after
             items = (res && res.success && Array.isArray(res.items)) ? latestPerTitle(res.items).slice(0, COUNT) : [];
         } catch (_) { items = []; }
+        if (mine !== token) return;
         if (!items.length) { section.style.display = 'none'; return; }
 
-        const fr = window.currentLang === 'fr';
-        const list = section.querySelector('.continue-watching-list');
-        list.replaceChildren(...items.map((item) => {
+        if (!shelf) {
+            shelf = window.vwShelf.make('shelf-wide');
+            section.append(shelf.root);
+        }
+        const cards = items.map((item) => {
             const pct = item.durationSec > 0 ? Math.min(100, Math.round((item.positionSec / item.durationSec) * 100)) : 0;
             const left = item.durationSec > 0 && !item.completed
                 ? Math.max(1, Math.round((item.durationSec - item.positionSec) / 60)) : null;
+            const state = item.completed ? tr('cwWatched', 'Watched') : (left ? `${left} ${tr('cwLeft', 'min left')}` : '');
             const card = document.createElement('button');
             card.type = 'button';
             card.className = 'continue-watching-card';
-            card.title = item.title || '';
             card.innerHTML = `
                 <img class="cw-poster" alt="" loading="lazy" src="${window.escapeHtml(item.poster || '')}" onerror="this.style.visibility='hidden'">
                 <span class="cw-body">
                   <span class="cw-title">${window.escapeHtml(item.title || '')}</span>
-                  <span class="cw-meta">${window.escapeHtml(labelOf(item))}${item.completed
-                    ? ` · ${fr ? 'Terminé' : 'Watched'}`
-                    : (left ? ` · ${left} min ${fr ? 'restantes' : 'left'}` : '')}</span>
+                  <span class="cw-meta cw-which">${window.escapeHtml(labelOf(item))}</span>
+                  ${state ? `<span class="cw-meta">${window.escapeHtml(state)}</span>` : ''}
                   <span class="cw-progress" aria-hidden="true"><span style="width:${item.completed ? 100 : pct}%"></span></span>
                 </span>`;
+            card.title = item.title || '';
             card.addEventListener('click', () => resume(item));
             return card;
-        }));
+        });
+        shelf.set(cards);
         section.style.display = '';
+        nameEpisodes(items, cards, mine);
     };
+
+    /** The episode's own title beside its number. The history has none: the season's list does (kept by the catalog), read
+     *  one series after the other, the first cards first. */
+    async function nameEpisodes(items, cards, mine) {
+        for (let i = 0; i < items.length; i++) {
+            const item = items[i];
+            if (item.mediaType !== 'tv' || item.season == null || item.episode == null || typeof window.tvEpisodeInfo !== 'function') continue;
+            const info = await window.tvEpisodeInfo(item.tmdbId, item.season, item.episode).catch(() => null);
+            if (mine !== token) return;
+            if (!info || !info.name) continue;
+            cards[i].querySelector('.cw-which').textContent = `${labelOf(item)} · ${info.name}`;
+            cards[i].title = `${item.title}\n${labelOf(item)} · ${info.name}`;
+        }
+    }
 })();
