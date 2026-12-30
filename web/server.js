@@ -160,6 +160,11 @@ if (!TOKEN && HOST !== '127.0.0.1' && HOST !== 'localhost') {
 const castTickets = require('./cast-tickets');
 app.use(castTickets.middleware);
 
+// the iOS app's video straight from this PC, not through greencloud (web/direct-video.js)
+const directVideo = require('./direct-video');
+const direct = directVideo.createDirectVideo({ baseUrl: directVideo.ownBaseUrl(HOST, PORT) });
+app.use(direct.open);
+
 app.use((req, res, next) => {
     if (!TOKEN || req.vwCast) return next();
     const supplied = req.get('x-vw-token')
@@ -171,6 +176,8 @@ app.use((req, res, next) => {
     }
     res.status(401).type('text/plain').send('Unauthorized — append ?token=<VW_WEB_TOKEN> to the URL once.');
 });
+
+app.use(direct.redirect);
 
 app.use(express.json({ limit: '64mb' }));
 

@@ -195,4 +195,4 @@ function createDevices({ userData, loadSharedSettings, envExtras }) {
     return { route, notForMe, deviceOf, nameOf, flushAll };
 }
 
-module.exports = { createDevices, deviceOf, addressOf, isPerDevice, viaProxy };
+module.exports = { createDevices, deviceOf, addressOf, isPerDevice, viaProxy, localTailnetIps };
