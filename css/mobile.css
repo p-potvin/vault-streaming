@@ -210,8 +210,8 @@
     border-radius: 10px 10px 0 0 !important;
   }
 
-  /* Hide desktop sub-nav bar on mobile */
-  #sub-nav-streaming {
+  /* The bottom bar has the tabs: the whole row goes (its padding left an empty strip under the top bar) */
+  #sub-nav-bar {
     display: none !important;
   }
 
@@ -611,8 +611,8 @@ html.vw-web-client body.is-mobile.vw-player-open #video-modal:not(.minimized) {
 /* ── Web client in any browser: no Jump to and no Who is this in the player bar (Mon, 14 Dec 2026) ──────────────────
    The Safari tab on the iPad still showed both while the home-screen app had the clean bar; the operator wants the
    browser to match it. Not tied to body.is-mobile (touch detection) so no browser keeps them; the desktop app does. */
-html.vw-web-client #custom-controls #jump-dropdown-container,
-html.vw-web-client #custom-controls #who-container {
+html.vw-web-client #video-modal #jump-dropdown-container,
+html.vw-web-client #video-modal #who-container {
   display: none !important;
 }
 
@@ -624,11 +624,11 @@ html.vw-web-client body.is-mobile #custom-controls {
   padding: 14px max(16px, env(safe-area-inset-right, 0px)) max(14px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)) !important;
   gap: 10px;
 }
-html.vw-web-client body.is-mobile #custom-controls #btn-clip,
+html.vw-web-client body.is-mobile #video-modal #btn-clip,
 html.vw-web-client body.is-mobile #custom-controls .volume-container,
 html.vw-web-client body.is-mobile #custom-controls #btn-autoplay,
-html.vw-web-client body.is-mobile #custom-controls #jump-dropdown-container,
-html.vw-web-client body.is-mobile #custom-controls #who-container,
+html.vw-web-client body.is-mobile #video-modal #jump-dropdown-container,
+html.vw-web-client body.is-mobile #video-modal #who-container,
 html.vw-web-client body.is-mobile #custom-controls #quality-dropdown-container,
 html.vw-web-client body.is-mobile #custom-controls #btn-upscale,
 html.vw-web-client body.is-mobile #custom-controls #time-display {
@@ -674,6 +674,7 @@ html.vw-web-client body.is-mobile .controls-right {
   flex-wrap: nowrap !important;
 }
 html.vw-web-client body.is-mobile .controls-left { order: 1; }
+html.vw-web-client body.is-mobile .controls-left #btn-prev { order: -1; }   /* play stays between previous and next */
 html.vw-web-client body.is-mobile .controls-right { order: 3; }
 html.vw-web-client body.is-mobile #custom-controls .ctrl-btn,
 html.vw-web-client body.is-mobile #custom-controls .ctrl-btn-sm {
@@ -686,13 +687,20 @@ html.vw-web-client body.is-mobile #custom-controls .ctrl-btn-sm {
   justify-content: center;
   gap: 6px;
 }
-html.vw-web-client body.is-mobile #custom-controls .ctrl-btn-label {
-  display: none !important;   /* the icon alone: the row has no room for words */
-}
 html.vw-web-client body.is-mobile #custom-controls .ctrl-btn svg,
 html.vw-web-client body.is-mobile #custom-controls .ctrl-btn-sm svg {
   width: 24px !important;
   height: 24px !important;
+}
+
+/* every button of a series with two audio tracks on one row of an upright phone */
+@media (max-width: 599px) {
+  html.vw-web-client body.is-mobile .controls-left,
+  html.vw-web-client body.is-mobile .controls-right { gap: 2px !important; }
+  html.vw-web-client body.is-mobile .player-controls-container { column-gap: 6px !important; }
+  html.vw-web-client body.is-mobile #custom-controls .ctrl-btn,
+  html.vw-web-client body.is-mobile #custom-controls .ctrl-btn-sm { min-width: 44px; padding: 10px !important; }
+  html.vw-web-client body.is-mobile #custom-controls #btn-playpause { margin-right: 0; }
 }
 
 /* ── iOS 26 home-screen web app: the system's frosted bar over the status-bar area ─────────────────────────────

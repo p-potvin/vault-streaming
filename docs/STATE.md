@@ -4,7 +4,7 @@ Read this first every session; update it before you stop. Keep it under about 20
 `docs/state/SESSIONS.md` (newest first) or a dated file under `docs/state/`. Hard rules are in `AGENTS.md`.
 
 Owner: agents
-Last updated: Sat, 26 Dec 2026 12:30 (Claude Opus 5.6: the VaultWares Redesign, 2.42.0)
+Last updated: Wed, 30 Dec 2026 (Claude Opus 5.6: a person's episodes, the player bar as in vault-hub, 2.43.0)
 
 ## Mandate
 
@@ -39,6 +39,13 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## Lately (older ones: `docs/state/SESSIONS.md`)
 
+- **2.43.0** (branch `claude/people-episodes-player`, Wed, 30 Dec 2026): a person's page has an **Episodes** button, and each
+  of their series a small one on its poster: a window lists the episodes they were in, by season (`js/person-episodes.js`,
+  `personEpisodes` in `src/people.js`: guest episodes from the cast catalog, main-cast seasons from the online catalog's credit
+  pages, at most 8 requests per series, kept 6 hours). The **player bar** follows vault-hub's: clip, jump to and who-is-this in the
+  top right corner, the seek bar on its own row, icons without words (the picked quality and audio are in the tooltip),
+  picture-in-picture at the bottom. In fullscreen `#player-topbar` moves into `.video-wrapper`, the only element on screen
+  then. The empty strip under the top bar on phones and tablets is gone.
 - **2.42.0** (branch `claude/redesign`, Sat, 26 Dec 2026): **the app wears the VaultWares Redesign** (michael's choice, Sat,
   26 Dec 2026; rules in `DESIGN.md`). `css/index.css` loads `vaultwares-themes/vaultwares-redesign/redesign.css`; the
   `--vault-*`, `--vt-*` and `--console-*` names are gone, colours come from `--vwr-*` only. The player's base rules moved from

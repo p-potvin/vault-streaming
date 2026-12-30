@@ -8,42 +8,42 @@
 }
 
 #player-topbar {
-  background: var(--vwr-surface) !important;
-  border-bottom: 1px solid var(--vwr-line) !important;
   padding: 8px 16px !important;
 }
 
 .player-title {
-  color: var(--vwr-muted) !important;
+  color: var(--vwr-title) !important;
   font-family: var(--vwr-font-text) !important;
-  font-size: 12px !important;
+  font-size: 15px !important;
 }
 
 #custom-controls {
-  background: var(--vwr-surface) !important;
-  border-top: 1px solid var(--vwr-line) !important;
-  padding: 12px 16px !important;
+  padding: 8px 16px 12px !important;
   font-family: var(--vwr-font-text) !important;
 }
 
-/* Control Buttons Redesign */
+/* Buttons: icons alone on the picture, as in vault-hub's player */
 .ctrl-btn,
 .ctrl-btn-sm {
-  background: var(--vwr-bg) !important;
-  border: 1px solid var(--vwr-line) !important;
-  color: var(--vwr-muted) !important;
+  display: grid;
+  place-items: center;
+  min-width: 36px;
+  height: 36px;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  color: var(--vwr-title) !important;
   border-radius: var(--vwr-radius-control) !important;
-  padding: 6px 10px !important;
+  padding: 6px 8px !important;
   font-family: var(--vwr-font-text) !important;
-  transition: all 0.15s ease-in-out !important;
+  transition: background 0.15s ease, color 0.15s ease !important;
   cursor: pointer !important;
 }
 
 .ctrl-btn:hover,
-.ctrl-btn-sm:hover {
-  background: var(--vwr-raised) !important;
-  color: var(--vwr-title) !important;
-  border-color: var(--vwr-hover) !important;
+.ctrl-btn-sm:hover,
+.ctrl-btn-sm[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--vwr-title) 16%, transparent) !important;
 }
 
 .ctrl-btn:active,
@@ -51,12 +51,23 @@
   transform: scale(0.95) !important;
 }
 
+#btn-playpause {
+  order: -1;
+  width: 42px;
+  height: 42px;
+  margin-right: 4px;
+  border-radius: 50% !important;
+  background: var(--vwr-title) !important;
+  color: var(--vwr-bg) !important;
+}
+#btn-playpause:hover { background: var(--vwr-title) !important; filter: brightness(1.1); }
+
 /* Highlighted or Toggle Active Button states */
 .ctrl-btn.active,
 .ctrl-btn-sm.active {
-  border-color: var(--vwr-violet) !important;
   color: var(--vwr-title) !important;
-  background: var(--vwr-raised) !important;
+  background: color-mix(in srgb, var(--vwr-title) 16%, transparent) !important;
+  box-shadow: inset 0 -2px 0 var(--vwr-violet) !important;
 }
 
 /* Volume control & sliders */
@@ -72,19 +83,30 @@
 
 /* Timeline & Progress Deck */
 #seek-bg {
-  background: var(--vwr-raised) !important;
-  height: 6px !important;
+  background: color-mix(in srgb, var(--vwr-title) 26%, transparent) !important;
+  height: 4px !important;
   border-radius: var(--vwr-radius-control) !important;
-  overflow: hidden !important;
 }
 
 #seek-fill {
+  position: relative;
   background: var(--vwr-violet) !important;
-  transition: background 0.15s !important;
+}
+
+#seek-fill::after {   /* where it is now */
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: -7px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--vwr-title);
+  transform: translateY(-50%);
 }
 
 #seek-area:hover #seek-bg {
-  background: var(--vwr-hover) !important;
+  background: color-mix(in srgb, var(--vwr-title) 38%, transparent) !important;
 }
 
 /* Autoplay Switches Redesign */
@@ -191,8 +213,8 @@ body.player-idle #video-modal .video-wrapper * {
   align-items: center;
   justify-content: space-between;
   padding: 0 12px;
-  height: 44px;
-  background: linear-gradient(var(--vwr-media-scrim), transparent);
+  height: 52px;
+  background: linear-gradient(color-mix(in srgb, var(--vwr-media) 85%, transparent), transparent);
   pointer-events: none;
   opacity: 0;
   transition: opacity 0.3s ease;
@@ -200,26 +222,28 @@ body.player-idle #video-modal .video-wrapper * {
 
 #player-topbar .player-title {
   font-family: var(--vwr-font-text);
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--vwr-title);
+  font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 70%;
-  opacity: 0.9;
 }
 
 #player-topbar .player-corner-btns {
   display: flex;
-  gap: 4px;
+  align-items: center;
+  gap: 2px;
   pointer-events: auto;
 }
 
 .player-corner-btn {
+  display: grid;
+  place-items: center;
+  min-width: 36px;
+  height: 36px;
   background: none;
   border: none;
-  color: var(--vwr-text);
+  color: var(--vwr-title);
   cursor: pointer;
   font-size: 18px;
   padding: 6px 8px;
@@ -231,7 +255,7 @@ body.player-idle #video-modal .video-wrapper * {
 
 .player-corner-btn:hover {
   color: var(--vwr-title);
-  background: var(--vwr-raised);
+  background: color-mix(in srgb, var(--vwr-title) 16%, transparent);
   box-shadow: none;
 }
 
@@ -274,8 +298,6 @@ body.player-idle #video-modal .video-wrapper * {
   bottom: 0;
   left: 0;
   width: 100%;
-  padding: 16px 20px;
-  background: linear-gradient(transparent, var(--vwr-surface));
   opacity: 0;
   transition: opacity 0.3s ease;
   display: flex;
@@ -283,18 +305,29 @@ body.player-idle #video-modal .video-wrapper * {
   gap: 8px;
 }
 
+/* the shade behind the bar, reaching above it; it takes no click from the picture */
+#custom-controls::before {
+  content: "";
+  position: absolute;
+  inset: -48px 0 0;
+  background: linear-gradient(transparent, color-mix(in srgb, var(--vwr-media) 90%, transparent) 60%);
+  pointer-events: none;
+}
+
+/* the seek bar on a row of its own, the buttons under it */
 .player-controls-container {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  gap: 12px;
+  gap: 4px 12px;
   flex-wrap: wrap;
 }
 
 .controls-left {
   display: flex;
-  gap: 8px;
+  gap: 2px;
   align-items: center;
   flex-shrink: 0;
   order: 1;
@@ -304,13 +337,14 @@ body.player-idle #video-modal .video-wrapper * {
   display: flex;
   align-items: center;
   gap: 10px;
-  flex-grow: 1;
-  order: 2;
+  flex: 1 0 100%;
+  order: 0;
 }
 
 .controls-right {
   display: flex;
-  gap: 8px;
+  gap: 2px;
+  margin-left: auto;
   align-items: center;
   flex-shrink: 0;
   order: 3;
@@ -327,15 +361,6 @@ body.player-idle #video-modal .video-wrapper * {
 
 /* On large screens (width >= 800px) */
 @media (min-width: 800px) {
-  .player-controls-container {
-    flex-wrap: nowrap;
-  }
-
-  .controls-center-seek {
-    margin: 0 8px;
-    order: 2;
-  }
-
   .seek-time-lbl {
     display: none;
   }
@@ -347,17 +372,6 @@ body.player-idle #video-modal .video-wrapper * {
 
 /* On small screens (width < 800px) */
 @media (max-width: 799px) {
-  .player-controls-container {
-    flex-wrap: wrap;
-  }
-
-  .controls-center-seek {
-    order: 0;
-    width: 100%;
-    flex-basis: 100%;
-    margin-bottom: 4px;
-  }
-
   .seek-time-lbl {
     display: inline-block;
   }
@@ -369,6 +383,7 @@ body.player-idle #video-modal .video-wrapper * {
 
 /* Fullscreen: the wrapper is the fullscreen element and :hover on the modal is unreliable there; the idle timer's
    "awake" state shows the controls while the mouse moves (js/player/player.js markActive). */
+body.player-awake:not(.player-idle) #video-modal .video-wrapper:fullscreen #player-topbar,
 body.player-awake:not(.player-idle) #video-modal .video-wrapper:fullscreen #custom-controls {
   opacity: 1;
 }
@@ -656,18 +671,6 @@ video::cue {
 }
 
 /* ── Series in the player (js/player/series-controls.js) ─────────────────────────────────────────────────────────── */
-#btn-episodes {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
-#btn-episodes .ctrl-btn-label {
-  font-family: var(--vwr-font-text);
-  font-size: 12px;
-  font-weight: 600;
-}
-
 /* prev / next hover preview */
 .series-nav-preview {
   display: none;

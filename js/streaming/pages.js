@@ -17,8 +17,9 @@
 
     /** On a desktop window the page starts under the tabs, which stay usable (css/pages.css). */
     function measure() {
-        const bar = document.getElementById('sub-nav-bar');
-        const bottom = bar ? Math.max(0, Math.round(bar.getBoundingClientRect().bottom)) : 0;
+        // (the tab row is hidden on phones and tablets: the page starts under the title bar there)
+        const bottom = [document.querySelector('.titlebar'), document.getElementById('sub-nav-bar')]
+            .reduce((y, bar) => (bar ? Math.max(y, Math.round(bar.getBoundingClientRect().bottom)) : y), 0);
         document.documentElement.style.setProperty('--vw-page-top', `${bottom}px`);
     }
 
