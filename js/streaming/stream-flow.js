@@ -288,6 +288,7 @@ window.triggerStream = async function(movieTitle, tmdbId = null, mediaType = 'mo
         }
 
         if (torrents.length === 0) {
+            if (!(meta && meta.manual) && await playOnSite(window.activeStreamingMedia, movieTitle)) return;
             loadingStatus.querySelector('.spinner').style.display = 'none';
             statusText.innerHTML = `${window.icons ? window.icons.close('tab-icon', 'width:13px; height:13px; display:inline-block; vertical-align:middle; margin-right:4px; stroke:var(--vwr-danger);') : ''} ${window.escapeHtml(tr('statusNoSources', 'No media sources found for:'))}<br><strong>${window.escapeHtml(movieTitle)}${epLabel}</strong>.`;
             return;
@@ -424,14 +425,31 @@ window.triggerStream = async function(movieTitle, tmdbId = null, mediaType = 'mo
     }
 };
 
+/** The streaming sites' pages for a title (src/streaming-sites.js); none when none is set up. */
+async function sitesFor({ mediaType, tmdbId, season, episode } = {}) {
+    if (!window.openSitePlayer || !window.electronAPI.streamingSites) return [];
+    return await window.electronAPI.streamingSites({ mediaType, tmdbId, season, episode }).catch(() => null) || [];
+}
+
+/** The title on such a page (site-player.js): true when it was opened. */
+async function playOnSite(media, movieTitle, onDownload) {
+    const { mediaType, season, episode } = media;
+    const sites = await sitesFor(media);
+    if (!sites.length || window.activeStreamingMedia !== media) return false;
+    for (const id of ['stream-dialog', 'stream-backdrop']) if (el(id)) el(id).style.display = 'none';
+    window.openSitePlayer({ sites, onDownload, title: `${movieTitle}${mediaType === 'tv' && season != null ? ` S${String(season).padStart(2, '0')}E${String(episode || 1).padStart(2, '0')}` : ''}` });
+    return true;
+}
+
 /**
  * Opens a source and plays it. `torrent` with `manual`: the viewer's own pick, played whatever its language is, fetched
  * when no service has it ready. Else the ranked list from triggerStream is gone through: what a debrid service has ready, then
- * the others (the gateway asks every service for them, and fetches the best one when none has any).
+ * the others (the gateway asks every service for them). When none has any: a streaming site's page if one is set up, else, or with
+ * `download`, a debrid service fetches the best release.
  * A release without audio in the wanted language is kept aside while a few others that may have it are looked at (operator,
  * Wed 30 Dec 2026); it plays when they do not.
  */
-window.startDebridFlow = async function(torrent, movieTitle, { manual = false } = {}) {
+window.startDebridFlow = async function(torrent, movieTitle, { manual = false, download = false } = {}) {
     const loadingStatus = el('stream-loading-status');
     const statusText = el('stream-status-text');
     const torrentsList = el('stream-torrents-list');
@@ -485,7 +503,7 @@ window.startDebridFlow = async function(torrent, movieTitle, { manual = false } 
     let downloading = null;  // { torrentId, progress, stalled } while a debrid service fetches a release
 
     try {
-        for (const current of ready) {
+        for (const current of download ? [] : ready) {
             if (response || tried >= (window.PLAY_QUEUE_MAX || 8)) break;
             if (Date.now() - started > budgetMs) {
                 console.warn(`[Stream] Time budget spent after ${tried} sources`);
@@ -521,7 +539,20 @@ window.startDebridFlow = async function(torrent, movieTitle, { manual = false } 
             const episode = media.mediaType === 'tv' ? { season: media.season, episode: media.episode } : {};
             say(fr ? 'Recherche d\'une source disponible…' : 'Looking for one a service can open…', rest.length > 1 ? `${rest.length} sources` : nameOf(rest[0]));
             const until = Date.now() + 45 * 60000;
-            let r = await window.electronAPI.streamBackupDebrid({ releases: rest.map(t => t.id).filter(Boolean), magnet: rest[0].magnet, hash: rest[0].hash, name: rest[0].desc, ...episode });
+            const best = { releases: rest.map(t => t.id).filter(Boolean), magnet: rest[0].magnet, hash: rest[0].hash, name: rest[0].desc, ...episode };
+            let r = null;
+            if (!manual && !download && (await sitesFor(media)).length) {
+                r = await window.electronAPI.streamBackupDebrid({ ...best, download: false });
+                if (cancelled()) return;
+                const fetchIt = () => {
+                    window.activeStreamingMedia = media;
+                    for (const [id, shown] of [['stream-dialog', 'flex'], ['stream-backdrop', 'block']]) if (el(id)) el(id).style.display = shown;
+                    window.startDebridFlow(null, movieTitle, { download: true });
+                };
+                if (!(r && r.success) && await playOnSite(media, movieTitle, fetchIt)) return;
+                if (cancelled()) return;
+            }
+            if (!(r && r.success)) r = await window.electronAPI.streamBackupDebrid(best);
             let source = (r && r.source) || rest[0];
             let missed = 0;
             while (r && (r.downloading || missed) && missed < 5 && Date.now() < until) {
@@ -548,6 +579,7 @@ window.startDebridFlow = async function(torrent, movieTitle, { manual = false } 
             }
         }
 
+        if (!response && !rest.length && !manual && await playOnSite(media, movieTitle)) return;
         if (!response || !response.success) {
             loadingStatus.querySelector('.spinner').style.display = 'none';
             let errMsg = lastError || (fr ? 'Échec du chargement du flux.' : 'Failed to load the stream.');

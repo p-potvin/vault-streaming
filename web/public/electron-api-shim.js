@@ -397,6 +397,7 @@
     getRatingDetails: inv('get-rating-details'),
     searchTorrents: inv('search-torrents'),
     streamDebridTorrent: inv('debrid-stream-torrent'),
+    streamingSites: inv('streaming-sites'),
     streamBackupDebrid: inv('backup-debrid-stream'),
     keepStreamWarm: inv('stream-keep-warm'),
     // vault-raggae catalog resolution & media index (preload.js parity)

@@ -223,6 +223,19 @@ function createTray() {
     }
 }
 
+/**
+ * The app's window shows the app only. A streaming site's page runs inside it (js/streaming/site-player.js): a window it opened, or
+ * the app's own window sent to another page, would have the app's powers (preload.js). The app opens web links in the browser
+ * through its own channel, so nothing here needs a window. Of the permissions, such a page gets full screen and protected video.
+ */
+function keepToTheApp(contents) {
+    contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    contents.on('will-frame-navigate', (e) => { if (e.isMainFrame && !String(e.url || '').startsWith('file:')) e.preventDefault(); });
+    contents.session.setPermissionRequestHandler((_c, permission, done, details) => {
+        done(String((details && details.requestingUrl) || '').startsWith('file:') || ['fullscreen', 'mediaKeySystem'].includes(permission));
+    });
+}
+
 function createWindow() {
     const isE2E = process.env.VAULT_STREAMING_E2E === '1';
     mainWindow = new BrowserWindow({
@@ -241,6 +254,7 @@ function createWindow() {
         titleBarOverlay: { color: '#251d3a', symbolColor: '#c6bae8' }
     });
     mainWindow.maximize();
+    keepToTheApp(mainWindow.webContents);
 
     // Reveal once the renderer has painted; the splash enforces a min display time.
     mainWindow.once('ready-to-show', finishSplash);

@@ -42,7 +42,8 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 - **2.48.0** (branch `claude/vault-debrid`, Wed, 30 Dec 2026): **sources through vault-debrid**. A release whose audio is not in the
   settings' language is kept aside while up to three others are looked at; nothing ready: a debrid service fetches the best release and
-  the screen says how far it is. The former resolver, the backup debrid's client and the unused Usenet code are gone.
+  the screen says how far it is; before that, the title is offered on a streaming site's own page when `STREAMING_SITES` names one
+  (`js/streaming/site-player.js`, desktop and web only, no watch history). The former resolver, the backup debrid's client and the unused Usenet code are gone.
   `tests/test_debrid_gateway.js`, `tests/test_stream_picker.js`.
 - **2.47.0** (branch `claude/comet-native`, Wed, 30 Dec 2026): **Comet runs natively on Windows** instead of in WSL: under half the
   memory. StremThru is built from source (`docs/COMET-AT-HOME.md`), `tests/test_comet_home.js`.

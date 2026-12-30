@@ -77,7 +77,7 @@ const server = http.createServer((req, res) => {
     answer = q => (q.route === 'POST /v1/play' && q.body.download !== false ? { state: 'downloading', job: { id: 'j-1', progress: 1.4, eta: 90 }, release: { ...release, ready: false, services: [] } } : {});
     r = await handlers['backup-debrid-stream']({ releases: [H, 'r-2'], magnet: 'magnet:?xt=urn:btih:x', season: 2, episode: 4 });
     assert.deepStrictEqual([r.success, r.downloading, r.torrentId, r.progress, r.source.hash], [false, true, 'j-1', 1, H]);
-    assert.deepStrictEqual(asked.pop().body, { releases: [H, 'r-2'], season: 2, episode: 4 });
+    assert.deepStrictEqual(asked.pop().body, { releases: [H, 'r-2'], season: 2, episode: 4, download: true });
     answer = () => ({ id: 'j-1', state: 'downloading', progress: 50 });
     r = await handlers['backup-debrid-stream']({ torrentId: 'j-1' });
     assert.deepStrictEqual([r.progress, r.source.hash, asked.pop().route], [50, H, 'GET /v1/jobs/j-1']);

@@ -87,8 +87,8 @@ function registerStreamHandlers(ipcMain) {
     });
 
     // Nothing was ready: the gateway fetches the best of `releases` (ids from the search; else the magnet given) on a debrid
-    // service. While it does, the answer is { downloading, torrentId, progress }; asked again with `torrentId`, how far it is.
-    ipcMain.handle('backup-debrid-stream', async (event, { magnet, hash, name, season, episode, torrentId, releases } = {}) => {
+    // service (`download: false`: only looks whether one has it after all). While it does, the answer is { downloading, torrentId, progress }; asked again with `torrentId`, how far it is.
+    ipcMain.handle('backup-debrid-stream', async (event, { magnet, hash, name, season, episode, torrentId, releases, download = true } = {}) => {
         if (!configured()) return { success: false, notConfigured: true, error: 'The debrid gateway is not set up' };
         try {
             const want = { season: season ?? null, episode: episode ?? null };
@@ -99,7 +99,7 @@ function registerStreamHandlers(ipcMain) {
                 const source = torrentId && played.get(torrentId);
                 if (!magnet && !hash && !source && !(releases || []).length) return { success: false, error: 'No magnet for this source' };
                 r = await ask('/v1/play', source ? { hash: source.hash || undefined, release: source.id, name: String(source.desc).slice(0, 500), ...want, download: false }
-                    : { ...((releases || []).length ? { releases: releases.slice(0, 8) } : magnet ? { magnet } : { hash }), ...(name && { name: String(name).slice(0, 500) }), ...want }, PLAY_MS);
+                    : { ...((releases || []).length ? { releases: releases.slice(0, 8) } : magnet ? { magnet } : { hash }), ...(name && { name: String(name).slice(0, 500) }), ...want, download: download !== false }, PLAY_MS);
             }
             const source = r.release ? asSource(r.release) : (played.get(torrentId) || null);
             if (r.state === 'downloading') {

@@ -156,6 +156,31 @@ function flowPage(list, { open, fetch = async () => ({ success: false, error: 'n
     new Function('rankTorrents', 'getPreferredLang', 'tr', 'setTimeout', code)(rankTorrents, () => lang, (k, en) => en, f => { setImmediate(f); });
     return { calls, nodes };
 }
+test('nothing ready: a streaming site when one is set up, and the debrid download from there', async () => {
+    const list = [release(4, 'Show.S01E01.720p.WEB')];
+    const asked = [];
+    const p = flowPage(list, { open: () => null, fetch: async (a) => { asked.push(a.download); return a.download === false ? { success: false, ended: true, error: 'no' } : { success: true, streamUrl: 'http://pc/4', source: asSource(list[0]) }; } });
+    let site = null;
+    window.openSitePlayer = s => { site = s; };
+    window.electronAPI.streamingSites = async t => require('../src/streaming-sites').sitesFor({ ...t, tmdbId: 7 }, 'https://a.test/{path}?x=1 http://no.test/{path} https://b.test/e/{path}');
+    try {
+        await window.startDebridFlow(null, 'Show');
+        assert.deepStrictEqual([site.sites, site.title, asked], [['https://a.test/tv/7/1/1?x=1', 'https://b.test/e/tv/7/1/1'], 'Show S01E01', [false]]);
+        assert.strictEqual(p.nodes['stream-dialog'].style.display, 'none');
+        site.onDownload();
+        await later();
+        assert.ok(p.calls.includes('play http://pc/4'));
+        assert.strictEqual(p.nodes['stream-dialog'].style.display, 'flex');
+        // a pick of the viewer's is fetched, never swapped for a site
+        site = null;
+        await window.startDebridFlow(window.currentTorrentList[0], 'Show', { manual: true });
+        assert.strictEqual(site, null);
+    } finally { delete window.openSitePlayer; }
+    const { sitesFor } = require('../src/streaming-sites');
+    assert.deepStrictEqual(sitesFor({ mediaType: 'movie', tmdbId: 278 }, 'https://a.test/{path}'), ['https://a.test/movie/278']);
+    assert.deepStrictEqual([sitesFor({ tmdbId: 'tt1' }, 'https://a.test/{path}'), sitesFor({ tmdbId: 1 }, '')], [[], []]);
+});
+
 const later = () => new Promise(r => setTimeout(r, 30));
 
 test('a play: a release without the wanted audio is set aside, one that may have it is looked for, else it plays after all', async () => {
