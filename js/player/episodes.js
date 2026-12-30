@@ -42,20 +42,41 @@
     };
 
     /**
-     * The public rating of each episode of an online catalog season: Map(episode number -> 8.4). `imdb` is the ratings source's list of the season
-     * under the same number. The two number some series differently, so an episode takes the rating only when the air
-     * date (two days at most apart) or the name agrees too: no rating rather than another episode's.
+     * The public rating of each episode of an online catalog season: Map(episode number -> 8.4). `rated` is the ratings
+     * source's list of the season under the same number ({ episode, title, rating, released or year }). The two number some
+     * series differently, so an episode takes a rating only when more than its number agrees: the air date (two days at most
+     * apart) or the name; the same name under another number, when it is the only one; and in a season where most names agree
+     * number by number, the number and the year (a name written differently). `english`: the season in English, the language
+     * of the source's names.
      */
-    function matchPublicEpisodes(eps, imdb) {
-        const plain = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
-        const byNumber = new Map((imdb || []).map(e => [Number(e.episode), e]));
-        const out = new Map();
-        for (const ep of eps || []) {
-            const e = byNumber.get(Number(ep.episode_number));
-            if (!e || !(e.rating > 0)) continue;
+    function matchPublicEpisodes(eps, rated, english = []) {
+        const plain = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+            .replace(/&/g, 'and').replace(/\bpart\b/g, '').replace(/[^a-z0-9]+/g, '');
+        const list = (rated || []).filter(e => e.rating > 0);
+        const byNumber = new Map(list.map(e => [Number(e.episode), e]));
+        const enName = new Map((english || []).map(e => [Number(e.episode_number), e.name]));
+        const namesOf = (ep) => [ep.name, enName.get(Number(ep.episode_number))].map(plain).filter(Boolean);
+        const named = (ep, e) => namesOf(ep).includes(plain(e.title));
+        // under the same number, "Bad Wolf (1)" is "Bad Wolf"
+        const bare = (t) => plain(String(t || '').replace(/\s*\(\d+\)\s*$/, ''));
+        const namedHere = (ep, e) => named(ep, e) || [ep.name, enName.get(Number(ep.episode_number))].some(n => bare(n) && bare(n) === bare(e.title));
+        const out = new Map(), used = new Set();
+        const take = (ep, e) => { out.set(Number(ep.episode_number), e.rating); used.add(e); };
+        const pairs = (eps || []).map(ep => [ep, byNumber.get(Number(ep.episode_number))]);
+
+        let known = 0;
+        for (const [ep, e] of pairs) {
+            if (!e) continue;
+            known++;
             const apart = Math.abs(Date.parse(ep.air_date) - Date.parse(e.released)) / 86400000;   // NaN when a date is missing
-            const sameName = !!plain(ep.name) && plain(ep.name) === plain(e.title);
-            if (apart <= 2 || sameName) out.set(Number(ep.episode_number), e.rating);
+            if (apart <= 2 || namedHere(ep, e)) take(ep, e);
+        }
+        const sameOrder = out.size >= 3 && out.size >= known * 0.6;
+        for (const [ep, e] of pairs) {
+            if (out.has(Number(ep.episode_number))) continue;
+            const namesakes = list.filter(x => !used.has(x) && named(ep, x));
+            if (namesakes.length === 1) take(ep, namesakes[0]);
+            else if (sameOrder && e && !used.has(e) && e.year && String(ep.air_date || '').startsWith(String(e.year))) take(ep, e);
         }
         return out;
     }
@@ -68,8 +89,12 @@
         const [show, eps] = await Promise.all([window.tvShowDetails(tvId), window.tvSeasonEpisodes(tvId, season)]);
         const imdbId = show && (show.imdb_id || (show.external_ids && show.external_ids.imdb_id));
         if (!imdbId || !eps.length) return new Map();
-        const r = await api.getRatingDetails({ imdbId, season: Number(season) }).catch(() => null);
-        return matchPublicEpisodes(eps, r && r.success ? r.episodes : []);
+        const [r, english] = await Promise.all([
+            api.getRatingDetails({ imdbId, season: Number(season) }).catch(() => null),
+            /^en/.test(lang()) ? [] : api.getCatalogTVSeason({ id: catalogIdOf(tvId), seasonNumber: Number(season), language: 'en-US' })
+                .then(a => (a && a.success && a.data && a.data.episodes) || []).catch(() => []),
+        ]);
+        return matchPublicEpisodes(eps, r && r.success ? r.episodes : [], english);
     };
 
     /** Seasons worth listing (no specials, at least one episode), in order. */

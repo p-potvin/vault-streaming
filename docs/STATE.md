@@ -4,7 +4,7 @@ Read this first every session; update it before you stop. Keep it under about 20
 `docs/state/SESSIONS.md` (newest first) or a dated file under `docs/state/`. Hard rules are in `AGENTS.md`.
 
 Owner: agents
-Last updated: Wed, 30 Dec 2026 (Claude Opus 5.6: For You as the front page, a new header, 2.44.0)
+Last updated: Wed, 30 Dec 2026 (Claude Opus 5.6: every episode's public rating from our own catalog, 2.44.1)
 
 ## Mandate
 
@@ -15,9 +15,8 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## Live now
 
-- **Web server on Clopeux-Desktop**: 2.41.0 since Sat, 26 Dec 2026.
-- **Desktop installer** 2.40.1 built there on Sat, 26 Dec 2026, signed, not installed:
-  `dist\vault-streaming-setup-2.40.1.exe`. Each `npm run dist` takes the next third number (`package.json` is not
+- **Web server on Clopeux-Desktop**: 2.44.0 since Wed, 30 Dec 2026 03:19.
+- **Desktop app** 2.44.0 installed there on Wed, 30 Dec 2026, from `dist\vault-streaming-setup-2.44.0.exe` (signed). Each `npm run dist` takes the next third number (`package.json` is not
   rewritten) and removes the installers before it (`scripts/build-installer.cjs`).
 - **Taste profile** `vault-streaming/default` in the shared store since Thu, 24 Dec 2026 16:12: 54 titles, all known to
   the catalog; 129 plays, 30 ratings, 24 on the watchlist.
@@ -39,6 +38,10 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## Lately (older ones: `docs/state/SESSIONS.md`)
 
+- **2.44.1** (branch `claude/episode-ratings`, Wed, 30 Dec 2026): **every episode's public rating comes from our own catalog**
+  (`raggae.episodeRatings`, `GET /v1/catalog/episode-ratings`, vault-raggae 0.86.0; the outside source stays for what it lacks,
+  and for a gateway without the route). `matchPublicEpisodes` (`js/player/episodes.js`) also matches by the English names, by
+  the same name under another number, and by number and year in a season that is otherwise in the same order.
 - **2.44.0** (branch `claude/front-page-player-fixes`, Wed, 30 Dec 2026): **For You is the front page.** Continue watching,
   the For You rows, then "Popular movies and series" (the grid) under them; the rows go away as soon as something is
   searched, asked, filtered or a service is picked. Every row is a **shelf** (`js/shelf.js`: arrows, no scrollbar) of the
