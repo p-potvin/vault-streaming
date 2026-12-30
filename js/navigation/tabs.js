@@ -15,28 +15,10 @@ window.switchStreamingSubtab = function (subtab) {
     window.currentStreamingSubtab = subtab;
     if (window.vwPages.isOpen()) window.vwPages.close();   // a title's or person's page gives way to the tab
 
-    // Toggle active classes on subnav pills
-    const pills = document.querySelectorAll('#sub-nav-streaming .sub-nav-pill');
-    pills.forEach(pill => {
-        const id = pill.id;
-        const targetId = `subtab-streaming-${subtab}`;
-        if (id === targetId) {
-            // Clean underline tab: accent text + subtle tint + accent underline
-            // (replaces the heavy solid-purple fill).
-            pill.classList.add('active');
-            pill.style.background = 'var(--vwr-violet-soft)';
-            pill.style.color = 'var(--vwr-violet)';
-            pill.style.border = 'none';
-            pill.style.borderBottom = '2px solid var(--vwr-violet)';
-            pill.style.opacity = '1';
-        } else {
-            pill.classList.remove('active');
-            pill.style.background = 'transparent';
-            pill.style.color = 'var(--vwr-muted)';
-            pill.style.border = 'none';
-            pill.style.borderBottom = '2px solid transparent';
-            pill.style.opacity = '1';
-        }
+    document.querySelectorAll('#sub-nav-streaming .sub-nav-tab').forEach((tab) => {
+        const on = tab.id === `subtab-streaming-${subtab}`;
+        tab.classList.toggle('active', on);
+        if (on) tab.setAttribute('aria-current', 'page'); else tab.removeAttribute('aria-current');
     });
 
     // Handle container visibility

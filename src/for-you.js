@@ -6,7 +6,8 @@
 // The device sends its own taste (its ratings, watched titles and watchlist are per device): `for-you:rows`
 //   { language, liked: [{ mediaType, tmdbId, title, weight }], disliked: [{ mediaType, tmdbId, title }],
 //     seen: ['movie:<catalog>', 'tv:<catalog>'], notForMe: [{ target, value }] }
-// -> { success, rows: [{ id, kind, title, items: [card] }] }. A title is shown in one row at most, never one seen or
+// -> { success, rows: [{ id, kind, title, about?, items: [card] }] }. `about` is what the title names, for a link:
+// { kind: 'person', id, name } or { kind: 'title', id, media_type, name, …its card }. A title is shown in one row at most, never one seen or
 // disliked. Every row is ranked by taste (genres liked, people liked, genres disliked) with a lot of weight on
 // popularity (votes) and recency. Reads go through the catalog (src/catalog.js); the details of a title are kept 6 h,
 // a whole answer 10 min, and at most 12 liked / 6 disliked titles are read per answer.
@@ -120,6 +121,15 @@ function buildProfile(likedDetails, dislikedDetails) {
     for (const [g, n] of anti) if (genres.has(g)) genres.get(g).score -= n * 0.5;
     const maxGenre = Math.max(1, ...[...genres.values()].map(v => v.score));
     return { genres, anti, actors, directors, maxGenre };
+}
+
+/** The liked title a row is named after, with enough of its card to open its page. */
+function aboutTitle(ref, details) {
+    const d = details || {};
+    const date = String(d.release_date || d.first_air_date || '');
+    return { kind: 'title', id: ref.tmdbId, media_type: ref.mediaType, name: ref.title,
+        poster: d.poster || null, year: date.slice(0, 4) || null, rating: d.vote_average ? Number(d.vote_average).toFixed(1) : null,
+        genres: (d.genres || []).map(g => g && g.name).filter(Boolean).join(', '), overview: d.overview || '' };
 }
 
 /** Taste, popularity and recency: the order of a row's titles. */
@@ -257,22 +267,25 @@ async function forYouRows(input = {}, deps = defaultDeps(), { sourceTimeoutMs = 
     // A busy gateway can take half a minute over one of them: that row is left out this time, and the answer is only
     // kept a minute (the gateway has the late one ready by then).
     let late = false;
-    const inTime = (cards, id, kind, title) => {
+    const inTime = (cards, id, kind, title, about) => {
         let timer;
         const limit = new Promise((resolve) => { timer = setTimeout(() => { late = true; resolve([]); }, sourceTimeoutMs); });
-        return Promise.race([cards.catch(() => []), limit]).then((got) => { clearTimeout(timer); return { id, kind, title, cards: got || [] }; });
+        return Promise.race([cards.catch(() => []), limit]).then((got) => { clearTimeout(timer); return { id, kind, title, about, cards: got || [] }; });
     };
     const reads = [];
-    const read = (id, kind, title, cards) => { reads.push(inTime(cards, id, kind, title)); };
+    const read = (id, kind, title, cards, about) => { reads.push(inTime(cards, id, kind, title, about)); };
     for (const ref of liked.filter(r => r.title).slice(0, 2)) {
         read(`because:${keyOf(ref.mediaType, ref.tmdbId)}`, 'because', T.because(fr, ref.title),
-            deps.similar({ mediaType: ref.mediaType, tmdbId: ref.tmdbId, language }));
+            deps.similar({ mediaType: ref.mediaType, tmdbId: ref.tmdbId, language }),
+            aboutTitle(ref, (likedDetails.find(d => d.ref === ref) || {}).details));
     }
     for (const [id, p] of top(profile.directors, 1)) {
-        read(`director:${id}`, 'director', T.director(fr, p.name), deps.person({ id, role: 'director', language }));
+        read(`director:${id}`, 'director', T.director(fr, p.name), deps.person({ id, role: 'director', language }),
+            { kind: 'person', id, name: p.name });
     }
     for (const [id, p] of top(profile.actors, 2)) {
-        read(`actor:${id}`, 'actor', T.actor(fr, p.name), deps.person({ id, role: 'cast', language }));
+        read(`actor:${id}`, 'actor', T.actor(fr, p.name), deps.person({ id, role: 'cast', language }),
+            { kind: 'person', id, name: p.name });
     }
     const [popularFilms, popularSeries, ...sources] = await Promise.all([
         inTime(deps.popular('movie', language)), inTime(deps.popular('tv', language)), ...reads]);
@@ -281,8 +294,8 @@ async function forYouRows(input = {}, deps = defaultDeps(), { sourceTimeoutMs = 
     const shared = await sharedTaste([...sources.flatMap(s => s.cards || []), ...popular], withShared ? deps.score : null);
     const ctx = { profile, used, blocked, nowYear, shared, refusedGenres: refused.genres, own: !withShared };
     const rows = [];
-    const push = (id, kind, title, items) => { if (items.length >= 4) rows.push({ id, kind, title, items }); };
-    for (const s of sources) push(s.id, s.kind, s.title, pickRow(s.cards, ctx));
+    const push = (id, kind, title, items, about) => { if (items.length >= 4) rows.push({ id, kind, title, ...(about ? { about } : {}), items }); };
+    for (const s of sources) push(s.id, s.kind, s.title, pickRow(s.cards, ctx), s.about);
 
     // picked for you: in a liked genre (anything popular when nothing is liked yet)
     const liking = (c) => genreList(c).some(g => (profile.genres.get(g) || { score: 0 }).score > 0);

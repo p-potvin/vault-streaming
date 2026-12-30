@@ -29,21 +29,6 @@
       closeBtn.before(pip);
     }
 
-    // Wrap media type and providers in mobile-filter-strip if not already wrapped
-    const mediaSwitch = document.getElementById('media-type-switch');
-    const providers = document.getElementById('streaming-providers');
-    const toolbar = document.getElementById('streaming-toolbar');
-
-    if (toolbar && mediaSwitch && providers && !document.querySelector('.mobile-filter-strip')) {
-      const filterStrip = document.createElement('div');
-      filterStrip.className = 'mobile-filter-strip';
-      
-      // Move them inside the scrollable strip
-      mediaSwitch.parentNode.insertBefore(filterStrip, mediaSwitch);
-      filterStrip.appendChild(mediaSwitch);
-      filterStrip.appendChild(providers);
-    }
-
     // Add search magnifying glass and clear button
     const searchWrapper = document.querySelector('.catalog-search-wrapper');
     const searchInput = document.getElementById('catalog-search-input');
@@ -56,23 +41,15 @@
       const clearBtn = document.createElement('button');
       clearBtn.type = 'button';
       clearBtn.className = 'mobile-search-clear';
-      clearBtn.innerHTML = '✕';
+      clearBtn.innerHTML = window.icons.close('', 'width:12px;height:12px;');   // shown only with something typed (CSS)
       clearBtn.title = tr('tipClearSearch', 'Clear search');
       clearBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         searchInput.value = '';
-        clearBtn.style.display = 'none';
+        searchInput.dispatchEvent(new Event('input'));   // back to the front page (js/catalog.js), and this button goes
         searchInput.focus();
-        if (typeof window.executeCatalogSearch === 'function') {
-          window.executeCatalogSearch('');
-        }
       });
       searchWrapper.appendChild(clearBtn);
-
-      searchInput.addEventListener('input', () => {
-        clearBtn.style.display = searchInput.value.trim() ? 'flex' : 'none';
-      });
-      if (searchInput.value.trim()) clearBtn.style.display = 'flex';
     }
 
     // Mount iOS Bottom Tab Navigation Bar

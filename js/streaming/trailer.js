@@ -128,9 +128,9 @@ async function _fetchAndInjectTrailer(tmdbId, mediaType) {
                 const updateMuteIcon = () => {
                     const isMuted = vid.muted || vid.volume === 0;
                     muteBtn.innerHTML = isMuted
-                        ? (window.icons ? window.icons.eyeOff('', 'width:16px; height:16px;') : '🔇')
-                        : (window.icons ? window.icons.eye('', 'width:16px; height:16px;') : '🔊');
-                    muteBtn.title = isMuted ? 'Unmute Trailer' : 'Mute Trailer';
+                        ? window.icons.volumeMute('', 'width:16px; height:16px;')
+                        : window.icons.volume('', 'width:16px; height:16px;');
+                    muteBtn.title = isMuted ? tr('trailerUnmute', 'Unmute the trailer') : tr('trailerMute', 'Mute the trailer');
                 };
                 updateMuteIcon();
                 muteBtn.style.display = 'flex';

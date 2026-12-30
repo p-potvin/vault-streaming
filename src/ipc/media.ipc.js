@@ -125,20 +125,11 @@ function registerMediaIpc(ipcMain) {
                 console.log(`[media.ipc:upscale] Finished with code ${code}`);
 
                 if (fs.existsSync(outputPath) && fs.statSync(outputPath).size > 0) {
-                    try {
-                        let meta = {};
-                        if (fs.existsSync(metaPath)) {
-                            try {
-                                meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
-                            } catch (e) {}
-                        }
-                        if (!meta.enhancements) {
-                            meta.enhancements = { audio: false, video: false, subtitles: [], translation: [] };
-                        }
-                        meta.enhancements.video = true;
-                        meta.enhancedPath = outputPath;
-                        fs.writeFileSync(metaPath, JSON.stringify(meta, null, 2), 'utf8');
-                    } catch (e) {}
+                    const known = sidecarRecord.read(filePath).record.enhancements;
+                    sidecarRecord.update(filePath, {
+                        enhancements: { audio: false, subtitles: [], translation: [], ...known, video: true },
+                        enhancedPath: outputPath,
+                    });
                     resolve({ success: true, path: outputPath });
                 } else {
                     resolve({ success: false, error: errorData.trim() || `AI upscaling exited with code ${code}` });
@@ -308,7 +299,7 @@ function registerMediaIpc(ipcMain) {
             const num = v => (Number.isInteger(v) ? v : undefined);
             return await require('../catalog').askCards({
                 look: typeof look === 'string' ? look.slice(0, 300) : '',
-                mediaType: mediaType === 'tv' ? 'tv' : 'movie',
+                mediaType: ['tv', 'all'].includes(mediaType) ? mediaType : 'movie',
                 yearMin: num(yearMin), yearMax: num(yearMax),
                 genres: Array.isArray(genres) ? genres.filter(g => typeof g === 'string').slice(0, 6) : [],
                 language,

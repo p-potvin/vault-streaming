@@ -66,8 +66,8 @@
 .ctrl-btn.active,
 .ctrl-btn-sm.active {
   color: var(--vwr-title) !important;
-  background: color-mix(in srgb, var(--vwr-title) 16%, transparent) !important;
-  box-shadow: inset 0 -2px 0 var(--vwr-violet) !important;
+  border-radius: 0 !important;
+  box-shadow: inset 0 -1px 0 var(--vwr-violet) !important;   /* on: one thin line under the button, nothing else */
 }
 
 /* Volume control & sliders */
@@ -696,6 +696,20 @@ video::cue {
 
 .series-nav-preview .snp-body { padding: 8px 10px; }
 
+/* the text over the picture, on the cards' fade */
+.series-nav-preview.has-still .snp-body {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 30px 10px 8px;
+  background: linear-gradient(to bottom,
+    transparent 0%,
+    color-mix(in srgb, var(--vwr-bg) 72%, transparent) 38%,
+    color-mix(in srgb, var(--vwr-bg) 94%, transparent) 100%);
+}
+.series-nav-preview.has-still .snp-meta { color: var(--vwr-text); }
+
 .series-nav-preview .snp-label,
 #up-next-card .unc-kicker {
   font-family: var(--vwr-font-text);
@@ -873,10 +887,8 @@ video::cue {
 #up-next-card .unc-cancel:hover { color: var(--vwr-title); background: var(--vwr-raised); }
 #up-next-card .unc-cancel svg { flex-shrink: 0; }
 
-/* Episodes panel: a drawer on the right, from the very top of the app down to the player's control bar. Fixed, not
-   absolute: the player starts under the app's bar and clips what sticks out of it. While it is open the player goes
-   above that bar (20000), and a light shade covers the video (never the control bar). */
-body.episodes-panel-open #video-modal:not(.minimized) { z-index: 20001; }
+/* Episodes panel: a drawer on the right, from under the app's bar down to the player's control bar, with a light shade
+   over the video (never the control bar). */
 body.episodes-panel-open .toast-container { z-index: 20010; }
 /* Windows keeps the clicks of a draggable bar for itself: a click there closes the panel too, so not draggable meanwhile */
 body.episodes-panel-open .titlebar { -webkit-app-region: no-drag; }
@@ -894,7 +906,7 @@ body.episodes-panel-open #episodes-shade { opacity: 1; visibility: visible; }
 #video-modal.minimized #episodes-shade { display: none; }
 
 #episodes-panel {
-  position: fixed;
+  position: absolute;
   top: 0;
   right: 0;
   bottom: 0;   /* the control bar's height, set by js/player/series-controls.js */
@@ -924,8 +936,7 @@ body.episodes-panel-open #episodes-shade { opacity: 1; visibility: visible; }
   display: flex;
   gap: 8px;
   align-items: center;
-  padding: 12px;
-  padding-top: calc(12px + env(titlebar-area-height, 0px));   /* under the window's own buttons */
+  padding: 8px;
   border-bottom: 1px solid var(--vwr-line);
 }
 
@@ -968,23 +979,16 @@ body.episodes-panel-open #episodes-shade { opacity: 1; visibility: visible; }
   color: var(--vwr-muted);
 }
 
+/* thumbnail and its ratings on the left; number and title, year and length, description on the right */
 #episodes-panel .ep-panel-row {
+  display: grid;
+  grid-template-columns: 124px minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  column-gap: 10px;
   padding: 6px;
   border: 1px solid transparent;
   border-radius: var(--vwr-radius-control);
   color: var(--vwr-title);
-}
-
-#episodes-panel .ep-panel-play {
-  display: flex;
-  gap: 10px;
-  width: 100%;
-  padding: 0;
-  border: none;
-  background: transparent;
-  box-shadow: none;
-  color: inherit;
-  text-align: left;
   cursor: pointer;
 }
 
@@ -993,17 +997,22 @@ body.episodes-panel-open #episodes-shade { opacity: 1; visibility: visible; }
 #episodes-panel .ep-panel-row.current {
   border-color: var(--vwr-violet);
   background: color-mix(in srgb, var(--vwr-violet) 12%, transparent);
+  cursor: default;
 }
-#episodes-panel .ep-panel-row.current .ep-panel-play { cursor: default; }
 
 #episodes-panel .ep-panel-thumb {
   position: relative;
-  width: 120px;
-  flex-shrink: 0;
+  display: block;
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  border: none;
   aspect-ratio: 16 / 9;
   border-radius: var(--vwr-radius-control);
   overflow: hidden;
   background: var(--vwr-media);
+  cursor: inherit;
+  transform: none;
 }
 
 #episodes-panel .ep-panel-thumb img {
@@ -1031,15 +1040,22 @@ body.episodes-panel-open #episodes-shade { opacity: 1; visibility: visible; }
 #episodes-panel .ep-panel-row.watched .ep-panel-bar > span { background: var(--vwr-success); }
 
 #episodes-panel .ep-panel-text {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
+  grid-column: 2;
+  grid-row: 1 / span 2;
   min-width: 0;
-  gap: 2px;
+  font-family: var(--vwr-font-text);
+  line-height: 1.35;
+}
+
+#episodes-panel .ep-panel-line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
 }
 
 #episodes-panel .ep-panel-num {
-  font-family: var(--vwr-font-text);
+  flex: none;
   font-size: 12px;
   font-weight: 600;
   color: var(--vwr-violet);
@@ -1047,12 +1063,8 @@ body.episodes-panel-open #episodes-shade { opacity: 1; visibility: visible; }
 
 #episodes-panel .ep-panel-check { color: var(--vwr-success); }
 
-#episodes-panel .ep-panel-now {
-  margin-left: 4px;
-  color: var(--vwr-title);
-}
-
 #episodes-panel .ep-panel-name {
+  min-width: 0;
   font-size: 13px;
   font-weight: 600;
   overflow: hidden;
@@ -1065,53 +1077,64 @@ body.episodes-panel-open #episodes-shade { opacity: 1; visibility: visible; }
   color: var(--vwr-muted);
 }
 
-#episodes-panel .ep-panel-ratings {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 6px;
-}
-
-#episodes-panel .ep-panel-public {
-  font-family: var(--vwr-font-text);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--vwr-violet);
-}
+#episodes-panel .ep-panel-now { color: var(--vwr-title); font-weight: 600; }
 
 #episodes-panel .ep-panel-overview {
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   overflow: hidden;
-  margin: 6px 0 0;
-  font-family: var(--vwr-font-text);
+  margin: 3px 0 0;
   font-size: 12px;
   font-weight: 400;
-  line-height: 1.45;
-  text-transform: none;
+  line-height: 1.4;
   color: var(--vwr-text);
 }
 #episodes-panel .ep-panel-row.expanded .ep-panel-overview { display: block; }
 
 #episodes-panel .ep-panel-more {
-  padding: 4px 0;
+  margin-left: auto;
+  padding: 0 2px;
+  min-height: 0;
   border: none;
   background: transparent;
   box-shadow: none;
+  transform: none;
   font-family: var(--vwr-font-text);
   font-size: 12px;
-  text-transform: none;
   color: var(--vwr-violet);
   cursor: pointer;
 }
 #episodes-panel .ep-panel-more:hover { text-decoration: underline; }
+
+#episodes-panel .ep-panel-ratings {
+  grid-column: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin-top: 4px;
+  min-width: 0;
+}
+
+#episodes-panel .ep-panel-public {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-family: var(--vwr-font-text);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--vwr-gold);   /* a public rating is gold everywhere */
+}
+
+#episodes-panel .ep-panel-rate { padding: 0 6px; white-space: nowrap; }
+#episodes-panel .ep-panel-rate-host { grid-column: 1 / -1; }
 #episodes-panel [hidden] { display: none; }
 
 /* a finger needs more room than a mouse */
 @media (pointer: coarse) {
-  #episodes-panel .ep-panel-more { min-height: 36px; }
-  #episodes-panel .ep-panel-rate { height: 36px; padding: 0 12px; }
+  #episodes-panel .ep-panel-more { min-height: 32px; padding: 0 8px; }
+  #episodes-panel .ep-panel-rate { height: 32px; padding: 0 8px; }
   #episodes-panel .my-rating-pick,
   #episodes-panel .my-rating-clear { min-width: 36px; height: 36px; font-size: 14px; }
 }

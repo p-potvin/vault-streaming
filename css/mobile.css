@@ -39,37 +39,34 @@
     display: none !important;
   }
 
-  /* Mobile Toolbar: Stack into Search + Filter Strip */
-  .streaming-toolbar {
-    display: flex !important;
-    flex-direction: column !important;
-    gap: 8px !important;
-    padding: 8px 12px !important;
-    width: 100% !important;
-    min-height: unset !important;
-    box-sizing: border-box !important;
-    background: var(--vwr-surface) !important;
-    border-bottom: 1px solid var(--vwr-line) !important;
-  }
+  /* The tabs are in the bottom bar: the header keeps the two search boxes, on Discover only */
+  #sub-nav-streaming,
+  body:not(.tab-streaming-active) #sub-nav-bar { display: none !important; }
+  #sub-nav-bar { height: auto; padding: 8px 12px; }
+  .header-search { width: 100%; }
 
-  .streaming-toolbar-right {
-    width: 100% !important;
-    margin-left: 0 !important;
-    display: flex !important;
-    gap: 8px !important;
-    align-items: center !important;
+  /* the kind and the services slide sideways in one line; the filters' button stays at its end */
+  .streaming-toolbar { padding: 10px 12px 0; gap: 8px; }
+  .filter-strip {
+    flex: 1 1 auto;
+    flex-wrap: nowrap;
+    gap: 8px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
   }
+  .filter-strip::-webkit-scrollbar { display: none; }
 
-  .catalog-search-wrapper {
-    flex: 1 1 auto !important;
-    position: relative !important;
-    display: flex !important;
-    align-items: center !important;
-    width: 100% !important;
-    padding: 0 !important;
-    border: 0 !important;
-    background: none !important;
+  .catalog-search-wrapper,
+  .ask-wrapper {
+    position: relative;
+    flex: 1 1 0;
+    height: 38px;
+    border-radius: var(--vwr-radius-card);
   }
+  .catalog-search-wrapper { padding: 0 !important; border: 0 !important; background: none !important; }
+  .ask-wrapper { background: var(--vwr-raised); }
+  .ask-input { font-size: 14px; }
 
   .catalog-search-input {
     width: 100% !important;
@@ -107,7 +104,7 @@
     border-radius: 50% !important;
     border: none !important;
     color: var(--vwr-title) !important;
-    display: none;
+    display: flex;
     align-items: center !important;
     justify-content: center !important;
     cursor: pointer !important;
@@ -115,71 +112,20 @@
     line-height: 1 !important;
   }
 
-  .catalog-search-btn {
-    height: 38px !important;
-    padding: 0 12px !important;
-    font-size: 13px !important;
-    border-radius: var(--vwr-radius-card) !important;
-    font-weight: 600 !important;
-    flex-shrink: 0 !important;
-  }
-
-  .catalog-advanced-toggle {
-    height: 38px !important;
-    padding: 0 10px !important;
-    font-size: 12px !important;
-    border-radius: var(--vwr-radius-card) !important;
-    flex-shrink: 0 !important;
-  }
-
-  /* Horizontally scrollable filter pills strip */
-  .mobile-filter-strip {
-    display: flex !important;
-    gap: 8px !important;
-    align-items: center !important;
-    overflow-x: auto !important;
-    white-space: nowrap !important;
-    -webkit-overflow-scrolling: touch !important;
-    scrollbar-width: none !important;
-    width: 100% !important;
-    padding: 2px 0 4px 0 !important;
-    box-sizing: border-box !important;
-  }
-  .mobile-filter-strip::-webkit-scrollbar {
-    display: none !important;
-  }
-
-  .media-type-switch {
-    display: inline-flex !important;
-    flex-shrink: 0 !important;
-    border-radius: var(--vwr-radius-card) !important;
-    background: var(--vwr-raised) !important;
-    padding: 2px !important;
-  }
-  .media-type-btn {
-    padding: 6px 12px !important;
-    font-size: 12px !important;
-    border-radius: var(--vwr-radius-control) !important;
-  }
-
-  .streaming-providers {
-    display: inline-flex !important;
-    flex-shrink: 0 !important;
-    gap: 6px !important;
-    padding: 0 !important;
-  }
-  .provider-btn {
-    padding: 6px 12px !important;
-    font-size: 12px !important;
-    border-radius: var(--vwr-radius-card) !important;
-  }
+  .catalog-advanced-toggle { height: 38px; min-height: 38px; }
+  .media-type-switch, .provider-btn { height: 38px; min-height: 38px; }
+  .media-type-btn { padding: 0 12px; }
 
   /* 2-Column Responsive Poster Grid */
   /* (no display here: the tabs hide the grids they are not on with an inline display:none, which a
      display:grid !important beat — Library and History then showed under Discover) */
   /* columns: 2 on a phone, more on a tablet (the rules after this block) */
+  :root { --vs-cols: 2; --vs-gap: 12px; --vs-page-pad: 14px; }
+  .shelf-track { --shelf-cols: 2.6; scroll-snap-type: none; }   /* the next card shows there is more */
+  .shelf-wide .shelf-track > * { flex-basis: 78%; }
+  .shelf-arrow { display: none; }   /* a finger slides it */
+  .continue-watching, .for-you-row { padding-top: 18px; }
   .catalog-grid, #library-grid, #history-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 12px !important;
     padding: 12px 14px calc(76px + env(safe-area-inset-bottom, 0px)) 14px !important;
     width: 100% !important;
@@ -210,34 +156,24 @@
     border-radius: 10px 10px 0 0 !important;
   }
 
-  /* The bottom bar has the tabs: the whole row goes (its padding left an empty strip under the top bar) */
-  #sub-nav-bar {
-    display: none !important;
-  }
-
   /* Video player controls touch adjustments */
   .player-controls-bottom {
     padding-bottom: max(env(safe-area-inset-bottom, 0px), 12px) !important;
   }
 }
 
-/* Tablets (a touch screen wider than a phone): poster columns as on the desktop app, 3 on an iPad mini held upright,
-   4 on an iPad held upright, 5 held sideways (the 2 phone columns made each poster most of a screen tall). */
+/* Tablets (a touch screen wider than a phone): 4 columns held upright, 6 held sideways (the 2 phone columns made each
+   poster most of a screen tall). */
 @media (pointer: coarse) and (min-width: 600px) {
-  .catalog-grid, #library-grid, #history-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-    gap: 16px !important;
-  }
-}
-@media (pointer: coarse) and (min-width: 769px) {
-  .catalog-grid, #library-grid, #history-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
-  }
+  :root { --vs-cols: 4; --vs-gap: 16px; }
+  .shelf-track { --shelf-cols: 4.4; }
+  .shelf-wide .shelf-track > * { flex-basis: 44%; }
+  .catalog-grid, #library-grid, #history-grid { gap: 16px !important; }
 }
 @media (pointer: coarse) and (min-width: 1100px) {
-  .catalog-grid, #library-grid, #history-grid {
-    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
-  }
+  :root { --vs-cols: 6; }
+  .shelf-track { --shelf-cols: 6.4; }
+  .shelf-wide .shelf-track > * { flex-basis: 31%; }
 }
 
 /* iOS Bottom Navigation Tab Bar */
@@ -403,21 +339,6 @@
    .modal-content / .streaming-details-card, which no longer exist). Each screen below takes the whole phone screen
    or fits inside it, above the bottom tab bar (z-index 10005) where it must. */
 @media (max-width: 768px) {
-  /* search: the input on a row of its own (it was squeezed to a few letters), Search and Advanced below */
-  .streaming-toolbar-right {
-    flex-wrap: wrap !important;
-    row-gap: 8px !important;
-  }
-  .catalog-search-wrapper {
-    flex: 1 1 100% !important;
-    min-width: 0 !important;
-    max-width: none !important;
-  }
-  .catalog-search-btn,
-  .catalog-advanced-toggle {
-    flex: 1 1 0 !important;
-  }
-
   /* details window: a full screen of its own, one column */
   #streaming-details-modal {
     top: 0 !important;
@@ -592,20 +513,6 @@ html.vw-web-client body.is-mobile.vw-player-open #video-modal:not(.minimized) {
   padding-top: env(safe-area-inset-top, 0px);
   padding-bottom: env(safe-area-inset-bottom, 0px);
   box-sizing: border-box;
-}
-
-/* The Ask bar on a phone: its own full-width row under the search */
-@media (max-width: 768px), (pointer: coarse) {
-  .streaming-toolbar-right { flex-wrap: wrap !important; }
-  .ask-wrapper {
-    order: 10;
-    flex: 1 1 100%;
-    height: 38px;
-    margin-left: 0;
-    border-radius: var(--vwr-radius-card);
-    background: var(--vwr-raised);
-  }
-  .ask-input { width: 100%; font-size: 14px; }
 }
 
 /* ── Web client in any browser: no Jump to and no Who is this in the player bar (Mon, 14 Dec 2026) ──────────────────

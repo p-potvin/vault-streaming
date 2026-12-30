@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- v2.43.0 -->
+<!-- v2.44.0 -->
 <html lang="en">
 
 <head>
@@ -61,6 +61,7 @@
   <script src="js/catalog.js" defer></script>
   <script src="js/navigation/tabs.js" defer></script>
   <script src="js/navigation/keybindings.js" defer></script>
+  <script src="js/shelf.js" defer></script>
   <script src="js/continue-watching.js" defer></script>
   <script src="js/for-you.js" defer></script>
   <script src="js/app.js" defer></script>
@@ -101,14 +102,27 @@
   </div>
 
 
-  <!-- Unified Secondary Sub-Navigation Pill Bar -->
+  <!-- The header: the tabs, and on Discover the two ways to find a title -->
   <div id="sub-nav-bar" class="sub-nav-bar">
-    <!-- Streaming Tab Subcategories -->
-    <div id="sub-nav-streaming" class="sub-nav-streaming">
-      <button id="subtab-streaming-discover" data-i18n="tabDiscover" class="sub-nav-pill active sub-nav-pill-active">Discover</button>
-      <button id="subtab-streaming-library" data-i18n="tabLibrary" class="sub-nav-pill sub-nav-pill-inactive">Library</button>
-      <button id="subtab-streaming-history" data-i18n="tabWatchHistory" class="sub-nav-pill sub-nav-pill-inactive">Watch history</button>
-      <button id="subtab-streaming-people" data-i18n="tabPeople" class="sub-nav-pill sub-nav-pill-inactive">People</button>
+    <nav id="sub-nav-streaming" class="sub-nav-streaming">
+      <button type="button" id="subtab-streaming-discover" data-i18n="tabDiscover" class="sub-nav-tab active" aria-current="page">Discover</button>
+      <button type="button" id="subtab-streaming-library" data-i18n="tabLibrary" class="sub-nav-tab">Library</button>
+      <button type="button" id="subtab-streaming-history" data-i18n="tabWatchHistory" class="sub-nav-tab">Watch history</button>
+      <button type="button" id="subtab-streaming-people" data-i18n="tabPeople" class="sub-nav-tab">People</button>
+    </nav>
+    <div id="header-search" class="header-search">
+      <div class="catalog-search-wrapper">
+        <input type="text" id="catalog-search-input" data-i18n-placeholder="searchMoviesPlaceholder" placeholder="Search movies & TV…" class="catalog-search-input">
+      </div>
+      <!-- The Ask bar (js/streaming/ask.js): a sentence becomes filters, the rest is searched by meaning in
+           vault-raggae's catalog. A box of its own; the search beside it stays as it was. -->
+      <div id="ask-wrapper" class="ask-wrapper" data-i18n-title="askTip"
+        title="Ask in plain words. Films or series, a year or decade (90s, before 1980) and genres become filters; the rest is searched by meaning. Words in &quot;quotes&quot; are searched as written.">
+        <svg class="ask-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 L13.8 10.2 L21 12 L13.8 13.8 L12 21 L10.2 13.8 L3 12 L10.2 10.2 Z"/></svg>
+        <input type="text" id="ask-input" class="ask-input" data-i18n-placeholder="askPlaceholder"
+          placeholder="Ask… “90s heist in Paris”" aria-label="Ask" autocomplete="off" spellcheck="false">
+        <button id="ask-clear" class="ask-clear" type="button" aria-label="Clear" style="display:none;">×</button>
+      </div>
     </div>
   </div>
 
@@ -137,39 +151,25 @@
 
     <!-- Persistent online catalog Browser Tab Container -->
     <div id="catalog-container" class="catalog-container">
-      <!-- Single-row compact toolbar: providers · search + toggle pill · advanced -->
+      <!-- What to browse, on one line: the kind, a streaming service (press it again to leave it), the filters -->
       <div id="streaming-toolbar" class="streaming-toolbar">
-        <div id="media-type-switch" class="media-type-switch" role="group" aria-label="Movies or Series">
-          <button id="media-type-movie" class="media-type-btn active" data-media="movie" data-i18n="tabMovies">Movies</button>
-          <button id="media-type-tv" class="media-type-btn" data-media="tv" data-i18n="tabSeries">Series</button>
-        </div>
-        <div id="streaming-providers" class="streaming-providers">
-          <button class="provider-btn active" data-provider="all" data-i18n="providerAll">All</button>
-          <button class="provider-btn" data-provider="foryou" data-i18n="providerForYou">For you</button>
-          <button class="provider-btn" data-provider="8">Netflix</button>
-          <button class="provider-btn" data-provider="337">Disney+</button>
-          <button class="provider-btn" data-provider="350">Apple TV+</button>
-          <button class="provider-btn" data-provider="119">Prime</button>
-        </div>
-        <div class="streaming-toolbar-right">
-          <div class="catalog-search-wrapper">
-            <input type="text" id="catalog-search-input" data-i18n-placeholder="searchMoviesPlaceholder" placeholder="Search movies & TV…" class="catalog-search-input">
+        <div class="filter-strip">
+          <div id="media-type-switch" class="media-type-switch" role="group" aria-label="Movies, series or both">
+            <button type="button" id="media-type-all" class="media-type-btn active" data-media="all" data-i18n="kindAll">All</button>
+            <button type="button" id="media-type-movie" class="media-type-btn" data-media="movie" data-i18n="tabMovies">Movies</button>
+            <button type="button" id="media-type-tv" class="media-type-btn" data-media="tv" data-i18n="tabSeries">Series</button>
           </div>
-          <button id="catalog-search-btn" data-i18n="searchAction" class="catalog-search-btn">Search</button>
-          <!-- The Ask bar (js/streaming/ask.js): a sentence becomes filters, the rest is searched by meaning in
-               vault-raggae's catalog. A box of its own; the search beside it stays as it was. -->
-          <div id="ask-wrapper" class="ask-wrapper" data-i18n-title="askTip"
-            title="Ask in plain words. Films or series, a year or decade (90s, before 1980) and genres become filters; the rest is searched by meaning. Words in &quot;quotes&quot; are searched as written.">
-            <svg class="ask-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 L13.8 10.2 L21 12 L13.8 13.8 L12 21 L10.2 13.8 L3 12 L10.2 10.2 Z"/></svg>
-            <input type="text" id="ask-input" class="ask-input" data-i18n-placeholder="askPlaceholder"
-              placeholder="Ask… “90s heist in Paris”" aria-label="Ask" autocomplete="off" spellcheck="false">
-            <button id="ask-clear" class="ask-clear" type="button" aria-label="Clear" style="display:none;">×</button>
+          <div id="streaming-providers" class="streaming-providers">
+            <button type="button" class="provider-btn is-netflix" data-provider="8" aria-pressed="false"><img src="public/providers/netflix.png" alt="">Netflix</button>
+            <button type="button" class="provider-btn is-disney" data-provider="337" aria-pressed="false"><img src="public/providers/disneyplus.png" alt="">Disney+</button>
+            <button type="button" class="provider-btn is-apple" data-provider="350" aria-pressed="false"><img src="public/providers/appletv.png" alt="">Apple TV+</button>
+            <button type="button" class="provider-btn" data-provider="119" aria-pressed="false">Prime</button>
           </div>
-          <button id="catalog-advanced-toggle" class="catalog-advanced-toggle">
-            <span data-i18n="advancedFilters">Advanced</span>
-            <svg id="advanced-chevron" width="16" height="16" class="advanced-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
-          </button>
         </div>
+        <button type="button" id="catalog-advanced-toggle" class="catalog-advanced-toggle" aria-expanded="false" aria-controls="streaming-advanced-filters">
+          <span data-i18n="advancedFilters">Advanced</span>
+          <svg id="advanced-chevron" width="16" height="16" class="advanced-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
       </div>
 
       <!-- How the Ask bar read the sentence: one chip per part, a click drops it -->
@@ -180,13 +180,6 @@
 
       <!-- Advanced Filters Drawer -->
       <div id="streaming-advanced-filters" class="streaming-advanced-filters">
-        <div class="filter-group">
-          <span class="filter-label" data-i18n="filterFormat">Format</span>
-          <div class="filter-btn-row">
-            <button id="filter-format-movies" class="filter-pill active filter-pill-active" data-i18n="i18nMovies">Movies</button>
-            <button id="filter-format-series" class="filter-pill filter-pill-inactive" data-i18n="i18nSeries">Series</button>
-          </div>
-        </div>
         <div class="filter-group">
           <span class="filter-label" data-i18n="filterGenre">Genre</span>
           <select id="filter-genre" class="filter-select">
@@ -257,9 +250,12 @@
       </div>
 
       <section id="continue-watching" class="continue-watching" style="display:none;" aria-labelledby="continue-watching-heading">
-        <h2 id="continue-watching-heading" class="continue-watching-heading" data-i18n="continueWatching">Continue watching</h2>
-        <div class="continue-watching-list"></div>
+        <h2 id="continue-watching-heading" class="shelf-heading" data-i18n="continueWatching">Continue watching</h2>
       </section>
+
+      <!-- For You: the front page's first rows (js/for-you.js); what is popular follows -->
+      <div id="for-you" class="for-you" style="display:none;"></div>
+      <h2 id="catalog-heading" class="shelf-heading catalog-heading" style="display:none;"></h2>
 
       <div id="catalog-results-grid" class="file-grid catalog-grid catalog-results-grid">
         <!-- Trending movies displayed here -->
@@ -621,10 +617,7 @@
         <button type="button" id="btn-trailer-play" class="vw-more" hidden data-i18n="playTrailer">Play trailer</button>
         <!-- Embed video site Trailer at bottom of Right Column, size-restricted -->
         <div id="movie-trailer-wrapper">
-          <button id="btn-trailer-mute"
-            style="display:none; position:absolute; top:8px; right:8px; z-index:20; border:none; background:var(--vwr-media-scrim); color:var(--vwr-title); width:32px; height:32px; border-radius:50%; cursor:pointer; display:none; align-items:center; justify-content:center; transition:background 0.2s;"
-            title="Mute/Unmute Trailer">
-          </button>
+          <button type="button" id="btn-trailer-mute" class="trailer-mute" style="display:none;"></button>
           <div id="movie-trailer-loading">
             <svg class="spinner-inline" viewBox="0 0 24 24" fill="none" stroke="var(--vwr-violet)"
               stroke-width="3" style="width: 18px; height: 18px; animation: spin 1s linear infinite;">
