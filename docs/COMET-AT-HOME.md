@@ -25,9 +25,15 @@ Checked on Wed, 30 Dec 2026 against the one on OVH: the same results for six tit
 
 ## The switch, and the way back
 
-1. Port 443 of this PC's tailnet address must be free (a `tailscale serve` page to `127.0.0.1:9999` held it).
-2. Runnables **Comet** and **Home Front Door** started.
-3. `.env`: `COMET_STREAM_BASE` with `http://100.71.101.21:5173` in place of OVH's address, the rest unchanged; restart the web server.
-4. greencloud, `/etc/dnsmasq.d/vaultwares-tailnet.conf`: `host-record=streaming.vaultwares.ca,100.71.101.21`, restart dnsmasq.
+Done on Wed, 30 Dec 2026, 07:51 to 07:56:
 
-Back: undo 4 (greencloud's nginx site stays in place), undo 3 (OVH's containers stay until playback here has proved itself).
+1. The `tailscale serve` page on 443 (to `127.0.0.1:9999`, where nothing ran) was removed; its settings are in
+   `E:\VaultWares\comet\tailscale-serve-before.json`.
+2. Runnables **Comet** (115) and **Home Front Door** (116) added, both started at login.
+3. `COMET_STREAM_BASE` points at `http://100.71.101.21:5173` in `.env` and in the installed desktop app's `resources\.env`.
+4. greencloud, `/etc/dnsmasq.d/vaultwares-tailnet.conf`: `host-record=streaming.vaultwares.ca,100.71.101.21`.
+
+Checked after it, from another tailnet device: a film searched, started, and its first pieces fetched, all from this PC; the page in
+Chrome, 190 files, none failed. Plain `http://` is not answered (port 80 here belongs to Windows): use https.
+
+Back: 4 with `100.73.93.84` and restart dnsmasq; 3 with `100.67.25.118` and restart the web server.
