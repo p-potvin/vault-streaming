@@ -1502,6 +1502,9 @@ function registerCatalogHandlers(ipcMain) {
     ipcMain.handle('get-rating-details', async (event, { imdbId, title, year, season }) => {
         try {
             if (season != null) {   // a season of the series `imdbId`: its episodes' public ratings
+                // our own catalog first (every rated episode); the outside source for what it does not have
+                const ours = await raggae.episodeRatings(imdbId, Number(season)).catch(() => null);
+                if (ours && ours.length) return { success: true, source: 'raggae', episodes: ours };
                 const episodes = await fetchRatingsSeason(imdbId, Number(season));
                 return episodes ? { success: true, source: 'omdb', episodes } : { success: false, error: 'No answer from the ratings source' };
             }
@@ -1574,7 +1577,7 @@ function registerCatalogHandlers(ipcMain) {
                                 year: (catalogHit.release_date || catalogHit.first_air_date || '—').substring(0, 4),
                                 rating: catalogHit.vote_average ? catalogHit.vote_average.toFixed(1) : '—',
                                 genres: (catalogHit.genre_ids || []).map(id => GENRE_MAP[id]).filter(Boolean).slice(0, 3).join(', ') || 'General',
-                                poster: catalogHit.poster_path ? `https://image.tmdb.org/t/p/w500${tmdbHit.poster_path}` : 'public/poster_placeholder.svg',
+                                poster: catalogHit.poster_path ? `https://image.tmdb.org/t/p/w500${catalogHit.poster_path}` : 'public/poster_placeholder.svg',
                                 overview: catalogHit.overview || 'No description available.',
                                 director: '—',
                                 writer: '—',

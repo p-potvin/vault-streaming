@@ -336,6 +336,15 @@ async function transcriptsByPath(p) {
     return (data && Array.isArray(data.files)) ? data.files : [];
 }
 
+/** The public ratings of a season's episodes ({ episode, title, year, rating, votes }), or null when it can't tell
+ *  (GET /v1/catalog/episode-ratings; an older gateway answers 404). */
+async function episodeRatings(imdbId, season) {
+    const id = String(imdbId || '').replace(/^imdb:/, '');
+    if (!/^tt\d+$/.test(id) || !Number.isInteger(season)) return null;
+    const data = await call('GET', `/v1/catalog/episode-ratings/imdb:${id}?season=${season}`, { quiet404: true });
+    return data && Array.isArray(data.episodes) ? data.episodes : null;
+}
+
 /**
  * Full-text search (GET /v1/catalog/search) in one category; resolves the hit list ([] on any failure).
  * @param {object} options - { category, year, mode, limit }
@@ -570,6 +579,7 @@ module.exports = {
     streamStatus,
     momentsSearch,
     transcriptsByPath,
+    episodeRatings,
     pauseStreams,
     resumeStreams,
     search,
