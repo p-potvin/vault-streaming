@@ -15,31 +15,28 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## Live now
 
-- **Web server on Clopeux-Desktop**: 2.44.0 since Wed, 30 Dec 2026 03:19.
+- **Web server on Clopeux-Desktop**: 2.46.0 since Wed, 30 Dec 2026 07:53. **Everything is served from this PC** since 07:54 that
+  day (`docs/COMET-AT-HOME.md`): the tailnet's name points here, the **Home Front Door** runnable (116) answers 443 and Comet's 5173.
 - **Desktop app** 2.44.0 installed there on Wed, 30 Dec 2026, from `dist\vault-streaming-setup-2.44.0.exe` (signed). Each `npm run dist` takes the next third number (`package.json` is not
   rewritten) and removes the installers before it (`scripts/build-installer.cjs`).
 - **Taste profile** `vault-streaming/default` in the shared store since Thu, 24 Dec 2026 16:12: 54 titles, all known to
   the catalog; 129 plays, 30 ratings, 24 on the watchlist.
 - Web client: `web/server.js` on 8722, the **VaultStreamingWeb runnable** (vault-runnables; the old Windows task
-  stays disabled on purpose). greencloud nginx serves `streaming.vaultwares.ca`, tailnet only (`web/service/`).
+  stays disabled on purpose). greencloud's nginx site for the name is kept as the way back only.
 - **The iOS app's video does not cross greencloud** (2.45.1, `web/direct-video.js`): the playlist, served through it,
   names every segment by this PC's tailnet address and a ticket (12 h, video only, one address). Browsers stay on the
   front door (https page, http video), trailers too. A device that never comes for its segments is relayed for an hour, with a log
   line `[web:direct]`. `VW_WEB_DIRECT=off` switches it off. Not yet seen on a real iPad.
-- Comet on OVH (`100.67.25.118`) holds the debrid keys; the app never calls a debrid service directly.
-- **Comet's debrid client is our own StremThru** (since Sat, 12 Dec 2026): container `stremthru` in `/opt/vw-comet`,
-  inside `comet-vpn`, on 127.0.0.1:8090, peering with the public instance off (`STREMTHRU_PEER_URI=-`). Before that,
-  Comet used the public StremThru (its default `STREMTHRU_URL`), which received every debrid key.
-- **AllDebrid API calls leave from Clopeux-Desktop**: AllDebrid refuses VPN exits ("Servers are not allowed"), so
-  StremThru tunnels AllDebrid's API only (`STREMTHRU_STORE_TUNNEL=*:false,alldebrid:api`) through
-  `web/service/debrid-egress-proxy.py`, the **Debrid Egress Proxy runnable** (100.71.101.21:8796; OVH peer and
-  AllDebrid hosts only; firewall rule and tailnet ACL for OVH -> 8796). The video itself still comes over the VPN.
-  If that runnable is down, StremThru exits at startup (it checks the tunnel's IP) and every debrid call fails.
+- **Comet and our own StremThru run here**, the **Comet** runnable (115), in the `vw-comet` WSL system: it holds the debrid keys, the
+  app never calls a debrid service directly. Home connection, no VPN. `STREMTHRU_PEER_URI=-` stays off: with the public instance
+  (Comet's default) every debrid key would go to it.
+- The installed desktop app has its own `.env` (`resources\.env`, packaged at build time): it points here too.
+- Kept until playback here has proved itself, unused: Comet's containers on OVH (`/opt/vw-comet`) and the **Debrid Egress Proxy**
+  runnable (89), which only they need.
 
 ## In flight
 
-- **Everything from this PC** (2.46.0): the front door and Comet are built and checked beside the old ones; the switch
-  itself is `docs/COMET-AT-HOME.md`. Until it is done, "Live now" above still holds.
+- **Stop what is left on OVH and greencloud** once films have been watched on the iPad, the TV and a browser over the new route.
 
 ## Lately (older ones: `docs/state/SESSIONS.md`)
 
