@@ -1341,14 +1341,12 @@
 }
 
 #time-display {
-  font-size: 12px;
-  opacity: 0.8;
-  margin-right: 4px;
+  font-size: 13px;
+  color: var(--vwr-title);
   font-family: var(--vwr-font-text);
   /* fixed width ("0:00:00 / 0:00:00") and even digits: the seek bar beside it no longer changes width every second */
   font-variant-numeric: tabular-nums;
-  min-width: 17ch;
-  text-align: right;
+  margin-left: 8px;
   white-space: nowrap;
 }
 
@@ -1388,12 +1386,6 @@
   gap: 5px;
 }
 
-#quality-btn-text {
-  font-family: var(--vwr-font-text);
-  font-size: 12px;
-  font-weight: 600;
-}
-
 /* Keep the audio/quality buttons on one line — the label + caret was wrapping. */
 #btn-audio,
 #btn-quality {
@@ -1416,7 +1408,7 @@
   box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
 }
 
-/* Jump to a line or a scene (js/player/jump-to.js): a compact box above its button, like the quality menu */
+/* Jump to a line or a scene (js/player/jump-to.js): a compact box under its button */
 #jump-dropdown-container {
   position: relative;
 }
@@ -1424,7 +1416,7 @@
 #jump-menu {
   display: none;
   position: absolute;
-  bottom: 38px;
+  top: 40px;
   right: 0;
   width: 300px;
   max-width: calc(100vw - 24px);

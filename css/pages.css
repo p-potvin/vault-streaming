@@ -336,6 +336,7 @@
 .person-jobs { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 16px; font-size: 14px; color: var(--vs-people-director); }
 .person-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
 .person-action,
+.person-episodes-open,
 .person-link {
   display: inline-flex;
   align-items: center;
@@ -352,6 +353,7 @@
   cursor: pointer;
 }
 .person-action:hover,
+.person-episodes-open:hover,
 .person-link:hover { background: var(--vwr-raised); border-color: var(--vwr-violet); }
 .person-action.on { border-color: var(--vwr-violet); background: color-mix(in srgb, var(--vwr-violet) 18%, transparent); color: var(--vwr-violet); }
 .person-link { font-weight: 500; color: var(--vwr-muted); }
@@ -373,7 +375,7 @@
   overflow-x: auto;
   scrollbar-width: thin;
 }
-.work-rail .work-card { flex: 0 0 140px; }
+.work-rail > * { flex: 0 0 140px; }
 
 .work-card {
   display: flex;
@@ -430,6 +432,111 @@
   background: var(--vs-act);
   color: var(--vwr-bg);
 }
+/* a series on a person's page: the button to the episodes they were in, on the poster's corner */
+.work-cell { position: relative; min-width: 0; }
+.work-cell .work-card { width: 100%; }
+.work-episodes {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border: 1px solid var(--vwr-line);
+  border-radius: var(--vwr-radius-control);
+  background: var(--vwr-media-scrim);
+  color: var(--vwr-title);
+  font-family: var(--vwr-font-text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.work-episodes:hover { border-color: var(--vwr-violet); background: var(--vwr-raised); }
+
+/* ── the episodes window (js/person-episodes.js) ── */
+.pe-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 19000;   /* over the page, under the title bar and its window buttons */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(var(--vw-page-top, 72px) + 8px) 24px 24px;
+  background: var(--vwr-media-scrim);
+}
+.pe-box {
+  display: flex;
+  flex-direction: column;
+  width: min(1080px, 100%);
+  height: min(760px, 100%);
+  overflow: hidden;
+  border: 1px solid var(--vwr-line);
+  border-radius: var(--vwr-radius-window);
+  background: var(--vwr-surface);
+  color: var(--vwr-text);
+  font-family: var(--vwr-font-text);
+  box-shadow: var(--vwr-shadow);
+}
+.pe-box button { transform: none; box-shadow: none; text-transform: none; font-family: var(--vwr-font-text); }
+.pe-box button:focus-visible, .pe-box select:focus-visible { outline: 2px solid var(--vwr-violet); outline-offset: 2px; }
+.pe-head { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--vwr-line); }
+.pe-head h2 { flex: 1; min-width: 0; margin: 0; font-family: var(--vwr-font-title); font-size: 20px; font-weight: 500; color: var(--vwr-title); }
+.pe-body { display: flex; flex: 1; min-height: 0; }
+.pe-series { flex: 0 0 280px; padding: 8px; overflow-y: auto; border-right: 1px solid var(--vwr-line); scrollbar-width: thin; }
+.pe-one {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  width: 100%;
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: var(--vwr-radius-control);
+  background: none;
+  color: var(--vwr-text);
+  text-align: left;
+  cursor: pointer;
+}
+.pe-one:hover { background: var(--vwr-raised); border-color: transparent; }
+.pe-one.active:hover { border-color: var(--vwr-violet); }
+.pe-one.active { border-color: var(--vwr-violet); background: var(--vwr-violet-soft); }
+.pe-one img { flex: none; width: 38px; height: 57px; object-fit: cover; border-radius: var(--vwr-radius-control); background: var(--vwr-raised); }
+.pe-one b { display: block; font-size: 14px; font-weight: 600; line-height: 1.3; color: var(--vwr-title); }
+.pe-one small { font-size: 12px; color: var(--vwr-muted); }
+.pe-pick { display: none; }
+.pe-list { flex: 1; min-width: 0; padding: 18px 20px 24px; overflow-y: auto; scrollbar-width: thin; }
+.pe-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 14px; }
+.pe-title button { padding: 0; border: none; background: none; color: var(--vwr-title); font-size: 18px; font-weight: 600; text-align: left; cursor: pointer; }
+.pe-title button:hover { color: var(--vwr-violet); background: none; }
+.pe-title span { font-size: 14px; color: var(--vwr-muted); }
+.pe-season { margin: 0 0 22px; }
+.pe-season h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0 0 8px; font-family: var(--vwr-font-text); font-size: 14px; font-weight: 600; color: var(--vwr-title); }
+.pe-season h3 span { font-size: 12px; font-weight: 400; color: var(--vwr-muted); }
+.pe-ep {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 14px;
+  width: 100%;
+  padding: 7px 8px;
+  border: none;
+  border-radius: var(--vwr-radius-control);
+  background: none;
+  color: var(--vwr-text);
+  text-align: left;
+  cursor: pointer;
+}
+.pe-ep:hover { background: var(--vwr-raised); }
+.pe-still { position: relative; flex: none; width: 112px; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--vwr-radius-control); background: var(--vwr-raised); }
+.pe-still img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pe-still svg { position: absolute; inset: 0; margin: auto; color: var(--vwr-title); opacity: 0; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.8)); }
+.pe-ep:hover .pe-still svg, .pe-ep:focus-visible .pe-still svg { opacity: 1; }
+.pe-text { min-width: 0; }
+.pe-text b { display: block; font-size: 14px; font-weight: 600; line-height: 1.35; color: var(--vwr-title); }
+.pe-text small { display: block; font-size: 12px; line-height: 1.5; color: var(--vwr-muted); }
+
 .work-title { font-size: 14px; font-weight: 600; line-height: 1.3; color: var(--vwr-title); overflow-wrap: anywhere; }
 .work-meta { font-size: 12px; font-weight: 500; color: var(--vwr-muted); }
 .work-sub {
@@ -458,6 +565,7 @@
 }
 
 /* ── the People tab ── */
+@media (min-width: 651px) { #people-grid { margin-top: -16px; } }   /* closer to the tabs than the grids of posters */
 .people-top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-bottom: 26px; }
 .people-search {
   display: flex;
@@ -553,10 +661,22 @@
   .title-page-backdrop { height: 46vh; }
   .person-hero { flex-direction: column; gap: 16px; }
   .person-hero > .person-photo { flex: none; width: 132px; }
-  .person-action, .person-link { min-height: 42px; }
+  .person-action, .person-episodes-open, .person-link { min-height: 42px; }
   .person-grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 16px 10px; }
   .work-grid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 18px 10px; }
-  .work-rail .work-card { flex-basis: 116px; }
+  .work-rail > * { flex-basis: 116px; }
+  .work-episodes { min-height: 34px; }
+  .pe-backdrop { z-index: 20020; padding: 0; }   /* the whole screen, above the person page */
+  .pe-box { height: 100dvh; border: none; border-radius: 0; }
+  .pe-head { padding: max(env(safe-area-inset-top, 0px), 10px) 14px 10px; }
+  .pe-head h2 { font-size: 18px; }
+  .pe-head .modal-close-btn { width: 40px; height: 40px; padding: 0; }
+  .pe-body { flex-direction: column; }
+  .pe-series { display: none; }
+  .pe-pick { display: block; margin: 12px 14px 0; padding: 10px 12px; border: 1px solid var(--vwr-line); border-radius: var(--vwr-radius-control);
+    background: var(--vwr-bg); color: var(--vwr-text); font: 16px var(--vwr-font-text); }
+  .pe-list { padding: 14px 14px calc(24px + env(safe-area-inset-bottom, 0px)); }
+  .pe-ep { padding: 8px 0; }
   .work-roles, .people-deps { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; scrollbar-width: none; }
   .vw-pill { min-height: 38px; }
 

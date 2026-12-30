@@ -21,6 +21,13 @@
     if (/iPhone|iPad|iPod|VaultStreaming-iOS/i.test(navigator.userAgent)) {
       document.body.classList.add('is-ios-app');
     }
+    // the small player's button sits beside Close there: the bottom row has no room for one more
+    const pip = document.getElementById('minimize-modal');
+    const closeBtn = document.getElementById('close-modal');
+    if (isMobile && !/Electron\//.test(navigator.userAgent) && pip && closeBtn) {
+      pip.className = 'player-corner-btn';
+      closeBtn.before(pip);
+    }
 
     // Wrap media type and providers in mobile-filter-strip if not already wrapped
     const mediaSwitch = document.getElementById('media-type-switch');

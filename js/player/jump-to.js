@@ -2,8 +2,8 @@
 //
 // A line ("where they say winter") or a scene ("the car chase") in what is playing, from the Moments vault-raggae
 // keeps of every streamed title (src/ipc/moments.ipc.js: lines said first, then scenes seen). Low-key on purpose
-// (operator: a cool feature but rarely used): one small button among the right-hand controls, shown only while a
-// catalog title streams, and a compact box above it. A title becomes searchable after it has played a little while.
+// (operator: a cool feature but rarely used): one small button in the top right corner, shown only while a
+// catalog title streams, and a compact box under it. A title becomes searchable after it has played a little while.
 
 (function () {
     const MAX_ROWS = 6;

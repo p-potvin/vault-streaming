@@ -1,5 +1,5 @@
 // src/people.js — people pages: a person with their whole body of work, everyone who made a title, people search, and
-// the newest titles from the people the viewer follows. All of it from vault-raggae's cast catalog; the online catalog is asked
+// the newest titles from the people the viewer follows, the episodes a person was in. All of it from vault-raggae's cast catalog; the online catalog is asked
 // once per person, only for the biography and dates the catalog does not hold yet.
 //
 // The renderer side is js/people.js (person page, People tab) and js/streaming/title-page.js (a title's cast rail).
@@ -174,6 +174,86 @@ async function personPage({ id, name, language = 'en-US' } = {}) {
     };
 }
 
+// ── the episodes a person was in ─────────────────────────────────────────────
+const CREDITS_PER_SERIES = 8;      // a person's roles and jobs on one series read from the online catalog (one request each, kept)
+
+/** One JSON answer of the online catalog, kept for hours; null when it did not answer. */
+function catalogJson(path) {
+    const { fetchWithTimeout, catalogHeaders } = catalog()._internals;
+    return cached(`catalog|${path}`, PERSON_TTL_MS, async () => {
+        try {
+            const res = await fetchWithTimeout(`https://api.themoviedb.org/3${path}`, { headers: catalogHeaders() }, 8000);
+            return res.ok ? await res.json() : null;
+        } catch (e) {
+            console.warn('[people] credit lookup failed:', e.message);
+            return null;
+        }
+    });
+}
+
+/**
+ * The episodes of one series a person was in: { success, seasons: [{ season, every, parts, episodes: [{ episode, name,
+ * air_date, still_path, parts }] }], total }. `every` is a season they belong to the main cast of: all its episodes, which the
+ * renderer lists from the season itself. Guest episodes come from the cast catalog; the online catalog adds the seasons of the
+ * main cast, which the cast catalog only counts. `parts` are characters and jobs. `total`: the episodes the catalog counts.
+ */
+async function personEpisodes({ id, catalogId, seriesId, language = 'en-US' } = {}) {
+    const personId = /^\d+$/.test(String(id || '')) ? `tmdb:${id}` : String(id || '');
+    if (!personId || !(catalogId || seriesId)) return { success: false, error: 'person and series needed' };
+    const [person, item] = await Promise.all([fullPerson(personId), catalog().findCatalogItem(catalogId || seriesId, 'tv', false)]);
+    const cid = catalogId || (item && item.catalog_id);
+    const seasons = new Map();
+    const seasonOf = (n) => {
+        if (!seasons.has(n)) seasons.set(n, { season: n, every: false, parts: new Set(), episodes: new Map() });
+        return seasons.get(n);
+    };
+    const addEpisode = (season, episode, part, facts) => {
+        if (season == null || episode == null) return;
+        const s = seasonOf(Number(season));
+        const had = s.episodes.get(Number(episode)) || { episode: Number(episode), name: null, air_date: null, still_path: null, parts: new Set() };
+        if (part) had.parts.add(part);
+        if (facts) Object.assign(had, { name: facts.name || had.name, air_date: facts.air_date || had.air_date, still_path: facts.still_path || had.still_path });
+        s.episodes.set(Number(episode), had);
+    };
+
+    let total = 0;
+    for (const c of (person && person.credits) || []) {
+        if (c.catalog_id !== cid) continue;
+        total = Math.max(total, c.episode_count || 0);
+        for (const [season, episode] of c.episodes || []) addEpisode(season, episode, c.character || c.job || null);
+    }
+
+    const tmdbPerson = catalogIdOf(person || { person_id: personId });
+    const tmdbSeries = Number((item && item.external_ids && item.external_ids.tmdb) || (/^\d+$/.test(String(seriesId || '')) ? seriesId : 0));
+    if (tmdbPerson && tmdbSeries) {
+        const all = await catalogJson(`/person/${tmdbPerson}/tv_credits`);
+        const mine = all ? [...(all.cast || []), ...(all.crew || [])].filter(c => c.id === tmdbSeries && c.credit_id) : [];
+        const details = await Promise.all(mine.slice(0, CREDITS_PER_SERIES)
+            .map(c => catalogJson(`/credit/${encodeURIComponent(c.credit_id)}?language=${encodeURIComponent(language)}`)));
+        details.forEach((d, i) => {
+            const media = (d && d.media) || {};
+            const part = mine[i].character || media.character || mine[i].job || null;
+            total = Math.max(total, mine[i].episode_count || 0);
+            for (const e of media.episodes || []) addEpisode(e.season_number, e.episode_number, part, e);
+            // a job on the whole series comes with its seasons too, but "Producer, 24 episodes" does not say all of them
+            const count = (media.seasons || []).reduce((n, s) => n + (s.episode_count || 0), 0) + (media.episodes || []).length;
+            const whole = !!mine[i].character || (mine[i].episode_count || 0) >= count;
+            for (const s of whole ? media.seasons || [] : []) {
+                const entry = seasonOf(Number(s.season_number));
+                entry.every = true;
+                if (part) entry.parts.add(part);
+            }
+        });
+    }
+    const list = [...seasons.values()]
+        .sort((a, b) => (a.season || 1e6) - (b.season || 1e6))   // the specials (season 0) last
+        .map(s => ({
+            season: s.season, every: s.every, parts: [...s.parts],
+            episodes: [...s.episodes.values()].sort((a, b) => a.episode - b.episode).map(e => ({ ...e, parts: [...e.parts] })),
+        }));
+    return { success: true, seriesId: tmdbSeries || null, total, seasons: list };
+}
+
 /** Crew credits as one entry per person and role, with every job they had in it. */
 function crewByRole(people) {
     const out = new Map();
@@ -296,6 +376,7 @@ function registerPeopleHandlers(ipcMain) {
         }
     });
     handle('people-person', personPage);
+    handle('people-episodes', personEpisodes);
     handle('people-title', titlePeople);
     handle('people-search', searchPeople);
     handle('people-followed-news', followedNews);
@@ -304,5 +385,5 @@ function registerPeopleHandlers(ipcMain) {
 module.exports = {
     registerPeopleHandlers,
     // for tests/test_people.js
-    _internals: { roleOf, mergeCredits, personPage, titlePeople, searchPeople, followedNews, cache },
+    _internals: { roleOf, mergeCredits, personPage, personEpisodes, titlePeople, searchPeople, followedNews, cache },
 };

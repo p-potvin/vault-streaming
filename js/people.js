@@ -75,8 +75,9 @@
         return b;
     }
 
-    /** A title as a poster card that opens its page; `sub` says what the person did there. */
-    function workCard(w, sub) {
+    /** A title as a poster card that opens its page; `sub` says what the person did there. With `person`, a series card
+     *  also has the button to the episodes they were in (js/person-episodes.js). */
+    function workCard(w, sub, person) {
         const { roles, people, ...movie } = w;   // the card alone: it may end up in the watchlist
         const b = document.createElement('button');
         b.type = 'button';
@@ -93,7 +94,26 @@
         b.title = sub ? `${movie.title} · ${sub}` : movie.title;
         if (typeof window.applyWatchStatusCues === 'function') window.applyWatchStatusCues(b, movie);
         b.addEventListener('click', () => window.showMediaDetails(movie));
-        return b;
+        if (!person || w.media_type !== 'tv') return b;
+        const cell = document.createElement('div');
+        cell.className = 'work-cell';
+        const count = Math.max(0, ...w.roles.map(r => r.episodes || 0));
+        const eps = document.createElement('button');
+        eps.type = 'button';
+        eps.className = 'work-episodes';
+        eps.innerHTML = `${icon('episodes', 'width:14px;height:14px;')}<span>${count || ''}</span>`;
+        eps.title = tr('personEpisodesOf', 'Episodes of {title} with {name}').replace('{title}', movie.title).replace('{name}', person.name);
+        eps.setAttribute('aria-label', eps.title);
+        eps.addEventListener('click', () => showEpisodes(person, w));
+        cell.append(b, eps);
+        return cell;
+    }
+
+    /** The episodes window: every series of the person on screen, `w` picked first. */
+    function showEpisodes(person, w) {
+        const series = view.works.filter(x => x.media_type === 'tv')
+            .map(({ roles, people, ...movie }) => ({ movie, episodes: Math.max(0, ...roles.map(r => r.episodes || 0)), detail: detailOf({ media_type: 'tv', roles: roles.map(r => ({ ...r, episodes: 0 })) }, 'all') }));
+        window.showPersonEpisodes({ person, series, first: w ? w.id : null });
     }
 
     // ── the person page ────────────────────────────────────────────────────────
@@ -209,6 +229,7 @@
                 <div class="person-actions">
                   <button type="button" class="person-action" data-what="liked"></button>
                   <button type="button" class="person-action" data-what="followed"></button>
+                  ${works.some(w => w.media_type === 'tv') ? `<button type="button" class="person-episodes-open">${icon('episodes', 'width:16px;height:16px;')}<span>${esc(tr('episodesHeading', 'Episodes'))}</span></button>` : ''}
                   ${p.imdbId ? `<button type="button" class="person-link" data-url="https://www.imdb.com/name/${esc(p.imdbId)}/">IMDb</button>` : ''}
                   ${p.tmdbId ? `<button type="button" class="person-link" data-url="https://www.themoviedb.org/person/${esc(p.tmdbId)}">Catalog page</button>` : ''}
                 </div>
@@ -236,7 +257,7 @@
             </section>`;
 
         const rail = page.querySelector('.work-rail');
-        for (const w of known) rail.append(workCard(w, detailOf(w, 'all')));
+        for (const w of known) rail.append(workCard(w, detailOf(w, 'all'), p));
 
         const bio = page.querySelector('.person-bio');
         if (bio) {
@@ -250,6 +271,8 @@
         }
         page.querySelectorAll('.person-action').forEach(b => { b.onclick = () => { toggle(p, b.dataset.what); paintActions(page, p); }; });
         paintActions(page, p);
+        const episodes = page.querySelector('.person-episodes-open');
+        if (episodes) episodes.onclick = () => showEpisodes(p, null);
         page.querySelectorAll('.person-link').forEach(b => { b.onclick = () => api().openExternalURL && api().openExternalURL(b.dataset.url); });
 
         const roles = page.querySelector('.work-roles');
@@ -306,7 +329,7 @@
         const grid = page.querySelector('.work-grid');
         grid.innerHTML = '';
         if (!list.length) grid.innerHTML = `<p class="vw-none">${esc(tr('personNoWork', 'Nothing here with these filters.'))}</p>`;
-        for (const w of list.slice(0, shown)) grid.append(workCard(w, detailOf(w, role)));
+        for (const w of list.slice(0, shown)) grid.append(workCard(w, detailOf(w, role), view.person));
         page.querySelector('[data-more="works"]').hidden = list.length <= shown;
     }
 
