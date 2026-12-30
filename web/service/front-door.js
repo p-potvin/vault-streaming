@@ -12,7 +12,7 @@
 // The certificate is renewed on greencloud, where the public name points (Let's Encrypt checks it there, port 80). It is
 // fetched over ssh once a day and used without a restart. When greencloud does not answer, the one on disk goes on.
 //
-// It also hands Comet (web/service/comet, in WSL: this PC only) to the tailnet as plain http on 5173, as OVH did: the
+// It also hands Comet (web/service/comet, which answers this PC only) to the tailnet as plain http on 5173, as OVH did: the
 // TV plays those links itself.
 //
 // Another program of this PC: one line in SITES, a certificate of its own on greencloud, and its address in the
