@@ -91,6 +91,7 @@ async function jumpSearch(p = {}) {
             taken.push(h.t0);
             const t1 = Number.isFinite(h.t1) ? h.t1 : h.t0 + 10;
             const line = kind === 'said' ? lineOfHit({ t0: h.t0, t1 }, cues, q) : null;
+            if (line && hits.some(x => x.said === line.text && x.t0 === line.start)) continue;   // one line over two windows
             hits.push({ kind, t0: line ? line.start : h.t0, t1, said: line ? line.text : h.said || '',
                 at: Math.max(0, line ? line.start - LEAD_LINE_S : h.t0 - LEAD_WINDOW_S) });
         }
