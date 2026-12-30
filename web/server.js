@@ -177,7 +177,7 @@ app.use((req, res, next) => {
     res.status(401).type('text/plain').send('Unauthorized — append ?token=<VW_WEB_TOKEN> to the URL once.');
 });
 
-app.use(direct.redirect);
+app.use(direct.playlist);
 
 app.use(express.json({ limit: '64mb' }));
 

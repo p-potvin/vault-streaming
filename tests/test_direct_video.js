@@ -25,9 +25,14 @@ async function withServer(fn, baseUrl = PC) {
     const app = express();
     app.use(direct.open);
     app.use((req, res, next) => (req.vwCast || req.get('x-vw-token') === 'secret' ? next() : res.status(401).end()));
-    app.use(direct.redirect);
-    app.get('/api/hls/index.m3u8', (req, res) => res.type('text/plain').send(`playlist ${req.query.src}`));
-    app.get('/api/hls/cseg/:key/:n.m4s', (req, res) => res.send(`seg ${req.params.n}`));
+    app.use(direct.playlist);
+    app.get('/api/hls/index.m3u8', (req, res) => {
+        if (req.query.src === 'broken') return res.status(502).type('text/plain').send('Could not read the source');
+        res.type('application/vnd.apple.mpegurl').send(req.query.copy
+            ? '#EXTM3U\n#EXT-X-MAP:URI="init/k1.mp4"\n#EXTINF:6.000,\ncseg/k1/0.m4s\n#EXTINF:6.000,\ncseg/k1/1.m4s\n#EXT-X-ENDLIST\n'
+            : '#EXTM3U\n#EXTINF:6.000,\nseg/k1/0.ts\n#EXT-X-ENDLIST\n');
+    });
+    app.get(['/api/hls/cseg/:key/:n.m4s', '/api/hls/init/:key.mp4', '/api/hls/seg/:key/:n.ts'], (req, res) => res.send(`segment ${req.path}`));
     app.get('/trailers/:name', (req, res) => res.send(`trailer ${req.params.name}`));
     app.get('/api/other', (_req, res) => res.send('other'));
     app.post('/api/invoke', (_req, res) => res.json({ ok: true }));
@@ -39,72 +44,71 @@ async function withServer(fn, baseUrl = PC) {
     try { await fn({ get, follow, clock, direct }); } finally { server.close(); }
 }
 
-test('a film asked for through the front door comes from this PC, its segments too', () => withServer(async ({ get, follow }) => {
-    const sent = await get(FILM);
-    assert.strictEqual(sent.status, 307);
-    const to = sent.headers.get('location');
-    assert.match(to, /^http:\/\/100\.64\.0\.10:8722\/direct\/[0-9a-f]{32}\/api\/hls\/index\.m3u8\?src=/);
-    const asked = await get(FILM, { ...APP, 'user-agent': 'x', 'x-real-ip': '100.64.0.20' });
-    const playlist = await follow(to);
-    assert.strictEqual(playlist.status, 200, 'no token needed with the ticket');
-    assert.strictEqual(await playlist.text(), await asked.text(), 'the same source address arrives');
-    const seg = await follow(new URL('cseg/k/3.m4s', to).href);
-    assert.strictEqual(await seg.text(), 'seg 3', 'a relative segment address keeps the ticket');
+const addresses = (text) => text.split('\n').map((l) => /URI="([^"]+)"/.exec(l)?.[1] || (l && !l.startsWith('#') ? l : '')).filter(Boolean);
+const film = async (get, headers = IPAD, url = FILM) => { const r = await get(url, headers); assert.strictEqual(r.status, 200); return addresses(await r.text()); };
+const ON_PC = /^http:\/\/100\.64\.0\.10:8722\/direct\/[0-9a-f]{32}\/api\/hls\//;
+
+test('the playlist from the front door names every segment on this PC, and they answer without a token', () => withServer(async ({ get, follow }) => {
+    const list = await film(get);
+    assert.strictEqual(list.length, 3, 'the init segment and two others');
+    for (const a of list) {
+        assert.match(a, ON_PC);
+        assert.ok(!/token|secret/.test(a));
+        const seg = await follow(a);
+        assert.strictEqual(await seg.text(), `segment ${a.replace(/^.*(?=\/api\/hls)/, '')}`);
+    }
+    const encoded = await film(get, IPAD, FILM.replace('&copy=1', ''));
+    assert.match(encoded[0], ON_PC, 'an encoded film too');
 }));
 
-test('trailers too; the token never appears in the address', () => withServer(async ({ get, follow }) => {
-    const sent = await get('/trailers/NyPx64LjdJM.h264.mp4?token=secret');
-    assert.strictEqual(sent.status, 307);
-    assert.ok(!/token|secret/.test(sent.headers.get('location')));
-    assert.strictEqual(await (await follow(sent.headers.get('location'))).text(), 'trailer NyPx64LjdJM.h264.mp4');
-}));
-
-test('browsers, direct requests, other routes and requests without the token are left as they were', () => withServer(async ({ get }) => {
-    assert.strictEqual((await get(FILM, { ...IPAD, 'user-agent': 'Mozilla/5.0 (iPad)' })).status, 200);
-    assert.strictEqual((await get(FILM, APP)).status, 200, 'not through the front door');
+test('browsers, direct requests, trailers, errors and requests without the token are left as they were', () => withServer(async ({ get }) => {
+    const plain = ['init/k1.mp4', 'cseg/k1/0.m4s', 'cseg/k1/1.m4s'];
+    assert.deepStrictEqual(await film(get, { ...IPAD, 'user-agent': 'Mozilla/5.0 (iPad)' }), plain);
+    assert.deepStrictEqual(await film(get, APP), plain, 'not through the front door');
+    assert.strictEqual(await (await get('/trailers/NyPx64LjdJM.mp4')).text(), 'trailer NyPx64LjdJM.mp4');
     assert.strictEqual((await get('/api/other')).status, 200);
-    assert.strictEqual((await get('/api/invoke', IPAD, { method: 'POST' })).status, 200);
+    assert.strictEqual((await get('/api/hls/index.m3u8?src=broken')).status, 502);
     assert.strictEqual((await get(FILM, { ...IPAD, 'x-vw-token': '' })).status, 401);
 }));
 
 test('a ticket opens video only, for its own device, for a while', () => withServer(async ({ get, follow, clock }) => {
-    const to = (await get(FILM)).headers.get('location');
-    const root = to.slice(0, to.indexOf('/api/hls'));
+    const seg = (await film(get))[1];
+    const root = seg.slice(0, seg.indexOf('/api/hls'));
     assert.strictEqual((await follow(`${root}/api/other`)).status, 403);
     assert.strictEqual((await follow(`${root}/api/hls/../other`)).status, 403);
     assert.strictEqual((await get(`${root.replace(PC, '')}/api/invoke`, { 'x-real-ip': '100.64.0.20' }, { method: 'POST' })).status, 403);
-    assert.strictEqual((await follow(to, { 'x-real-ip': '100.64.0.99' })).status, 403, 'another device');
-    assert.strictEqual((await follow(to.replace(/[0-9a-f]{32}/, '0'.repeat(32)))).status, 403);
+    assert.strictEqual((await follow(seg, { 'x-real-ip': '100.64.0.99' })).status, 403, 'another device');
+    assert.strictEqual((await follow(seg.replace(/[0-9a-f]{32}/, '0'.repeat(32)))).status, 403);
     clock.t += TICKET_TTL_MS;
-    assert.strictEqual((await follow(to)).status, 403, 'expired');
+    assert.strictEqual((await follow(seg)).status, 403, 'expired');
 }));
 
 test('one ticket serves a device until half its time is gone', () => withServer(async ({ get, follow, clock }) => {
-    const first = (await get(FILM)).headers.get('location');
+    const first = (await film(get))[1];
     await follow(first);
-    assert.strictEqual((await get(FILM)).headers.get('location'), first);
-    await follow(first);
+    assert.strictEqual((await film(get))[1], first);
     clock.t += TICKET_TTL_MS / 2;
-    const later = (await get(FILM)).headers.get('location');
-    assert.notStrictEqual(later, first);
+    assert.notStrictEqual((await film(get))[1], first);
     assert.strictEqual((await follow(first)).status, 200, 'the film that is playing goes on');
 }));
 
-test('a device that never arrives gets its video through the front door, and is tried again later', () => withServer(async ({ get, clock }) => {
-    assert.strictEqual((await get(FILM)).status, 307);
+test('a device that cannot reach this PC gets its video through the front door, and is tried again later', () => withServer(async ({ get, clock }) => {
+    const again = `${FILM}&reload=1`;   // what the app asks for after a film that did not start
+    assert.match((await film(get))[1], ON_PC);
     clock.t += ANSWER_MS / 2;
-    assert.strictEqual((await get(FILM)).status, 307, 'it may still be on its way');
+    assert.match((await film(get, IPAD, again))[1], ON_PC, 'it may still be on its way');
     clock.t += ANSWER_MS;
-    assert.strictEqual((await get(FILM)).status, 200);
+    assert.match((await film(get))[1], ON_PC, 'a playlist fetched ahead and never played says nothing');
+    assert.strictEqual((await film(get, IPAD, again))[1], 'cseg/k1/0.m4s');
     clock.t += RELAY_MS / 2;
-    assert.strictEqual((await get(FILM)).status, 200);
-    assert.strictEqual((await get(FILM, { ...IPAD, 'x-real-ip': '100.64.0.21' })).status, 307, 'other devices are not concerned');
+    assert.strictEqual((await film(get))[1], 'cseg/k1/0.m4s');
+    assert.match((await film(get, { ...IPAD, 'x-real-ip': '100.64.0.21' }))[1], ON_PC, 'other devices are not concerned');
     clock.t += RELAY_MS;
-    assert.strictEqual((await get(FILM)).status, 307);
+    assert.match((await film(get))[1], ON_PC);
 }));
 
-test('switched off, or not reachable from the tailnet: nothing is sent away', async () => {
-    await withServer(async ({ get }) => assert.strictEqual((await get(FILM)).status, 200), '');
+test('switched off, or not reachable from the tailnet: every address stays as it was', async () => {
+    await withServer(async ({ get }) => assert.strictEqual((await film(get))[1], 'cseg/k1/0.m4s'), '');
     assert.strictEqual(ownBaseUrl('0.0.0.0', 8722, { VW_WEB_DIRECT: 'off' }), '');
     assert.strictEqual(ownBaseUrl('127.0.0.1', 8722, {}), '');
 });
