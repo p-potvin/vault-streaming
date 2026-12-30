@@ -1245,6 +1245,7 @@
   border-radius: 50%;
   width: 20px;
   height: 20px;
+  min-height: 0;
   font-size: 13px;
   align-items: center;
   justify-content: center;
@@ -1402,6 +1403,7 @@
 #btn-audio {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
 }
 
@@ -1527,6 +1529,7 @@
 #btn-subtitles {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
 }
 

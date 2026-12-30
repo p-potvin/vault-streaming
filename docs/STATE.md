@@ -4,7 +4,7 @@ Read this first every session; update it before you stop. Keep it under about 20
 `docs/state/SESSIONS.md` (newest first) or a dated file under `docs/state/`. Hard rules are in `AGENTS.md`.
 
 Owner: agents
-Last updated: Wed, 30 Dec 2026 (Claude Opus 5.6: the iOS app's video straight from the PC, 2.45.1)
+Last updated: Wed, 30 Dec 2026 (Claude Opus 5.6: this PC's own front door and Comet, 2.46.0)
 
 ## Mandate
 
@@ -38,9 +38,15 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## In flight
 
-- None.
+- **Everything from this PC** (2.46.0): the front door and Comet are built and checked beside the old ones; the switch
+  itself is `docs/COMET-AT-HOME.md`. Until it is done, "Live now" above still holds.
 
 ## Lately (older ones: `docs/state/SESSIONS.md`)
+
+- **2.46.0** (branch `claude/home-front-door`, Wed, 30 Dec 2026): **this PC's own https door** (`web/service/front-door.js`:
+  the name's certificate, the token, the viewer's address, tailnet only; Comet for the TV on 5173) and **Comet at home**
+  (`web/service/start-comet.ps1`, `web/service/comet/run.py`). The Prime pill has its logo and blue; player buttons' icons are centred
+  (`tests/test_player_button_centering.js`, needs Chrome); titles in Arvo (vaultwares-themes PR 32).
 
 - **2.44.1** (branch `claude/episode-ratings`, Wed, 30 Dec 2026): **every episode's public rating comes from our own catalog**
   (`raggae.episodeRatings`, `GET /v1/catalog/episode-ratings`, vault-raggae 0.86.0; the outside source stays for what it lacks,

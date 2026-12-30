@@ -411,6 +411,7 @@ body:not(.tab-streaming-active) .header-search { display: none; }   /* they sear
 .provider-btn.is-netflix { --brand: #ff5a62; --brand-fill: #e50914; --brand-on: #fff; }
 .provider-btn.is-disney { --brand: #6aa8ff; --brand-fill: #0063e5; --brand-on: #fff; }
 .provider-btn.is-apple { --brand: #f5f5f7; --brand-fill: #f5f5f7; --brand-on: #111; }
+.provider-btn.is-prime { --brand: #4aa3ff; --brand-fill: #0070f0; --brand-on: #fff; }
 
 .provider-btn.active {
   background: var(--brand-fill);
@@ -418,6 +419,7 @@ body:not(.tab-streaming-active) .header-search { display: none; }   /* they sear
   border-color: transparent;
 }
 .provider-btn.is-netflix.active img { background: #fff; padding: 2px 3px; }
+.provider-btn.is-prime.active img { box-shadow: 0 0 0 1px #fff; border-radius: 50%; }   /* the logo has the pill's own blue */
 
 /* The two search boxes */
 .catalog-search-wrapper,
