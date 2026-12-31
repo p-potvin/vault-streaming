@@ -4,7 +4,7 @@ Read this first every session; update it before you stop. Keep it under about 20
 `docs/state/SESSIONS.md` (newest first) or a dated file under `docs/state/`. Hard rules are in `AGENTS.md`.
 
 Owner: agents
-Last updated: Wed, 30 Dec 2026 (Claude Opus 5.6: sources through vault-debrid, 2.48.0)
+Last updated: Wed, 30 Dec 2026 (Claude Opus 5.6: the front door serves other programs of this PC, 2.48.1)
 
 ## Mandate
 
@@ -40,6 +40,9 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## Lately (older ones: `docs/state/SESSIONS.md`)
 
+- **2.48.1** (branch `claude/front-door-more-sites`, Wed, 30 Dec 2026): **the front door can serve other programs of this PC**:
+  `VW_FRONT_SITES` in `.env`, steps in `docs/COMET-AT-HOME.md`. A name without a certificate is left out and never stops
+  streaming's. Not switched on yet for any name. `tests/test_front_door.js`.
 - **2.48.0** (branch `claude/vault-debrid`, Wed, 30 Dec 2026): **sources through vault-debrid**. A release whose audio is not in the
   settings' language is kept aside while up to three others are looked at; nothing ready: a debrid service fetches the best release and
   the screen says how far it is; before that, the title is offered on a streaming site's own page when `STREAMING_SITES` names one

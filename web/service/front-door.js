@@ -15,8 +15,8 @@
 // It also hands Comet (web/service/comet, which answers this PC only) to the tailnet as plain http on 5173, as OVH did: the
 // TV plays those links itself.
 //
-// Another program of this PC: one line in SITES, a certificate of its own on greencloud, and its address in the
-// tailnet's names (dnsmasq). Runs as the "Home Front Door" runnable.
+// Another program of this PC: its name in VW_FRONT_SITES (.env), a certificate of its own on greencloud, and this PC's address
+// for it in the tailnet's names (dnsmasq). Its trouble never stops the first name. Runs as the "Home Front Door" runnable.
 
 const { execFile, execFileSync } = require('child_process');
 const crypto = require('crypto');
@@ -37,13 +37,13 @@ const peerOf = (socket) => String((socket && socket.remoteAddress) || '').replac
 const allowed = (peer) => TAILNET.test(peer) || LOOPBACK.has(peer);
 
 /** Passes a request on to a program of this PC and its answer back. */
-function forward(req, res, { host, port, headers: extra = {}, proto, cors, agent, log }) {
+function forward(req, res, { host, to = '127.0.0.1', port, headers: extra = {}, proto, cors, agent, log }) {
     const peer = peerOf(req.socket || (req.stream && req.stream.session.socket));
     const headers = {};
     for (const [k, v] of Object.entries(req.headers)) if (k[0] !== ':' && !HOP.has(k) && !OURS.has(k)) headers[k] = v;
     Object.assign(headers, { host, 'x-real-ip': peer, 'x-forwarded-for': peer, 'x-forwarded-proto': proto }, extra);
 
-    const up = http.request({ host: '127.0.0.1', port, method: req.method, path: req.url, headers, agent });
+    const up = http.request({ host: to, port, method: req.method, path: req.url, headers, agent });
     up.on('response', (answer) => {
         const out = {};
         for (const [k, v] of Object.entries(answer.headers)) if (!HOP.has(k)) out[k] = v;
@@ -76,7 +76,7 @@ function createPlainDoor({ port, name, log = console.log }) {
     return server;
 }
 
-/** `sites`: { name: { port, headers } }; `certs`: { name: { cert, key } } (PEM). */
+/** `sites`: { name: { port, to (127.0.0.1), headers } }; `certs`: { name: { cert, key } } (PEM). */
 function createFrontDoor({ sites, certs, log = console.log }) {
     const contexts = new Map();
     const setCert = (name, pem) => contexts.set(name, tls.createSecureContext(pem));
@@ -100,9 +100,9 @@ function createFrontDoor({ sites, certs, log = console.log }) {
         const host = String(req.headers[':authority'] || req.headers.host || '').toLowerCase().replace(/:\d+$/, '');
         const site = Object.prototype.hasOwnProperty.call(sites, host) ? sites[host] : null;
         if (!site) { res.writeHead(421, { 'content-type': 'text/plain' }); return res.end('Not served here'); }
-        forward(req, res, { host, port: site.port, headers: site.headers, proto: 'https', cors: req.url.startsWith('/cast/'), agent, log });
+        forward(req, res, { host, to: site.to, port: site.port, headers: site.headers, proto: 'https', cors: req.url.startsWith('/cast/'), agent, log });
     });
-    return { server, setCert };
+    return { server, setCert, hasCert: (name) => contexts.has(name) };
 }
 
 /** A usable certificate for `name` in PEM text (the chain, then its key): { cert, key, until }, or throws. */
@@ -118,12 +118,31 @@ function readPem(text, name) {
     return { cert: `${cert}\n`, key: `${key}\n`, until };
 }
 
+/**
+ * VW_FRONT_SITES: `name=port` or `name=address:port`, separated by commas. The address is for a program that listens on this
+ * PC's tailnet address only. Addresses outside loopback and the tailnet are refused.
+ */
+function readSites(text) {
+    const sites = {};
+    for (const part of String(text || '').split(',').map((x) => x.trim()).filter(Boolean)) {
+        const m = /^([a-z0-9-]+(?:\.[a-z0-9-]+)+)=(?:(\d{1,3}(?:\.\d{1,3}){3}):)?(\d{1,5})$/i.exec(part);
+        const port = m && Number(m[3]);
+        if (!m || port < 1 || port > 65535 || (m[2] && !allowed(m[2]))) throw new Error(`VW_FRONT_SITES: "${part}" is not name=port or name=address:port`);
+        sites[m[1].toLowerCase()] = { to: m[2] || '127.0.0.1', port, headers: {} };
+    }
+    return sites;
+}
+
 function main() {
     const ROOT = path.join(__dirname, '..', '..');
     try { process.loadEnvFile(path.join(ROOT, '.env')); } catch (_) { /* the environment has it, or the check below says so */ }
     if (!process.env.VW_WEB_TOKEN) { console.error('[front-door] VW_WEB_TOKEN is not set'); process.exit(1); }
+    const FIRST = 'streaming.vaultwares.ca';
+    let more = {};
+    try { more = readSites(process.env.VW_FRONT_SITES); } catch (e) { console.error(`[front-door] ${e.message}: none of them is served`); }
     const SITES = {
-        'streaming.vaultwares.ca': { port: Number(process.env.VW_WEB_PORT || 8722), headers: { 'x-vw-token': process.env.VW_WEB_TOKEN } },
+        ...more,
+        [FIRST]: { port: Number(process.env.VW_WEB_PORT || 8722), headers: { 'x-vw-token': process.env.VW_WEB_TOKEN } },
     };
     const CERT_HOST = process.env.VW_FRONT_CERT_HOST || 'root@100.73.93.84';
     const DIR = process.env.VW_FRONT_CERT_DIR || path.join(process.env.ProgramData || ROOT, 'VaultWares', 'front-door');
@@ -154,7 +173,9 @@ function main() {
         const certs = {};
         for (const name of Object.keys(SITES)) {
             try { certs[name] = readPem(fs.readFileSync(fileOf(name), 'utf8'), name); }
-            catch (_) { certs[name] = await fetchCert(name); }
+            catch (_) {
+                if (name === FIRST) certs[name] = await fetchCert(name);   // the others get theirs from refresh(), below
+            }
         }
         const door = createFrontDoor({ sites: SITES, certs, log });
         door.server.on('error', (e) => { log(`[front-door] ${e.message}`); process.exit(1); });
@@ -169,7 +190,7 @@ function main() {
                     const pem = await fetchCert(name);
                     door.setCert(name, pem);
                     log(`[front-door] ${name}: certificate good until ${pem.until.toDateString()}`);
-                } catch (e) { log(`[front-door] ${name}: certificate not refreshed (${e.message}), the one in use goes on`); }
+                } catch (e) { log(`[front-door] ${name}: certificate not refreshed (${e.message})${door.hasCert(name) ? ', the one in use goes on' : ': not served yet'}`); }
             }
         };
         refresh();
@@ -178,4 +199,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { createFrontDoor, createPlainDoor, readPem, allowed };
+module.exports = { createFrontDoor, createPlainDoor, readPem, readSites, allowed };

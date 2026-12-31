@@ -15,6 +15,21 @@ should definitely bring it here since double IPs are not a concern anymore".
 What still involves greencloud: the tailnet's names (dnsmasq), and the certificate's renewal, because the public name points
 there. The front door fetches the certificate over ssh once a day; when greencloud does not answer, the one on disk goes on.
 
+## Another program of this PC behind the same door
+
+For a page of this PC whose name still points at greencloud, where every byte goes there and back:
+
+1. `.env`: `VW_FRONT_SITES=<name>=<address>:<port>` (several: commas). The address is the one the program listens on; without it,
+   127.0.0.1. The name needs its own certificate on greencloud (`/etc/letsencrypt/live/<name>`).
+2. Restart the **Home Front Door** runnable (116) when no film is playing. Its log says until when the name's certificate is good.
+   The program itself does not restart.
+3. Check before anyone is sent there, from another tailnet device:
+   `curl --resolve <name>:443:100.71.101.21 https://<name>/ -o /dev/null -w "%{http_code}"`
+4. greencloud, `/etc/dnsmasq.d/vaultwares-tailnet.conf`: the name's `host-record` gets `100.71.101.21`; restart dnsmasq.
+
+Devices then connect straight to this PC, over the home network when they are on it. Back: 4 with `100.73.93.84`.
+The program sees this PC as the caller; the device's address is in `X-Real-IP` and `X-Forwarded-For`.
+
 ## Comet and StremThru, natively on Windows
 
 `E:\VaultWares\comet\native` (administrators only; about 450 MB of memory for both programs):
