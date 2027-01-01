@@ -1,6 +1,7 @@
 // src/debrid/search.js — the releases of a film or an episode, from the debrid gateway (client.js).
 const { ask } = require("./client");
 const { recordResolve, codeOf } = require("../telemetry/debrid-stats");
+const { releaseEpisode, namedEpisode, remember, releaseKey } = require("../release-numbers");
 
 // a magnet for people who want one: the release's name and long-running public trackers
 const PUBLIC_TRACKERS = [
@@ -86,11 +87,29 @@ function registerSearchHandlers(ipcMain) {
             const imdb = await imdbIdFor(tmdbId, mediaType || 'movie');
             // without its number a name alone would bring other titles
             if (!imdb) return { success: false, error: 'No imdb_id available — cannot look for streams.' };
-            const found = await ask('/v1/search', {
-                tag: 'streaming', kind: series ? 'series' : 'movie', imdb, title,
-                ...(series && { season: Number(season) || 1, episode: Number(episode) || 1 }),
-            }, 45000);
-            const torrents = found.releases.map(asSource);
+            const own = { season: Number(season) || 1, episode: Number(episode) || 1 };
+            const look = async (numbers) => (await ask('/v1/search', {
+                tag: 'streaming', kind: series ? 'series' : 'movie', imdb, title, ...(series && numbers),
+            }, 45000)).releases.map(asSource);
+            const want = series ? await releaseEpisode(tmdbId, own.season, own.episode) : null;
+            const keep = (list, numbers) => {
+                for (const t of list) remember([t.url, releaseKey(t.id, own.season, own.episode)], { ...want, ...numbers });
+                return list;
+            };
+            let torrents;
+            if (!want) torrents = await look(own);
+            else {
+                // numbered as releases are; one that carries another episode's name follows some other order
+                const numbers = { season: want.season, episode: want.episode };
+                console.log(`[Search] S${own.season}E${own.episode} is S${numbers.season}E${numbers.episode} for releases`);
+                torrents = keep((await look(numbers)).filter(t => namedEpisode(t.desc, want) !== 'other'), numbers);
+                // nothing ready: older releases may be named in our own order. Only those that name the episode are taken
+                if (!torrents.some(t => t.cached) && (numbers.season !== own.season || numbers.episode !== own.episode)) {
+                    const have = new Set(torrents.map(t => t.id));
+                    const older = (await look(own).catch(() => [])).filter(t => !have.has(t.id) && namedEpisode(t.desc, want) === 'ours');
+                    torrents.push(...keep(older, own));
+                }
+            }
             try { recordResolve(torrents); } catch (e) { console.warn('[Debrid] statistics:', e.message); }
             console.log(`[Search] ${torrents.length} release(s), ${torrents.filter(t => t.cached).length} ready`);
             if (!torrents.length) return { success: false, error: 'No streams found for this title.' };

@@ -119,7 +119,8 @@ async function playLastSource(requestNum, movieTitle, epLabel, statusText) {
     statusText.innerHTML = `${window.icons ? window.icons.lightning('tab-icon spinner-inline', 'width:13px; height:13px; display:inline-block; vertical-align:middle; color:var(--vwr-violet); margin-right:4px;') : ''} ${window.currentLang === 'fr' ? 'Ouverture de la dernière source' : 'Opening the last source'}:<br><strong>${window.escapeHtml(`${movieTitle}${epLabel}`)}</strong><br><span style="font-size:12px; color:var(--vwr-muted);">${window.escapeHtml(`${src.quality || ''} ${src.desc || ''}`)}</span>`;
     let r = null;
     try {
-        r = await window.electronAPI.streamDebridTorrent({ url: src.url, name: src.name });
+        r = await window.electronAPI.streamDebridTorrent({ url: src.url, name: src.name,
+            ...(m.mediaType === 'tv' && { media: { tmdbId: m.tmdbId, season: m.season, episode: m.episode } }) });
     } catch (_) { r = null; }
     if (requestNum !== _torrentRequestCounter) return true;
     if (!r || !r.success || !r.streamUrl) {

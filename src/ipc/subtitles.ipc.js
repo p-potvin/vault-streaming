@@ -481,8 +481,10 @@ function registerSubtitlesIpc(ipcMain, _settingsPath, loadSettings) {
         if (!apiKey && !backupSubtitles.hasKey()) return { success: false, error: 'No subtitles API key configured (Settings).' };
         try {
             const isTv = p.mediaType === 'tv';
-            const season = isTv ? p.season : null;
-            const episode = isTv ? p.episode : null;
+            // by number, subtitle files follow the releases' order (src/release-numbers.js)
+            const numbers = isTv ? await require('../release-numbers').releaseEpisode(p.tmdbId, p.season, p.episode) : null;
+            const season = isTv ? (numbers || p).season : null;
+            const episode = isTv ? (numbers || p).episode : null;
             if (apiKey && isTv && p.tmdbId && p.season != null && p.episode != null) {
                 const epImdbId = await episodeImdbIdIfLocked(p.tmdbId, p.season, p.episode);
                 if (epImdbId) {

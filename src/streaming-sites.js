@@ -12,7 +12,11 @@ function sitesFor({ mediaType, tmdbId, season, episode } = {}, list = process.en
 }
 
 function registerStreamingSites(ipcMain) {
-    ipcMain.handle('streaming-sites', async (_e, title) => sitesFor(title));
+    ipcMain.handle('streaming-sites', async (_e, title = {}) => {
+        // the sites number episodes as releases do
+        const n = title && title.mediaType === 'tv' ? await require('./release-numbers').releaseEpisode(title.tmdbId, title.season || 1, title.episode || 1) : null;
+        return sitesFor(n ? { ...title, season: n.season, episode: n.episode } : title);
+    });
 }
 
 module.exports = { sitesFor, registerStreamingSites };
