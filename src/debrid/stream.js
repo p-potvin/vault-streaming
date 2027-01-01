@@ -3,6 +3,7 @@
 const { fetchWithTimeout, ask, watchRoute, oldLink, configured } = require("./client");
 const { recordSelection, recordOutcome } = require("../telemetry/debrid-stats");
 const { asSource } = require("./search");
+const { releaseEpisode, namedEpisode, recall, releaseKey } = require("../release-numbers");
 
 const PLAY_MS = 75000;          // the gateway gives up a play after 60 s
 
@@ -29,6 +30,16 @@ async function lacksLanguage(url, lang) {
         return spoken.length > 0 && !spoken.some(l => l === want || l === 'und' || l === 'multi');
     } catch (_) { return false; }
 }
+
+/** The season and episode a `watch` address was made for, or null. */
+function watchedEpisode(url) {
+    try {
+        const v = JSON.parse(Buffer.from(watchRoute(url).split('/')[3].split('.')[0], 'base64url').toString('utf8'));
+        return Array.isArray(v) && v[3] != null ? { season: Number(v[3]), episode: Number(v[4]) } : null;
+    } catch (_) { return null; }
+}
+
+const ANOTHER_EPISODE = { success: false, reason: 'no-episode', notCached: true, error: 'This release plays another episode. Trying the next source.' };
 
 /** What a source answers: { r, url } (the gateway's play, and the address to hand out). */
 async function open(url) {
@@ -59,16 +70,26 @@ function registerStreamHandlers(ipcMain) {
 
     // `lang`: the audio wanted. A source that opens without it answers { success: false, wrongLanguage: true } with its
     // streamUrl: the flow keeps it aside and looks at the next one (js/streaming/stream-flow.js).
-    ipcMain.handle('debrid-stream-torrent', async (event, { url, name, lang } = {}) => {
+    // `media` ({ tmdbId, season, episode }): what a source saved in the watch history is opened for. In a series with an order of
+    // its own, one saved for another number must name the episode to be played (src/release-numbers.js).
+    ipcMain.handle('debrid-stream-torrent', async (event, { url, name, lang, media } = {}) => {
         if (!url) return { success: false, notCached: true, error: 'This source has no link. Pick another one.' };
-        const key = `${url}|${lang || ''}`;
+        const key = [url, lang || '', media ? `${media.tmdbId}:${media.season}:${media.episode}` : ''].join('|');
         if (!opening.has(key)) opening.set(key, (async () => {
             try {
+                const want = recall(url) || (media && await releaseEpisode(media.tmdbId, media.season, media.episode));
+                const made = want && (watchedEpisode(url) || oldLink(url));
+                const doubtful = made && made.season != null && !recall(url) && (made.season !== want.season || made.episode !== want.episode);
                 const { r, url: streamUrl } = await open(url);
                 if (r.state !== 'ready' || !streamUrl) {
                     recordOutcome(name, r.reason === 'not-ready' ? 'placeholder' : 'failed');
                     console.warn(`[Debrid] does not play (${r.reason || r.state}): ${String(name || '').slice(0, 80)}`);
                     return failure(r);
+                }
+                const named = namedEpisode(r.name, want);
+                if (named === 'other' || (doubtful && named !== 'ours')) {
+                    console.warn(`[Debrid] another episode: ${String(r.name).slice(0, 100)}`);
+                    return { ...ANOTHER_EPISODE };
                 }
                 const got = { streamUrl, filename: r.name, service: r.service, sourceUrl: streamUrl };
                 if (lang && await lacksLanguage(streamUrl, lang)) {
@@ -91,7 +112,12 @@ function registerStreamHandlers(ipcMain) {
     ipcMain.handle('backup-debrid-stream', async (event, { magnet, hash, name, season, episode, torrentId, releases, download = true } = {}) => {
         if (!configured()) return { success: false, notConfigured: true, error: 'The debrid gateway is not set up' };
         try {
-            const want = { season: season ?? null, episode: episode ?? null };
+            // numbered as in the search that found these releases
+            const before = torrentId && played.get(torrentId);
+            const numbersOf = id => recall(releaseKey(id, season, episode));
+            const known = [before && before.id, ...(releases || []), hash].filter(Boolean).map(numbersOf).find(Boolean) || null;
+            const want = known ? { season: known.season, episode: known.episode } : { season: season ?? null, episode: episode ?? null };
+            if (known) releases = (releases || []).filter(id => { const n = numbersOf(id); return n && n.season === want.season && n.episode === want.episode; });
             let r;
             const job = torrentId ? await ask(`/v1/jobs/${encodeURIComponent(torrentId)}`).catch(e => { if (e.reason === 'not-found') return null; throw e; }) : null;
             if (job && job.state !== 'ready') r = job.state === 'downloading' ? { state: 'downloading', job } : { state: 'failed', reason: job.reason, message: job.message };
@@ -108,6 +134,7 @@ function registerStreamHandlers(ipcMain) {
                     error: `The debrid service is downloading this release (${Math.round(r.job.progress || 0)} %)` };
             }
             if (r.state !== 'ready') return { success: false, ended: true, error: failure(r).error };
+            if (namedEpisode(r.name, known) === 'other') return { success: false, ended: true, error: ANOTHER_EPISODE.error };
             recordSelection(r.service);
             recordOutcome(r.service, 'played');
             return { success: true, provider: 'deepbrid', service: r.service, streamUrl: source.url, filename: r.name, filesize: r.size, source };

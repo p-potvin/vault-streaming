@@ -30,7 +30,7 @@
             .catch(() => null);
         const src = prog && prog.lastSource;
         if (!src || !src.url || prog.season !== season || prog.episode !== episode) return null;
-        const r = await window.electronAPI.streamDebridTorrent({ url: src.url, name: src.name }).catch(() => null);
+        const r = await window.electronAPI.streamDebridTorrent({ url: src.url, name: src.name, media: { tmdbId: show.tmdbId, season, episode } }).catch(() => null);
         if (!r || !r.success || !r.streamUrl || r.placeholder) return null;
         const t = { ...src, url: r.sourceUrl || src.url, isDebridCached: true, cached: true, fit: 'exact', type: `⚡ ${src.name || ''}`, seeds: '—', peers: '—' };
         return { streamUrl: r.streamUrl, source: t, list: [t] };
