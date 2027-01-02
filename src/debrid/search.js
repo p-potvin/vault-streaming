@@ -77,48 +77,141 @@ async function imdbIdFor(tmdbId, mediaType = 'movie') {
     }
 }
 
+const within = (promise, ms) => Promise.race([promise, new Promise(r => setTimeout(r, ms, null))]);
+const titleCache = new Map();   // "<category>:<id>:<language>" -> the title
+
+/** The title in a language, from the catalog; null when it is not known in a few seconds. */
+async function titleIn(tmdbId, series, language) {
+    const category = series ? 'tv' : 'movie';
+    const key = `${category}:${tmdbId}:${language}`;
+    if (titleCache.has(key)) return titleCache.get(key);
+    try {
+        const r = await within(require('../catalog').readThroughDetails(tmdbId, category, language), 4000);
+        const title = String((r && r.data && (series ? r.data.name || r.data.title : r.data.title || r.data.name)) || '').trim();
+        if (title) titleCache.set(key, title);
+        return title || null;
+    } catch (_) { return null; }
+}
+
+/**
+ * The titles to search by (operator, Fri 01 Jan 2027): releases carry the English one, whatever language the app is shown
+ * in; French audio comes in MULTI releases, named in English, and in French ones, so both titles are searched for it.
+ */
+async function searchTitles(given, tmdbId, series, lang) {
+    const french = lang === 'fr';
+    const [en, fr] = tmdbId ? await Promise.all([titleIn(tmdbId, series, 'en-US'), french ? titleIn(tmdbId, series, 'fr-FR') : null]) : [];
+    const title = en || given;
+    // the title as the app shows it first: the French one of Canada and the one of France are not always the same
+    const seen = new Set([title.toLowerCase()]);
+    const aliases = (french ? [given, fr] : []).filter(t => t && !seen.has(t.toLowerCase()) && seen.add(t.toLowerCase()));
+    return { title, aliases };
+}
+
+/**
+ * Whether what has landed so far will do for an app that gets its list in one piece (the iPhone, iPad and TV apps): several
+ * ready releases in the language, full HD among them. The slower indexes go on at the gateway: asking again gives the rest.
+ */
+function enough(list, lang, sinceMs) {
+    const ready = list.filter(t => t.cached && t.url && t.fit !== 'other' && (lang === 'fr'
+        ? t.languages.some(l => l === 'fr' || l === 'multi') : !t.languages.length || t.languages.some(l => l === lang || l === 'multi')));
+    const sharp = ready.filter(t => /^(1080|2160)p$/.test(t.quality));
+    return (sinceMs >= 1500 && ready.length >= 8 && sharp.length >= 3) || (sinceMs >= 5000 && sharp.length >= 1);
+}
+
+let offered = () => true;       // the web server's ceiling on sources (web/source-limits.js); the desktop app has none
+const offerOnly = (allows) => { offered = allows; };
+const PART_MS = 500;            // a growing list is sent on this often at most
+
 function registerSearchHandlers(ipcMain) {
+    // `progress`: an id of the caller's; the list so far is pushed to it ("search-torrents-progress") while it grows.
+    // `all`: the caller waits for everything. Neither: the answer comes as soon as there is enough to play from.
     ipcMain.handle('search-torrents', async (event, arg) => {
+        const t0 = Date.now();
         try {
             const opts = typeof arg === 'string' ? { movieTitle: arg } : (arg || {});
-            const { movieTitle = '', tmdbId, mediaType, season, episode } = opts;
+            const { movieTitle = '', tmdbId, mediaType, season, episode, progress = null, all = false } = opts;
+            const lang = ['en', 'fr', 'multi'].includes(opts.lang) ? opts.lang : 'en';
             const series = mediaType === 'tv' || mediaType === 'series';
             const title = String(movieTitle).trim();
-            const imdb = await imdbIdFor(tmdbId, mediaType || 'movie');
+            const own = { season: Number(season) || 1, episode: Number(episode) || 1 };
+            const [imdb, titles, want] = await Promise.all([imdbIdFor(tmdbId, mediaType || 'movie'), searchTitles(title, tmdbId, series, lang),
+                series ? releaseEpisode(tmdbId, own.season, own.episode) : null]);
             // without its number a name alone would bring other titles
             if (!imdb) return { success: false, error: 'No imdb_id available — cannot look for streams.' };
-            const own = { season: Number(season) || 1, episode: Number(episode) || 1 };
-            const look = async (numbers) => (await ask('/v1/search', {
-                tag: 'streaming', kind: series ? 'series' : 'movie', imdb, title, ...(series && numbers),
-            }, 45000)).releases.map(asSource);
-            const want = series ? await releaseEpisode(tmdbId, own.season, own.episode) : null;
+            const label = `"${[titles.title, ...titles.aliases].join('" / "')}"${series ? ` S${own.season}E${own.episode}` : ''} (${lang})`;
+            console.log(`[Search] ${label}: asked`);
+
+            let firstAt = 0;        // when the first release landed
+            let early = false;
+            let pushed = 0, later = null, over = false;
+            const push = (list) => {
+                if (!progress || over) return;
+                clearTimeout(later);
+                const wait = pushed + PART_MS - Date.now();
+                if (wait > 0) { later = setTimeout(push, wait, list); return; }
+                pushed = Date.now();
+                try { event.sender.send('search-torrents-progress', { id: progress, title, torrents: list.filter(offered) }); } catch (_) { /* the window is gone */ }
+            };
+
+            /** One search; `part(list)` makes the list to show of what has landed. */
+            const look = async (numbers, part) => {
+                const stop = new AbortController();
+                let latest = null;
+                let timer = null;
+                const landed = (r) => {
+                    latest = part((r.releases || []).map(asSource));
+                    if (latest.length && !firstAt) {
+                        firstAt = Date.now();
+                        console.log(`[Search] ${label}: first ${latest.length} after ${((firstAt - t0) / 1000).toFixed(1)} s`);
+                    }
+                    if (latest.length) push(latest);
+                };
+                const soon = progress || all ? new Promise(() => {}) : new Promise((done) => {
+                    timer = setInterval(() => { if (latest && enough(latest.filter(offered), lang, Date.now() - firstAt)) { early = true; done(latest); } }, 200);
+                });
+                try {
+                    const whole = ask('/v1/search', {
+                        tag: 'streaming', kind: series ? 'series' : 'movie', imdb, title: titles.title, ...(titles.aliases.length && { aliases: titles.aliases }), ...(series && numbers),
+                    }, 45000, { onUpdate: landed, signal: stop.signal }).then(r => part(r.releases.map(asSource)), (e) => {
+                        if (!early && latest && latest.length) { console.warn(`[Search] ${label}: ${e.message} What had landed is used.`); return latest; }
+                        throw e;
+                    });
+                    whole.catch(() => {});      // given up below
+                    return await Promise.race([whole, soon]);
+                } finally {
+                    clearInterval(timer);
+                    if (early) stop.abort();
+                }
+            };
             const keep = (list, numbers) => {
                 for (const t of list) remember([t.url, releaseKey(t.id, own.season, own.episode)], { ...want, ...numbers });
                 return list;
             };
             let torrents;
-            if (!want) torrents = await look(own);
+            if (!want) torrents = await look(own, list => list);
             else {
                 // numbered as releases are; one that carries another episode's name follows some other order
                 const numbers = { season: want.season, episode: want.episode };
                 console.log(`[Search] S${own.season}E${own.episode} is S${numbers.season}E${numbers.episode} for releases`);
-                torrents = keep((await look(numbers)).filter(t => namedEpisode(t.desc, want) !== 'other'), numbers);
+                torrents = await look(numbers, list => keep(list.filter(t => namedEpisode(t.desc, want) !== 'other'), numbers));
                 // nothing ready: older releases may be named in our own order. Only those that name the episode are taken
                 if (!torrents.some(t => t.cached) && (numbers.season !== own.season || numbers.episode !== own.episode)) {
-                    const have = new Set(torrents.map(t => t.id));
-                    const older = (await look(own).catch(() => [])).filter(t => !have.has(t.id) && namedEpisode(t.desc, want) === 'ours');
-                    torrents.push(...keep(older, own));
+                    const first = torrents;
+                    const have = new Set(first.map(t => t.id));
+                    torrents = await look(own, list => [...first, ...keep(list.filter(t => !have.has(t.id) && namedEpisode(t.desc, want) === 'ours'), own)]).catch(() => first);
                 }
             }
+            over = true;
+            clearTimeout(later);
             try { recordResolve(torrents); } catch (e) { console.warn('[Debrid] statistics:', e.message); }
-            console.log(`[Search] ${torrents.length} release(s), ${torrents.filter(t => t.cached).length} ready`);
+            console.log(`[Search] ${label}: ${torrents.length} release(s), ${torrents.filter(t => t.cached).length} ready, in ${((Date.now() - t0) / 1000).toFixed(1)} s${early ? ' (enough to play from; the gateway goes on)' : ''}`);
             if (!torrents.length) return { success: false, error: 'No streams found for this title.' };
-            return { success: true, title, torrents };
+            return { success: true, title, torrents, ...(early && { partial: true }) };
         } catch (e) {
-            console.error('[Search] failed:', e.message);
+            console.error(`[Search] failed after ${((Date.now() - t0) / 1000).toFixed(1)} s:`, e.message);
             return { success: false, error: e.message };
         }
     });
 }
 
-module.exports = { registerSearchHandlers, imdbIdFor, magnetOf, asSource, PUBLIC_TRACKERS };
+module.exports = { registerSearchHandlers, offerOnly, imdbIdFor, magnetOf, asSource, enough, searchTitles, PUBLIC_TRACKERS };

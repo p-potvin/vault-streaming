@@ -289,6 +289,22 @@
   gap: 10px;
 }
 
+/* a source: a card of three lines, its name in full. (.ctrl-btn-sm is a 36 px player button: it cut them to one) */
+#stream-torrents-list > .ctrl-btn-sm {
+  height: auto;
+  flex: none;
+  align-items: stretch;
+  padding: 10px 12px !important;
+  background: var(--vwr-surface) !important;
+  border: 1px solid var(--vwr-line) !important;
+  line-height: 1.35;
+}
+#stream-torrents-list > .ctrl-btn-sm:hover,
+#stream-torrents-list > .ctrl-btn-sm:focus-visible {
+  background: var(--vwr-violet-soft) !important;
+  border-color: var(--vwr-violet) !important;
+}
+
 /* ===== A title's page (its frame and wide layout: css/pages.css) ===== */
 .streaming-details-layout {
   display: flex;

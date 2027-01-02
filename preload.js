@@ -96,6 +96,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   peopleSearch: (data) => ipcRenderer.invoke('people-search', data),
   peopleFollowedNews: (data) => ipcRenderer.invoke('people-followed-news', data),
   searchTorrents: (movieTitle) => ipcRenderer.invoke('search-torrents', movieTitle),
+  onSearchProgress: (cb) => ipcRenderer.on('search-torrents-progress', (_, data) => cb(data)),
   streamDebridTorrent: (data) => ipcRenderer.invoke('debrid-stream-torrent', data),
   // nothing ready: a debrid service fetches a release, and says how far it is (src/debrid/stream.js)
   streamingSites: (title) => ipcRenderer.invoke('streaming-sites', title),
