@@ -5,6 +5,32 @@
 
 let _torrentRequestCounter = 0;
 
+// Results are shown as they land, the quick sources first (operator, Fri 01 Jan 2027: as qBittorrent's search does). The
+// search pushes the list so far under the id it was asked with.
+const _searchParts = new Map();      // id -> what takes the list so far
+let _searchNo = 0;
+if (window.electronAPI && window.electronAPI.onSearchProgress) {
+    window.electronAPI.onSearchProgress((p) => { const take = p && _searchParts.get(p.id); if (take) take(p); });
+}
+function searchSources(query, onPart) {
+    const id = `s${++_searchNo}-${Math.random().toString(36).slice(2)}`;
+    _searchParts.set(id, onPart);
+    return window.electronAPI.searchTorrents({ ...query, lang: getPreferredLang(), progress: id }).finally(() => _searchParts.delete(id));
+}
+const AUTO_PICK_AFTER_MS = 1500;     // from the first results: the quick sources have all answered by then
+
+/** Whether one of the sources found so far is what the viewer asked for: ready, in the quality and the language wanted. */
+function goodToStart(ranked) {
+    const lang = getPreferredLang();
+    const height = (t) => Number((String(t.quality || '').match(/(\d{3,4})p/) || [])[1]) || 0;
+    const wanted = Math.min(1080, parseInt(getPreferredQuality(), 10) || 1080);
+    const rejected = window.isRejectedForAutoPlay || (() => false);
+    return ranked.some((t) => {
+        const may = window.mayHaveLanguage(t, lang);
+        return t.cached && t.url && !rejected(t) && t.fit !== 'other' && height(t) >= wanted && (lang === 'fr' ? may === true : may !== false);
+    });
+}
+
 /**
  * "Other sources" (the player's quality menu): every source of the active title, listed at once for the viewer to
  * pick (operator, Tue 08 Dec 2026: no automatic pick first). `{ auto: true }`: search and play the best one as a
@@ -36,7 +62,8 @@ window.switchStreamQuality = async function (label) {
     let sources = window.sourcesOfQuality(list, label, window.qualityLabelOf);
     if (!sources.length && list.length < 2) {
         const res = await window.electronAPI.searchTorrents({ movieTitle: media.title, tmdbId: media.tmdbId,
-            mediaType: media.mediaType, season: media.season || 1, episode: media.episode || 1 }).catch(() => null);
+            mediaType: media.mediaType, season: media.season || 1, episode: media.episode || 1,
+            all: true, lang: getPreferredLang() }).catch(() => null);
         if (stopped()) return false;
         const found = res && res.success && Array.isArray(res.torrents) ? res.torrents : [];
         if (found.length) {
@@ -85,6 +112,106 @@ function langGroups(t) {
     if (langs.includes('multi') || /\b(multi|dual)\b/.test(text)) g.add('multi');
     if (langs.includes('en') || (!langs.length && !g.size)) g.add('en');     // untagged: English, as most are
     return [...g];
+}
+
+/** One source of the list. */
+function sourceButton(t, title, { isBest, isPlaying }) {
+    const btn = document.createElement('button');
+    btn.className = 'ctrl-btn-sm';
+    btn.style.cssText = 'background:var(--vwr-surface); border:1px solid var(--vwr-line); border-radius:var(--vwr-radius-control); padding:12px; color:var(--vwr-text); font-family:var(--vwr-font-text); text-align:left; cursor:pointer; display:flex; flex-direction:column; gap:4px; transition:all 0.2s; width:100%; position:relative;';
+
+    btn.dataset.langs = langGroups(t).join(' ');
+    btn.innerHTML = `
+        ${isBest ? `<span style="position:absolute; top:6px; right:8px; background:var(--vs-act); color:var(--vwr-on-violet); font-size:12px; font-weight:600; padding:2px 6px; border-radius:var(--vwr-radius-control); font-family:var(--vwr-font-text);">${window.escapeHtml(tr('srcBestMatch', 'Best match'))}</span>` : ''}
+        ${isPlaying ? `<span class="src-playing">● ${window.escapeHtml(tr('srcNowPlaying', 'Now playing'))}</span>` : ''}
+        <div style="display:flex; justify-content:space-between; align-items:center; width:100%; padding-right:${isBest || isPlaying ? '96px' : '0'};">
+            <strong style="color:var(--vwr-violet); font-family:var(--vwr-font-text); font-size:12px; display:inline-flex; align-items:center; gap:6px;">
+                ${t.hash ? `<span title="Torrent" style="display:inline-flex; align-items:center; gap:4px; background:var(--vwr-violet-soft); color:var(--vwr-info); font-size:12px; font-weight:600; padding:2px 5px; border-radius:var(--vwr-radius-control); font-family:var(--vwr-font-text); border:1px solid var(--vwr-violet);">${window.icons.share('', 'width:14px;height:14px;')} P2P</span>` : ''}
+                ${window.escapeHtml(t.quality)} ${langBadges(t)}
+                <span style="color:var(--vwr-muted); font-weight:400; font-size:12px;">(${window.escapeHtml(t.type.substring(0, 30).toUpperCase())})</span>
+            </strong>
+            <span style="font-size:12px; color:var(--vwr-muted); font-weight:600; display:inline-flex; align-items:center; gap:3.5px;">${window.icons ? window.icons.folder('', 'width:10px; height:10px; display:inline-block; vertical-align:middle;') : ''} ${window.escapeHtml(t.size)}</span>
+        </div>
+        <div style="font-size:12px; color:var(--vwr-text); text-align:left; margin:2px 0; font-weight:500; font-family:var(--vwr-font-text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:100%;">${window.escapeHtml(t.desc || '')}</div>
+        <div style="display:flex; gap:15px; font-size:12px; color:var(--vwr-muted); margin-top:2px;">
+            <span style="display:inline-flex; align-items:center; gap:4.5px;"><span style="display:inline-block; width:5.5px; height:5.5px; border-radius:50%; background:var(--vwr-success); box-shadow: 0 0 5px var(--vwr-success);"></span> Seeds: ${t.seeds}</span>
+            <span style="display:inline-flex; align-items:center; gap:4.5px;"><span style="display:inline-block; width:5.5px; height:5.5px; border-radius:50%; background:var(--vwr-danger); box-shadow: 0 0 5px var(--vwr-danger);"></span> Peers: ${t.peers}</span>
+        </div>`;
+
+    btn.addEventListener('mouseenter', () => {
+        btn.style.borderColor = 'var(--vwr-violet)';
+        btn.style.background = 'var(--vwr-violet-soft)';
+    });
+    btn.addEventListener('mouseleave', () => {
+        btn.style.borderColor = 'var(--vwr-line)';
+        btn.style.background = 'var(--vwr-surface)';
+    });
+
+    btn.addEventListener('click', () => window.startDebridFlow(t, title, { manual: true }));
+    return btn;
+}
+
+/**
+ * The list of sources, drawn again each time it grows: what was there stays the same element (only its place may change),
+ * the language filter stays picked, and what the viewer points at, or has scrolled to, stays where it is on the screen.
+ */
+function renderSourceList(box, ranked, { title, epLabel, playingHash, searching }) {
+    const state = box.firstChild && box._sources ? box._sources : (box._sources = { buttons: new Map(), lang: 'all' });
+    const rows = () => [...box.querySelectorAll('button.ctrl-btn-sm[data-langs]')];
+    const top = box.getBoundingClientRect ? box.getBoundingClientRect().top : 0;
+    const held = rows().find(b => b.matches(':hover, :focus')) || (box.scrollTop > 0 ? rows().find(b => b.getBoundingClientRect().bottom > top) : null);
+    const heldAt = held ? held.getBoundingClientRect().top : 0;
+
+    const header = document.createElement('div');
+    header.style.cssText = 'font-weight:600; font-size:13px; color:var(--vwr-title); margin-bottom:6px; font-family:var(--vwr-font-text); display:flex; justify-content:space-between; align-items:center;';
+    header.innerHTML = `
+        <span>${window.escapeHtml(tr('srcAvailableFor', 'Available streams for'))} "<em>${window.escapeHtml(title)}${epLabel}</em>"</span>
+        <span role="status" style="font-size:12px; color:var(--vwr-muted); font-weight:500;">
+            ${searching ? `${window.escapeHtml(tr('srcFound', '{n} found').replace('{n}', String(ranked.length)))} · ${window.escapeHtml(tr('srcStill', 'Still searching…'))}`
+        : `${window.escapeHtml(tr('srcRanked', 'Ranked'))}: ${getPreferredQuality()} · ${getPreferredLang().toUpperCase()}`}
+        </span>`;
+    const parts = [header];
+
+    // Language filter (what the names say): French releases were in the list but could not be told apart
+    const counts = { fr: 0, en: 0, multi: 0 };
+    for (const t of ranked) for (const k of langGroups(t)) counts[k]++;
+    const filters = [['all', tr('srcLangAll', 'All'), ranked.length], ['fr', tr('srcLangFr', 'French'), counts.fr],
+        ['en', tr('srcLangEn', 'English'), counts.en], ['multi', tr('srcLangMulti', 'Multi'), counts.multi]]
+        .filter(([k, , n]) => k === 'all' || n > 0);
+    if (!filters.some(([k]) => k === state.lang)) state.lang = 'all';
+    const shown = (b) => { b.style.display = state.lang === 'all' || b.dataset.langs.split(' ').includes(state.lang) ? 'flex' : 'none'; };
+    if (filters.length > 2) {
+        const bar = document.createElement('div');
+        bar.className = 'src-filter';
+        bar.setAttribute('role', 'group');
+        bar.innerHTML = filters.map(([k, label, n]) => `<button type="button" class="src-filter-chip${k === state.lang ? ' active' : ''}" data-lang="${k}" aria-pressed="${k === state.lang}">${window.escapeHtml(label)} <span>${n}</span></button>`).join('');
+        bar.addEventListener('click', (e) => {
+            const chip = e.target.closest('.src-filter-chip');
+            if (!chip) return;
+            e.stopPropagation();
+            bar.querySelectorAll('.src-filter-chip').forEach(c => { const on = c === chip; c.classList.toggle('active', on); c.setAttribute('aria-pressed', String(on)); });
+            state.lang = chip.dataset.lang;
+            rows().forEach(shown);
+        });
+        parts.push(bar);
+    }
+
+    const buttons = new Map();
+    ranked.forEach((t, idx) => {
+        // (the source playing, when "Other sources" was asked from the player)
+        const isPlaying = !!(playingHash && t.hash && t.hash === playingHash);
+        const isBest = idx === 0 && !isPlaying;
+        const key = t.id || t.url || `${t.desc}|${t.size}`;
+        const look = [isBest, isPlaying, t.type, t.seeds, t.size, t.url].join('|');
+        let b = state.buttons.get(key);
+        if (!b || b._look !== look) { b = sourceButton(t, title, { isBest, isPlaying }); b._look = look; }
+        shown(b);
+        buttons.set(key, b);
+        parts.push(b);
+    });
+    state.buttons = buttons;
+    box.replaceChildren(...parts);
+    if (held && held.isConnected) box.scrollTop += held.getBoundingClientRect().top - heldAt;
 }
 
 /** Stop the running stream request: the search / auto-pick (request counter) and the source tries (flow id). Used
@@ -157,6 +284,7 @@ window.triggerStream = async function(movieTitle, tmdbId = null, mediaType = 'mo
 
     // a source tried for the previous request must not open under this one (startDebridFlow checks its flow id)
     window.activeStreamFlowId = null;
+    window._sourceSearch = null;
     window._rdDialogJustOpened = true;
     setTimeout(() => { window._rdDialogJustOpened = false; }, 100);
 
@@ -267,139 +395,91 @@ window.triggerStream = async function(movieTitle, tmdbId = null, mediaType = 'mo
         if (!(meta && meta.skipLastSource) && await playLastSource(currentRequestNum, movieTitle, epLabel, statusText)) return;
         if (currentRequestNum !== _torrentRequestCounter) return;
 
-        let torrents = [];
-        let title = movieTitle;
+        const title = movieTitle;
+        const manual = !!(meta && meta.manual);
+        const listOf = (r) => (r && r.torrents || []).map(t => ({ ...t, isDebridCached: !!t.cached }));   // `cached`: a debrid service has it ready
+        const playingHash = keepPlaying && prevMedia.lastSource && prevMedia.lastSource.hash;
+        const current = () => currentRequestNum === _torrentRequestCounter;
+        const picked = () => !!window.activeStreamFlowId;       // a source was clicked in the list while it was still growing
+        let choosing = manual;
+        let firstAt = 0;
+        let opened = false;      // the list was put on the screen once: hiding it again is the viewer's choice
+        let ranked = [];
+        const openList = () => {
+            opened = true;
+            if (chooseManuallyBtn) chooseManuallyBtn.style.display = 'none';
+            loadingStatus.style.display = 'none';
+            torrentsList.style.display = 'flex';
+        };
+        // the viewer picks: the automatic pick stops, the search goes on and the list fills (also loading-card.js)
+        window.openGrowingSources = () => {
+            if (!current() || !window._sourceSearch || !ranked.length) return false;
+            choosing = true;
+            window.activeStreamFlowId = null;
+            openList();
+            return true;
+        };
+        const show = (found, searching) => {
+            if (!found.length || !current()) return;
+            firstAt = firstAt || Date.now();
+            // Listed in the order they will be tried (so "Best Match" is what plays first), then the entries auto-play
+            // skips (no link, CAM/3D, other episode).
+            const scored = rankTorrents(found);
+            const autoQueue = window.buildPlayQueue(scored, { max: Infinity });
+            ranked = [...autoQueue, ...scored.filter(t => !autoQueue.includes(t))];
+            window.currentTorrentList = ranked;
+            window.currentMovieTitle = title;
+            renderSourceList(torrentsList, ranked, { title, epLabel, playingHash, searching });
+            if (picked()) return;
+            if (choosing) {
+                if (!opened) openList();
+            } else if (searching && chooseManuallyBtn) {
+                // the list can be looked through at once; it goes on filling
+                chooseManuallyBtn.style.display = 'block';
+                chooseManuallyBtn.onclick = () => window.openGrowingSources();
+            }
+        };
 
-        const torrentResponse = await window.electronAPI.searchTorrents({
-            movieTitle,
-            tmdbId,
-            mediaType,
-            season: season || 1,
-            episode: episode || 1
-        });
-        if (torrentResponse && torrentResponse.success && torrentResponse.torrents) {
-            torrents = torrentResponse.torrents.map(t => ({ ...t, isDebridCached: !!t.cached }));   // `cached`: a debrid service has it ready
-            title = torrentResponse.title || movieTitle;
+        let over = false;
+        const search = searchSources({ movieTitle, tmdbId, mediaType, season: season || 1, episode: episode || 1 }, p => show(listOf(p), true))
+            .then(r => show(r && r.success ? listOf(r) : ranked, false), (e) => { console.warn('[streaming] search failed:', e.message); show(ranked, false); throw e; })
+            .finally(() => { over = true; if (window._sourceSearch === search) window._sourceSearch = null; });
+        window._sourceSearch = search;
+        search.catch(() => {});
+        // to play: not before the quick sources have answered, not after a good one is there
+        while (!over && !(!choosing && firstAt && Date.now() - firstAt >= AUTO_PICK_AFTER_MS && goodToStart(ranked))) {
+            await Promise.race([search.catch(() => {}), new Promise(r => setTimeout(r, 200))]);
+            if (!current() || picked()) break;
         }
+        if (over && !ranked.length) await search;      // it failed: the error is shown below
 
         // Cancel output if a different movie was opened in the meantime
-        if (currentRequestNum !== _torrentRequestCounter) {
+        if (!current()) {
             console.log(`[streaming] Cancelled outdated search results for: ${movieTitle}`);
             return;
         }
+        if (picked()) return;
 
-        if (torrents.length === 0) {
-            if (!(meta && meta.manual) && await playOnSite(window.activeStreamingMedia, movieTitle)) return;
+        if (!ranked.length) {
+            if (!manual && await playOnSite(window.activeStreamingMedia, movieTitle)) return;
             loadingStatus.querySelector('.spinner').style.display = 'none';
             statusText.innerHTML = `${window.icons ? window.icons.close('tab-icon', 'width:13px; height:13px; display:inline-block; vertical-align:middle; margin-right:4px; stroke:var(--vwr-danger);') : ''} ${window.escapeHtml(tr('statusNoSources', 'No media sources found for:'))}<br><strong>${window.escapeHtml(movieTitle)}${epLabel}</strong>.`;
             return;
         }
 
-        // ── Rank by the user's quality and language ─────────────────────────────
-        // Listed in the order they will be tried (so "Best Match" is what plays
-        // first), then the entries auto-play skips (no link, CAM/3D, other episode).
-        const scored = rankTorrents(torrents);
-        const autoQueue = window.buildPlayQueue(scored, { max: Infinity });
-        const ranked = [...autoQueue, ...scored.filter(t => !autoQueue.includes(t))];
-        window.currentTorrentList = ranked;
-        window.currentMovieTitle = title;
-
-        // ── Always pre-render the ranked list (hidden) so the "Choose
-        //    Manually" escape hatch in the loading screen has something to
-        //    reveal if the user wants it. We auto-pick the best result by
-        //    default and start the flow immediately. ─────────────────────────
-        torrentsList.style.display = 'none';
-
-        // Header
-        const header = document.createElement('div');
-        header.style.cssText = 'font-weight:600; font-size:13px; color:var(--vwr-title); margin-bottom:6px; font-family:var(--vwr-font-text); display:flex; justify-content:space-between; align-items:center;';
-        header.innerHTML = `
-            <span>${window.escapeHtml(tr('srcAvailableFor', 'Available streams for'))} "<em>${window.escapeHtml(title)}${epLabel}</em>"</span>
-            <span style="font-size:12px; color:var(--vwr-muted); font-weight:500;">
-                ${window.escapeHtml(tr('srcRanked', 'Ranked'))}: ${preferredQuality} · ${preferredLang.toUpperCase()}
-            </span>`;
-        torrentsList.appendChild(header);
-
-        // Language filter (what the names say): French releases were in the list but could not be told apart
-        const groupsOf = new Map(ranked.map(t => [t, langGroups(t)]));
-        const counts = { fr: 0, en: 0, multi: 0 };
-        for (const g of groupsOf.values()) for (const k of g) counts[k]++;
-        const filters = [['all', tr('srcLangAll', 'All'), ranked.length], ['fr', tr('srcLangFr', 'French'), counts.fr],
-            ['en', tr('srcLangEn', 'English'), counts.en], ['multi', tr('srcLangMulti', 'Multi'), counts.multi]]
-            .filter(([k, , n]) => k === 'all' || n > 0);
-        if (filters.length > 2) {
-            const bar = document.createElement('div');
-            bar.className = 'src-filter';
-            bar.setAttribute('role', 'group');
-            bar.innerHTML = filters.map(([k, label, n], i) => `<button type="button" class="src-filter-chip${i === 0 ? ' active' : ''}" data-lang="${k}" aria-pressed="${i === 0}">${window.escapeHtml(label)} <span>${n}</span></button>`).join('');
-            bar.addEventListener('click', (e) => {
-                const chip = e.target.closest('.src-filter-chip');
-                if (!chip) return;
-                e.stopPropagation();
-                bar.querySelectorAll('.src-filter-chip').forEach(c => { const on = c === chip; c.classList.toggle('active', on); c.setAttribute('aria-pressed', String(on)); });
-                const k = chip.dataset.lang;
-                torrentsList.querySelectorAll('button.ctrl-btn-sm[data-langs]').forEach((b) => {
-                    b.style.display = k === 'all' || b.dataset.langs.split(' ').includes(k) ? 'flex' : 'none';
-                });
-            });
-            torrentsList.appendChild(bar);
-        }
-        const playingHash = keepPlaying && prevMedia.lastSource && prevMedia.lastSource.hash;
-
-        ranked.forEach((t, idx) => {
-            const btn = document.createElement('button');
-            btn.className = 'ctrl-btn-sm';
-            btn.style.cssText = 'background:var(--vwr-surface); border:1px solid var(--vwr-line); border-radius:var(--vwr-radius-control); padding:12px; color:var(--vwr-text); font-family:var(--vwr-font-text); text-align:left; cursor:pointer; display:flex; flex-direction:column; gap:4px; transition:all 0.2s; width:100%; position:relative;';
-
-            btn.dataset.langs = groupsOf.get(t).join(' ');
-            const isPlaying = !!(playingHash && t.hash && t.hash === playingHash);
-            // Best match badge on first result (the source playing, when "Other sources" was asked from the player)
-            const isBest = idx === 0 && !isPlaying;
-            btn.innerHTML = `
-                ${isBest ? `<span style="position:absolute; top:6px; right:8px; background:var(--vs-act); color:var(--vwr-on-violet); font-size:12px; font-weight:600; padding:2px 6px; border-radius:var(--vwr-radius-control); font-family:var(--vwr-font-text);">${window.escapeHtml(tr('srcBestMatch', 'Best match'))}</span>` : ''}
-                ${isPlaying ? `<span class="src-playing">● ${window.escapeHtml(tr('srcNowPlaying', 'Now playing'))}</span>` : ''}
-                <div style="display:flex; justify-content:space-between; align-items:center; width:100%; padding-right:${isBest || isPlaying ? '96px' : '0'};">
-                    <strong style="color:var(--vwr-violet); font-family:var(--vwr-font-text); font-size:12px; display:inline-flex; align-items:center; gap:6px;">
-                        ${t.hash ? `<span title="Torrent" style="display:inline-flex; align-items:center; gap:4px; background:var(--vwr-violet-soft); color:var(--vwr-info); font-size:12px; font-weight:600; padding:2px 5px; border-radius:var(--vwr-radius-control); font-family:var(--vwr-font-text); border:1px solid var(--vwr-violet);">${window.icons.share('', 'width:14px;height:14px;')} P2P</span>` : ''}
-                        ${window.escapeHtml(t.quality)} ${langBadges(t)}
-                        <span style="color:var(--vwr-muted); font-weight:400; font-size:12px;">(${window.escapeHtml(t.type.substring(0, 30).toUpperCase())})</span>
-                    </strong>
-                    <span style="font-size:12px; color:var(--vwr-muted); font-weight:600; display:inline-flex; align-items:center; gap:3.5px;">${window.icons ? window.icons.folder('', 'width:10px; height:10px; display:inline-block; vertical-align:middle;') : ''} ${window.escapeHtml(t.size)}</span>
-                </div>
-                <div style="font-size:12px; color:var(--vwr-text); text-align:left; margin:2px 0; font-weight:500; font-family:var(--vwr-font-text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:100%;">${window.escapeHtml(t.desc || '')}</div>
-                <div style="display:flex; gap:15px; font-size:12px; color:var(--vwr-muted); margin-top:2px;">
-                    <span style="display:inline-flex; align-items:center; gap:4.5px;"><span style="display:inline-block; width:5.5px; height:5.5px; border-radius:50%; background:var(--vwr-success); box-shadow: 0 0 5px var(--vwr-success);"></span> Seeds: ${t.seeds}</span>
-                    <span style="display:inline-flex; align-items:center; gap:4.5px;"><span style="display:inline-block; width:5.5px; height:5.5px; border-radius:50%; background:var(--vwr-danger); box-shadow: 0 0 5px var(--vwr-danger);"></span> Peers: ${t.peers}</span>
-                </div>`;
-
-            btn.addEventListener('mouseenter', () => {
-                btn.style.borderColor = 'var(--vwr-violet)';
-                btn.style.background = 'var(--vwr-violet-soft)';
-            });
-            btn.addEventListener('mouseleave', () => {
-                btn.style.borderColor = 'var(--vwr-line)';
-                btn.style.background = 'var(--vwr-surface)';
-            });
-            
-            btn.addEventListener('click', () => window.startDebridFlow(t, title, { manual: true }));
-
-            torrentsList.appendChild(btn);
-        });
-
         // "Other sources": the list is the answer, nothing plays until the viewer picks
-        if (meta && meta.manual) {
+        if (choosing) {
             // the card above the list says the search is over (it read "Querying the stream resolver" until the list was closed)
             statusText.innerHTML = `${window.escapeHtml(tr('srcChooseOne', 'Choose a source'))}<br>${window.escapeHtml(tr('srcFound', '{n} found').replace('{n}', String(torrentsList.querySelectorAll('button.ctrl-btn-sm[data-langs]').length)))} · 100%`;
-            loadingStatus.style.display = 'none';
-            torrentsList.style.display = 'flex';
+            if (!opened) openList();
             return;
         }
 
         // ── Auto-start the best result (filtering out CAM/3D/promo releases) ──
         statusText.innerHTML = `${window.icons ? window.icons.lightning('tab-icon spinner-inline', 'width:13px; height:13px; display:inline-block; vertical-align:middle; color:var(--vwr-violet); margin-right:4px;') : ''} ${window.escapeHtml(tr('statusAutoSelecting', 'Auto-selecting the best {q} stream...').replace('{q}', `${preferredQuality}${preferredLang !== 'en' ? ' ' + preferredLang.toUpperCase() : ''}`))}`;
         await new Promise(r => setTimeout(r, 400));
-        if (currentRequestNum !== _torrentRequestCounter) return;
-        
+        if (!current() || picked() || choosing) return;
+
         const isRejected = window.isRejectedForAutoPlay || (() => false);
         const acceptableStreams = ranked.filter(t => !isRejected(t) && t.fit !== 'other');
 
@@ -490,8 +570,22 @@ window.startDebridFlow = async function(torrent, movieTitle, { manual = false, d
     const nameOf = (t) => `${t.quality || ''} ${t.desc || ''}`;
     const isReady = (t) => !!(t.isDebridCached || t.cached);
 
-    const sources = window.buildPlayQueue(window.currentTorrentList || [], { pick: torrent, max: Infinity });
-    const ready = manual ? sources.slice(0, 1) : sources.filter(isReady);
+    let sources = window.buildPlayQueue(window.currentTorrentList || [], { pick: torrent, max: Infinity });
+    const opened = new Set();
+    /** The next ready source not tried yet; while the search still runs, what it goes on to find counts too. */
+    const nextReady = async () => {
+        for (;;) {
+            const t = (manual ? sources.slice(0, 1) : sources.filter(isReady)).find(x => !opened.has(x.id || x.url));
+            if (t) { opened.add(t.id || t.url); return t; }
+            const search = window._sourceSearch;
+            if (manual || !search) return null;
+            say(fr ? 'Recherche d\'autres sources…' : 'Looking for more sources…');
+            await search.catch(() => {});
+            if (cancelled()) return null;
+            if (window._sourceSearch === search) window._sourceSearch = null;
+            sources = window.buildPlayQueue(window.currentTorrentList || [], { max: Infinity });
+        }
+    };
     const lang = manual || typeof getPreferredLang !== 'function' ? null : getPreferredLang();
 
     let lastError = null;
@@ -504,8 +598,8 @@ window.startDebridFlow = async function(torrent, movieTitle, { manual = false, d
     let downloading = null;  // { torrentId, progress, stalled } while a debrid service fetches a release
 
     try {
-        for (const current of download ? [] : ready) {
-            if (response || tried >= (window.PLAY_QUEUE_MAX || 8)) break;
+        for (let current; !download && !response && (current = await nextReady());) {
+            if (tried >= (window.PLAY_QUEUE_MAX || 8)) break;
             if (Date.now() - started > budgetMs) {
                 console.warn(`[Stream] Time budget spent after ${tried} sources`);
                 break;
@@ -531,6 +625,7 @@ window.startDebridFlow = async function(torrent, movieTitle, { manual = false, d
             lastError = (r && r.error) || 'Unknown error';
             console.warn(`[Stream] Source ${tried} failed (${lastError}), trying next`);
         }
+        if (cancelled()) return;
         response = response || spare;
 
         // Nothing marked ready played: the gateway asks every service for the likeliest others, and has the best one fetched

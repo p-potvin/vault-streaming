@@ -1,0 +1,125 @@
+// tests/test_hls_external_devices.js — what made every device but the PC hang (Fri, 01 Jan 2027).
+//
+//   node tests/test_hls_external_devices.js
+//
+// A phone's or tablet's player asks web/hls-route.js for one segment after the other. Four ways that went wrong, each
+// played here from start to end against a made-up film: frames shown much later than they are decoded (B-frames), a
+// source that breaks off, a source that goes silent, and a reload that names the audio track.
+
+process.env.VW_HLS_ROOT = require('path').join(require('os').tmpdir(), `vw-hls-devices-${process.pid}`);
+
+const assert = require('assert');
+const child_process = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const ROOT = path.join(__dirname, '..');
+const express = require(path.join(ROOT, 'node_modules', 'express'));
+const utils = require(path.join(ROOT, 'src', 'utils.js'));
+// another copy of the route can be given, to see these tests fail on it
+const hls = require(process.env.HLS_ROUTE || path.join(ROOT, 'web', 'hls-route.js'));
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vw-hls-dev-'));
+const said = [];
+const print = console.log;
+for (const k of ['log', 'warn']) console[k] = (...a) => said.push(a.join(' '));
+
+/** 60 s of HEVC, a keyframe every 5 s; 6 frames a second, so that the reorder delay is as long as in a real film (0.33 s). */
+function film() {
+    const file = path.join(dir, 'film.mkv');
+    child_process.execFileSync(utils.getFFmpegPath(), ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=6',
+        '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000', '-t', '60', '-c:v', 'libx265', '-preset', 'ultrafast', '-b:v', '400k',
+        '-x265-params', 'keyint=30:min-keyint=30:scenecut=0:open-gop=1:bframes=4:b-adapt=0:b-pyramid=1:log-level=error', '-c:a', 'ac3', file], { windowsHide: true });
+    return file;
+}
+
+(async () => {
+    const file = film();
+    const size = fs.statSync(file).size;
+    const reads = {};
+    // /cut: ffmpeg's first read breaks off half-way and its link is refused for 3 s (an expired one). /mute: it goes silent half-way
+    const src = express();
+    src.get('/:how/film.mkv', (q, r) => {
+        const from = Number((/bytes=(\d+)-(\d*)/.exec(q.get('range') || '') || [])[1] || 0);
+        const to = Number((/bytes=\d+-(\d+)/.exec(q.get('range') || '') || [])[1] || size - 1);
+        const how = q.params.how;
+        if (Date.now() < (reads.refuseUntil || 0)) return r.status(403).end();
+        r.status(q.get('range') ? 206 : 200).set({ 'Accept-Ranges': 'bytes', 'Content-Length': to - from + 1, 'Content-Range': `bytes ${from}-${to}/${size}` });
+        const half = Math.floor(size / 2);
+        const long = how !== 'good' && reads.on && from < half && to > half;
+        const bad = long && (reads[how] = (reads[how] || 0) + 1) <= 1;
+        if (!bad) return fs.createReadStream(file, { start: from, end: to }).pipe(r);
+        fs.createReadStream(file, { start: from, end: half }).on('end', () => { if (how === 'cut') setTimeout(() => { reads.refuseUntil = Date.now() + 3000; r.destroy(); }, 200); }).pipe(r, { end: false });
+    });
+    const app = express();
+    hls.registerHlsRoute(app);
+    const listen = a => new Promise(r => { const s = a.listen(0, '127.0.0.1', () => r(s)); });
+    const s1 = await listen(src);
+    const s2 = await listen(app);
+    const base = `http://127.0.0.1:${s2.address().port}/api/hls/`;
+    const open = async (how, more = '') => (await (await fetch(`${base}index.m3u8?copy=1&src=${encodeURIComponent(`http://127.0.0.1:${s1.address().port}/${how}/film.mkv`)}${more}`)).text()).split('\n');
+
+    /** Every segment in order, as a player asks for them; the frames shown, and the longest wait. */
+    async function play(how) {
+        const lines = await open(how);
+        reads.on = true;
+        const init = Buffer.from(await (await fetch(base + /URI="(.+)"/.exec(lines.join('\n'))[1])).arrayBuffer());
+        const parts = [init];
+        let longest = 0;
+        for (const seg of lines.filter(l => l.startsWith('cseg/'))) {
+            const t = Date.now();
+            const res = await fetch(base + seg);
+            assert.strictEqual(res.status, 200, `${how}: ${seg.split('/').pop()} sent (${said.slice(-3).join(' | ')})`);
+            parts.push(Buffer.from(await res.arrayBuffer()));
+            longest = Math.max(longest, Date.now() - t);
+        }
+        reads.on = false;
+        const out = path.join(dir, `${how}.mp4`);
+        fs.writeFileSync(out, Buffer.concat(parts));
+        const shown = child_process.execFileSync(utils.getFFprobePath(), ['-v', 'error', '-select_streams', 'v', '-show_entries', 'packet=pts_time', '-of', 'csv=p=0', out],
+            { windowsHide: true }).toString().trim().split(/\r?\n/).map(parseFloat).sort((a, b) => a - b);
+        return { shown, longest };
+    }
+    const whole = ({ shown }, how, seams = 0) => {
+        assert.strictEqual(shown.length, 360, `${how}: every frame once`);
+        // where a second run takes over, ffmpeg puts the first two frames a place or two off (0.08 s in a real film), never a hole
+        const uneven = shown.slice(1).map((t, i) => t - shown[i]).filter(d => Math.abs(d - 1 / 6) > 0.01);
+        assert.ok(uneven.length <= seams * 4 && uneven.every(d => d < 0.6), `${how}: uneven steps ${uneven.map(d => d.toFixed(3))}`);
+    };
+
+    let failed = 0;
+    const test = async (name, fn) => {
+        const t = Date.now();
+        try { await fn(); print(`ok   ${name} (${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { failed++; print(`FAIL ${name}\n     ${e.message}`); }
+    };
+    const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
+    const tests = {
+        frames: ['frames shown later than decoded: every segment, no wait, one run of ffmpeg', async () => {
+            const r = await play('good');
+            whole(r, 'good');
+            assert.ok(r.longest < 5000, `longest wait ${r.longest} ms`);
+            assert.strictEqual(said.filter(l => /ffmpeg \(copy\) from/.test(l)).length, 1);
+        }],
+        reload: ['a reload that names the first track keeps the session and what is made', async () => {
+            const key = l => /cseg\/(\w+)\//.exec(l.join('\n'))[1];
+            assert.strictEqual(key(await open('good', '&audio=0&reload=1')), key(await open('good')));
+        }],
+        cut: ['a source that breaks off: the cut piece is made again, and the log says so', async () => {
+            whole(await play('cut'), 'cut', 1);
+            assert.ok(reads.cut >= 1 && said.some(l => /ended early/.test(l)), 'it did break off, and the log says so');
+        }],
+        mute: ['a source that goes silent is opened again well before the player gives up', async () => {
+            const r = await play('mute');
+            whole(r, 'mute');
+            assert.ok(reads.mute >= 1 && r.longest < 30000, `longest wait ${r.longest} ms`);
+        }],
+    };
+    for (const [id, [name, fn]] of Object.entries(tests)) if (!only || only.includes(id)) await test(name, fn);
+    if (process.env.SHOW) print(said.join('\n'));
+    s1.closeAllConnections(); s2.closeAllConnections();
+    for (const s of hls._sessions.values()) if (s.proc) s.proc.kill();
+    setTimeout(() => {
+        for (const d of [dir, process.env.VW_HLS_ROOT]) try { fs.rmSync(d, { recursive: true, force: true }); } catch (_) { /* still open */ }
+        process.exit(failed ? 1 : 0);
+    }, 500);
+})().catch((e) => { print(e.stack); process.exit(1); });

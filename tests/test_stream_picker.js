@@ -261,7 +261,7 @@ test('another quality: opened directly where it is, searched once when unknown, 
         });
         global.el = () => ({ currentTime: 321 });
         const code = require('fs').readFileSync(path.join(__dirname, '..', 'js', 'streaming', 'stream-flow.js'), 'utf8');
-        new Function('rankTorrents', code)(rankTorrents);
+        new Function('rankTorrents', 'getPreferredLang', code)(rankTorrents, () => 'en');
         window.findOtherSources = () => calls.push('list');
     };
     load([src('1080p', 'a'), src('720p', 'x'), src('720p', 'y')], url => !url.endsWith('/x'));

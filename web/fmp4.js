@@ -62,7 +62,15 @@ function videoTrack(init) {
                 }
             }
         }
-        return { trackId, timescale, defaultDuration };
+        // the edit list: how much of the track's own time passes before its first frame is shown (the B-frame delay)
+        let skipped = 0;
+        const elst = find(init, ['edts', 'elst'], trak.dataStart, trak.end);
+        if (elst && init.readUInt32BE(elst.dataStart + 4)) {
+            const at = elst.dataStart + 8;
+            const t = init[elst.dataStart] === 1 ? Number(init.readBigInt64BE(at + 8)) : init.readInt32BE(at + 4);
+            if (t > 0) skipped = t;
+        }
+        return { trackId, timescale, defaultDuration, skipped };
     }
     return null;
 }
@@ -84,6 +92,33 @@ function fragmentTime(frag, track) {
         return null;
     }
     return null;
+}
+
+/** When (seconds) the first sample of `frag` is shown for `track`: its decode time plus its composition offset, less the edit list's start. With
+ *  B-frames the two differ by the reorder delay (0.33 s on many 24 fps HEVC files), and the keyframe index of an MKV
+ *  has the time shown. null when unreadable. */
+function fragmentShownAt(frag, track) {
+    const own = fragmentTime(frag, track);
+    if (own === null) return null;
+    const decode = own - (track.skipped || 0) / track.timescale;
+    for (const moof of boxes(frag)) {
+        if (moof.type !== 'moof') continue;
+        for (const traf of boxes(frag, moof.dataStart, moof.end)) {
+            if (traf.type !== 'traf') continue;
+            const tfhd = find(frag, ['tfhd'], traf.dataStart, traf.end);
+            if (!tfhd || frag.readUInt32BE(tfhd.dataStart + 4) !== track.trackId) continue;
+            const trun = find(frag, ['trun'], traf.dataStart, traf.end);
+            if (!trun || !frag.readUInt32BE(trun.dataStart + 4)) return decode;
+            const f = frag.readUInt32BE(trun.dataStart) & 0xffffff;
+            if (!(f & 0x800)) return decode;
+            const q = trun.dataStart + 8 + ((f & 0x001) ? 4 : 0) + ((f & 0x004) ? 4 : 0)
+                + ((f & 0x100) ? 4 : 0) + ((f & 0x200) ? 4 : 0) + ((f & 0x400) ? 4 : 0);
+            if (q + 4 > trun.end) return decode;
+            return decode + frag.readInt32BE(q) / track.timescale;      // signed: version 1, and never over 2^31 in version 0
+        }
+        return decode;
+    }
+    return decode;
 }
 
 /** How long (seconds) the samples of `frag` last for `track`: the sum of its trun sample durations, so the decode
@@ -125,4 +160,4 @@ function fragmentDuration(frag, track) {
     return found ? total / track.timescale : null;
 }
 
-module.exports = { boxes, find, videoTrack, fragmentTime, fragmentDuration };
+module.exports = { boxes, find, videoTrack, fragmentTime, fragmentShownAt, fragmentDuration };

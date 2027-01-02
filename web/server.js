@@ -16,6 +16,9 @@ const child_process = require('child_process');
 const express = require('express');
 const utils = require('../src/utils');
 
+const serverLog = require('./server-log');
+serverLog.install();
+
 const ROOT = path.join(__dirname, '..');
 
 // ── .env (mirrors main.js loadEnv) ──────────────────────────────────────────
@@ -136,6 +139,18 @@ const devices = require('./devices').createDevices({
     loadSharedSettings: loadSettings,
     envExtras: () => ({ tmdbBearerToken: process.env.TMDB_BEARER_TOKEN }),
 });
+
+// the audio language each device last asked to play in: the iPhone and iPad apps do not send theirs with a search
+require('../src/debrid/search').offerOnly(require('./source-limits').allows);
+const audioLangs = new Map();    // device -> 'en' | 'fr' | 'multi'
+async function audioLangOf(req) {
+    const device = devices.deviceOf(req);
+    if (audioLangs.has(device)) return audioLangs.get(device);
+    const own = devices.route(req, 'get-settings');
+    const settings = own ? (await own.invoke('get-settings', [], 'server')).result : loadSettings();
+    return (settings && settings.streamLang) || 'en';
+}
+const deviceName = (req) => devices.nameOf(devices.deviceOf(req) || 'this PC');
 
 // Moments off while another device watches (web/moments-guard.js)
 const momentsGuard = require('./moments-guard').createMomentsGuard();
@@ -299,7 +314,15 @@ app.post('/api/invoke', async (req, res) => {
             sharedTaste: device === '' && require('../src/raggae').gatewayIsLocal(),
             notForMe: devices.notForMe(req) || tasteHistory.notForMe() }];
     }
+    const asked = Array.isArray(args) ? args[0] : null;
+    if (asked && typeof asked === 'object') {
+        const named = channel === 'probe-audio-tracks' ? asked.preferredLang : /^(debrid|rd)-stream-torrent$/.test(channel) ? asked.lang : null;
+        if (['en', 'fr', 'multi'].includes(named)) audioLangs.set(devices.deviceOf(req), named);
+        if (channel === 'search-torrents' && !asked.lang) args = [{ ...asked, lang: await audioLangOf(req) }];
+    }
+    const startedAt = Date.now();
     const payload = await (devices.route(req, channel) || bridge).invoke(channel, Array.isArray(args) ? args : [], clientId);
+    serverLog.noteRequest({ device: deviceName(req), channel, args, ms: Date.now() - startedAt, payload });
 
     // Web-only playback limits. Applied to the result rather than inside the
     // handler so src/ stays shared with the desktop app, which has no such cap.
@@ -480,7 +503,7 @@ app.get('/api/media', (req, res) => {
 // On-the-fly remux/transcode so browsers can play MKV/HEVC/lossless-audio sources.
 require('./transcode-route').registerTranscodeRoute(app, { onPlayback: momentsGuard.notePlayback });
 // Safari on iPhone / iPad: HLS (web/hls-route.js)
-require('./hls-route').registerHlsRoute(app, { onPlayback: momentsGuard.notePlayback });
+require('./hls-route').registerHlsRoute(app, { onPlayback: momentsGuard.notePlayback, deviceName });
 
 app.get('/api/health', (_req, res) => res.json({
     ok: true,

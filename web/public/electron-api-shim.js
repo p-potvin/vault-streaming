@@ -396,6 +396,7 @@
     searchRatings: (query, page = 1) => invoke('search-ratings', { query, page }),
     getRatingDetails: inv('get-rating-details'),
     searchTorrents: inv('search-torrents'),
+    onSearchProgress: (cb) => on('search-torrents-progress', cb),
     streamDebridTorrent: inv('debrid-stream-torrent'),
     streamingSites: inv('streaming-sites'),
     streamBackupDebrid: inv('backup-debrid-stream'),

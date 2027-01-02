@@ -391,6 +391,7 @@ window.translationsFr = {
   moreLikeThisTip: "Chercher dans le catalogue des titres au propos semblable",
   subtitlesHeading: "Sous-titres",
   srcChooseOne: "Choisissez une source",
+  srcStill: "Recherche en cours…",
   srcFound: "{n} trouvées",
   // full-screen title and person pages, People tab (js/people.js, js/streaming/title-page.js)
   tabPeople: "Artistes",

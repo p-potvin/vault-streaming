@@ -49,17 +49,40 @@ function gatewayToken() {
 }
 const configured = () => !!gatewayToken();
 
-/** One question to the gateway: its JSON answer. Throws an Error with `reason` when it refuses or does not answer. */
-async function ask(route, body = null, timeoutMs = 20000) {
+/** The answer of an event stream (events update, done, failed): every update is handed to `onUpdate`, the last one returned. */
+async function readEvents(res, onUpdate) {
+    const decoder = new TextDecoder();
+    let text = '';
+    for await (const chunk of res.body) {
+        text += decoder.decode(chunk, { stream: true });
+        const events = text.split('\n\n');
+        text = events.pop();
+        for (const e of events) {
+            const name = (e.match(/^event: *(.+)$/m) || [])[1];
+            const data = e.split('\n').filter(l => l.startsWith('data:')).map(l => l.slice(5)).join('\n');
+            if (!data) continue;
+            const value = JSON.parse(data);
+            if (name === 'failed') throw Object.assign(new Error(value.error || 'The debrid gateway failed.'), { reason: value.reason || null });
+            if (name === 'done') return value;
+            if (name === 'update') onUpdate(value);
+        }
+    }
+    throw new Error('ended before its answer');
+}
+
+/** One question to the gateway: its JSON answer. With `onUpdate`, what it has so far is handed over as it lands. Throws an Error with `reason` when it refuses or does not answer. */
+async function ask(route, body = null, timeoutMs = 20000, { onUpdate = null, signal = null } = {}) {
     if (!configured()) throw Object.assign(new Error('The debrid gateway is not set up (VAULT_DEBRID_TOKEN).'), { reason: 'not-configured' });
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
+    if (signal) signal.addEventListener('abort', () => controller.abort(), { once: true });
     try {
         const res = await fetch(`${gatewayUrl()}${route}`, {
             method: body ? 'POST' : 'GET', signal: controller.signal,
-            headers: { accept: 'application/json', authorization: `Bearer ${gatewayToken()}`, ...(body && { 'content-type': 'application/json' }) },
+            headers: { accept: onUpdate ? 'text/event-stream' : 'application/json', authorization: `Bearer ${gatewayToken()}`, ...(body && { 'content-type': 'application/json' }) },
             ...(body && { body: JSON.stringify(body) }),
         });
+        if (res.ok && onUpdate && /event-stream/.test(res.headers.get('content-type') || '')) return await readEvents(res, onUpdate);
         const answer = await res.json().catch(() => null);
         if (!res.ok || !answer) throw Object.assign(new Error((answer && answer.error) || `The debrid gateway answered HTTP ${res.status}.`), { reason: answer && answer.reason });
         return answer;

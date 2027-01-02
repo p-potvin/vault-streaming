@@ -37,8 +37,8 @@
     }
 
     async function resolveBySearch(show, season, episode) {
-        const res = await window.electronAPI.searchTorrents({ movieTitle: show.title, tmdbId: show.tmdbId, mediaType: 'tv', season, episode })
-            .catch(() => null);
+        const res = await window.electronAPI.searchTorrents({ movieTitle: show.title, tmdbId: show.tmdbId, mediaType: 'tv', season, episode,
+            all: true, lang: typeof getPreferredLang === 'function' ? getPreferredLang() : undefined }).catch(() => null);
         const torrents = res && res.success && Array.isArray(res.torrents) ? res.torrents : [];
         if (!torrents.length || !window.rankTorrents || !window.buildPlayQueue) {
             console.log(`[preload] search: ${res && res.success ? 'no sources' : `failed (${(res && res.error) || 'no answer'})`}`);

@@ -389,6 +389,7 @@ window.translationsEn = {
   moreLikeThisTip: "Search the catalog for titles that mean the same",
   subtitlesHeading: "Subtitles",
   srcChooseOne: "Choose a source",
+  srcStill: "Still searching…",
   srcFound: "{n} found",
   // full-screen title and person pages, People tab (js/people.js, js/streaming/title-page.js)
   tabPeople: "People",

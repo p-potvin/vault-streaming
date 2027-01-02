@@ -31,6 +31,7 @@ const server = http.createServer((req, res) => {
     const base = process.env.VAULT_DEBRID_URL = `http://127.0.0.1:${server.address().port}`;
     const probes = {};
     require.cache[require.resolve('../src/source-probe')] = { exports: { probeSource: async (url) => { if (!probes[url]) throw new Error('no answer'); return JSON.stringify({ streams: probes[url] }); } } };
+    require.cache[require.resolve('../src/catalog')] = { exports: { readThroughDetails: async () => null, findCatalogItem: async () => null } };
     const handlers = {};
     const ipcMain = { handle: (name, fn) => { handlers[name] = (arg) => fn({}, arg); } };
     require('../src/debrid/search').registerSearchHandlers(ipcMain);

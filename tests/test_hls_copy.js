@@ -170,8 +170,7 @@ test('a session whose folder was removed makes it again and forgets its segments
     // listed were waited for in vain, about 5 minutes until the app reloaded
     const dir = path.join(os.tmpdir(), `vw-hls-gone-${process.pid}`, 'session');
     fs.rmSync(path.dirname(dir), { recursive: true, force: true });
-    const s = { key: 'abcdef12', dir, done: new Set([0, 1, 2]), made: 2, files: new Map([[0, {}]]), seen: new Set(['x']),
-                initPath: 'init-0.mp4', track: { trackId: 1 } };
+    const s = { key: 'abcdef12', dir, done: new Set([0, 1, 2]), made: 2, files: new Map([['1:0', {}]]), init: Buffer.alloc(1) };
     const warn = console.warn;
     console.warn = () => {};
     try { hls._ensureDir(s); } finally { console.warn = warn; }
@@ -179,7 +178,7 @@ test('a session whose folder was removed makes it again and forgets its segments
     assert.strictEqual(s.done.size, 0);
     assert.strictEqual(s.made, -1);
     assert.strictEqual(s.files.size, 0);
-    assert.strictEqual(s.initPath, null);
+    assert.strictEqual(s.init, null);
     s.done.add(5);
     hls._ensureDir(s);
     assert.ok(s.done.has(5), 'a folder that is there: nothing forgotten');

@@ -106,6 +106,8 @@
     function chooseSource() {
         if (!listHasSources() && manualVisible()) { chooseBtn.click(); return; }
         if (!listHasSources()) return;
+        // the search still runs: only the automatic pick stops, the list goes on filling
+        if (!listShown() && typeof window.openGrowingSources === 'function' && window.openGrowingSources()) { leavePlayerMode(); render(); return; }
         // the viewer picks: the automatic pick (and its source tries) stops, as the flow's own "Choose Manually" does
         if (!listShown() && typeof window.stopStreamRequest === 'function') window.stopStreamRequest();
         leavePlayerMode();

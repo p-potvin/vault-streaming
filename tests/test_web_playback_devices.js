@@ -116,7 +116,7 @@ const hls = require('../web/hls-route');
 
 function session(over = {}) {
     return { key: 'k'.repeat(40), src: 'https://x/playback/a', audio: null, height: 1080, dir: require('os').tmpdir(),
-             duration: 6000, segments: 1000, proc: null, done: new Set(), made: -1, runStart: 0, runPlaylist: null,
+             duration: 6000, segments: 1000, proc: null, tries: new Map(), done: new Set(), made: -1, runStart: 0, runPlaylist: null,
              lastAsked: 0, lastSeen: Date.now(), startedAt: 0, speed: null, speedLoggedAt: 0, ...over };
 }
 const range = (a, b) => new Set(Array.from({ length: b - a + 1 }, (_, i) => a + i));

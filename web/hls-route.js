@@ -29,11 +29,20 @@
 // TrueHD / E-AC3 cannot be carried as they are). A copied video can only be cut on its own keyframes, so:
 //   - the playlist is built from the source's keyframe index (web/mkv-cues.js: an MKV's Cues, read with a few byte
 //     ranges), keyframes grouped into segments of at least SEG_S seconds;
-//   - ffmpeg writes fragmented MP4 (HEVC is only played from fMP4 by Apple) and cuts at every keyframe
-//     (-hls_time 0.1), with the source's own timestamps (-copyts, frag_discont) shifted by TS_OFFSET (so no run
-//     starts with a negative decode time: every run then writes the same init segment and the same timeline);
-//   - a playlist segment is the run files whose start times (their tfdt, web/fmp4.js) fall in it, sent one after
-//     the other. Placing by time, not by number, holds when a seek lands one keyframe early.
+//   - ffmpeg writes one fragmented MP4 a run (HEVC is only played from fMP4 by Apple), a fragment at every keyframe,
+//     with the source's own timestamps (-copyts, frag_discont) shifted by TS_OFFSET (so no run starts with a negative
+//     decode time: every run then writes the same init segment and the same timeline). This file is read as it grows;
+//   - a playlist segment is the fragments of one run whose first frame is shown in it (web/fmp4.js fragmentShownAt),
+//     sent one after the other. Placing by time, not by number, holds when a seek lands one keyframe early.
+//     Not with ffmpeg's hls muxer (Fri, 01 Jan 2027): its fMP4 files give the first frame after a cut a wrong time when
+//     the film has open GOPs, as most x265 releases do (844.343 for 844.594), and the decode time it was placed by is
+//     off too. Past TIME_TOL a segment never counted as made: ffmpeg had it, the viewer waited WAIT_MS, the app
+//     reloaded, and only jumping ahead got past. Under it, one frame went backwards at every cut. The desktop app plays
+//     the file itself and never saw either.
+//   - the last fragment of a run that ended before the film did is cut short: it is made again, never sent.
+//
+// A source that gives nothing (Fri, 01 Jan 2027): ffmpeg gives up a silent connection after READ_TIMEOUT_US and opens it
+// again; one that still gets nowhere for STALL_MS, or that ended early, is started again on a fresh link.
 //   GET /api/hls/init/<key>.mp4          the init segment (EXT-X-MAP)
 //   GET /api/hls/cseg/<key>/<n>.m4s      segment n
 // A source that is not MKV with an index, or whose video the device cannot decode (AV1, VP9, 10-bit H.264, Dolby
@@ -46,6 +55,7 @@ const os = require('os');
 const path = require('path');
 const { pickH264Encoder, fitScale } = require('../src/ipc/transcode.ipc');
 const utils = require('../src/utils');
+const { redact } = require('../src/app-log');
 const { readCues } = require('./mkv-cues');
 const sourceProbe = require('../src/source-probe');
 const fmp4 = require('./fmp4');
@@ -57,6 +67,9 @@ const RESUME_BACKOFF_MS = 10000; // and not sooner than this after its last star
 const SPEED_LOG_MS = 60000;
 const RESTART_GAP = 4;           // a request this many segments past what ffmpeg has made restarts it there
 const WAIT_MS = 45000;           // how long a segment request waits for ffmpeg to make it
+const READ_TIMEOUT_US = 10 * 1000 * 1000;   // ffmpeg: a connection silent this long is opened again
+const STALL_MS = 20000;          // ffmpeg alive but no further than this long ago: started again on a fresh link
+const RETRY_MAX = 4;             // starts on the same segment before what there is of it is sent as it is
 const IDLE_MS = 2 * 60 * 1000;
 const SESSION_TTL_MS = 30 * 60 * 1000;
 // one folder per server (port): a second instance (a dev copy) must not empty the live one's segments on start
@@ -152,6 +165,25 @@ function copySeekTime(plan, n) {
     return t + Math.min(0.3, next !== undefined ? (next - t) / 2 : 0.3);
 }
 
+/** How ffmpeg reads the source: a connection that breaks, or says nothing, is opened again. */
+function inputArgs(s) {
+    return ['-rw_timeout', String(READ_TIMEOUT_US), '-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '5',
+            '-i', s.link || s.src];
+}
+
+/** The same source, asked for a link that is not the one that failed (vault-debrid's `watch` addresses take `reload`). */
+function freshLink(src, now = Date.now()) {
+    if (!/^https?:\/\/[^/]+\/v1\/watch\//.test(src)) return src;
+    try { const u = new URL(src); u.searchParams.set('reload', String(now)); return u.toString(); } catch (_) { return src; }
+}
+
+/** A session in the log: its key and what it plays. */
+function nameOf(s) {
+    let file = '';
+    try { file = decodeURIComponent(new URL(s.src).pathname.split('/').pop()).slice(0, 60); } catch (_) { /* the key is enough */ }
+    return `${s.key.slice(0, 8)}${file ? ` "${file}"` : ''}`;
+}
+
 function copyArgs(s, startSeg) {
     const p = s.plan;
     const t = copySeekTime(p, startSeg);
@@ -159,7 +191,7 @@ function copyArgs(s, startSeg) {
     // -noaccurate_seek: the audio starts at the keyframe the video starts at, not at the time asked (a 0.3 s hole
     // between this run's audio and the previous run's)
     if (t > 0) args.push('-ss', t.toFixed(3), '-noaccurate_seek');
-    args.push('-copyts', '-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '5', '-i', s.src);
+    args.push('-copyts', ...inputArgs(s));
     args.push('-map', '0:v:0');
     if (p.channels) args.push('-map', s.audio !== null ? `0:a:${s.audio}` : '0:a:0');
     args.push('-c:v', 'copy');
@@ -169,82 +201,116 @@ function copyArgs(s, startSeg) {
     }
     args.push(
         '-output_ts_offset', String(TS_OFFSET),
-        '-f', 'hls', '-hls_time', '0.1', '-hls_list_size', '0', '-hls_segment_type', 'fmp4',
-        '-hls_segment_options', 'movflags=+frag_discont',
-        '-hls_fmp4_init_filename', `init-${startSeg}.mp4`,
-        '-start_number', '0', '-hls_segment_filename', path.join(s.dir, `r${startSeg}-%05d.m4s`),
-        path.join(s.dir, `run-${startSeg}.m3u8`),
+        // delay_moov: the init segment is written with the first fragment, when the B-frame delay is known
+        '-f', 'mp4', '-movflags', 'frag_keyframe+delay_moov+default_base_moof+frag_discont', '-flush_packets', '1',
+        // each run its own file: a later run at the same place must not write over what is being sent
+        path.join(s.dir, `run-${s.runNo || 0}.mp4`),
     );
     return args;
 }
 
-/** The files making segment n, in order, when it is whole; null when a part is missing. */
+/** The files making segment n, in order, when one run has it whole; null when a part is missing. */
 function copyChain(s, n) {
-    const p = s.plan;
-    const from = p.starts[n];
-    const to = n + 1 < p.starts.length ? p.starts[n + 1] : p.duration;
-    const files = [...s.files.values()].filter(f => f.t >= from - TIME_TOL && f.t < to - TIME_TOL).sort((a, b) => a.t - b.t);
-    if (!files.length) return null;
-    // the first keyframe of the segment (segment 0: the film's first, wherever it is)
-    if (n > 0 ? Math.abs(files[0].t - from) > TIME_TOL : files[0].t > p.keyframes[0] + TIME_TOL) return null;
-    for (let i = 1; i < files.length; i++) if (Math.abs(files[i - 1].t + files[i - 1].dur - files[i].t) > TIME_TOL) return null;
-    const last = files[files.length - 1];
-    const end = last.t + last.dur;
-    if (n + 1 < p.starts.length ? end < to - TIME_TOL : !last.final && end < to - 1) return null;
-    return files;
+    const runs = new Map();
+    for (const f of s.files.values()) {
+        if (!runs.has(f.run)) runs.set(f.run, []);
+        runs.get(f.run).push(f);
+    }
+    // the latest run first: an earlier one may have been cut off
+    for (const files of [...runs.values()].reverse()) {
+        const chain = runChain(s, n, files.sort((a, b) => a.t - b.t));
+        if (chain) return chain;
+    }
+    return null;
 }
 
-/** Copy mode: read what the current run has finished (its playlist lists only whole files). */
+function readFragment(f) {
+    const b = Buffer.alloc(f.size);
+    const fd = fs.openSync(f.path, 'r');
+    try { if (fs.readSync(fd, b, 0, f.size, f.at) !== f.size) throw new Error('cut short'); } finally { fs.closeSync(fd); }
+    return b;
+}
+
+function runChain(s, n, all) {
+    const p = s.plan;
+    const isLast = n + 1 >= p.starts.length;
+    const from = p.starts[n];
+    const to = isLast ? Infinity : p.starts[n + 1];
+    const tired = ((s.tries && s.tries.get(n)) || 0) >= RETRY_MAX;     // made again and again: what there is of it
+    const files = all.filter(f => f.t >= from - TIME_TOL && f.t < to - TIME_TOL);
+    const next = all.find(f => f.t >= to - TIME_TOL);
+    if (!files.length || (n > 0 ? files[0].t > from + TIME_TOL : files[0].t > p.keyframes[0] + TIME_TOL)) {
+        // no keyframe where the index has one: what the run shows there, so that the film goes on
+        const before = [...all].reverse().find(f => f.t < from - TIME_TOL);
+        if (!next || (!before && !tired)) return null;
+        if (!files.length) return before ? [before] : null;
+        return files;
+    }
+    for (let i = 1; i < files.length; i++) {
+        const joined = files[i].i !== undefined ? files[i].i === files[i - 1].i + 1
+            : Math.abs(files[i - 1].t + files[i - 1].dur - files[i].t) <= TIME_TOL;
+        if (!joined) return null;
+    }
+    if (next) return files;
+    const last = files[files.length - 1];
+    const end = last.t + last.dur;
+    if (last.final) return tired || (isLast && end >= p.duration - 3) ? files : null;     // the run ended there: cut short?
+    return end >= (isLast ? p.duration - 1 : to - TIME_TOL) ? files : null;
+}
+
+/** Copy mode: the fragments the current run has written whole since the last look (moof + mdat, read from its file). */
 function refreshCopy(s) {
-    if (!s.runPlaylist) return;
-    let text = '';
-    try { text = fs.readFileSync(s.runPlaylist, 'utf8'); } catch (_) { return; }
-    if (!s.initPath) {
-        const init = path.join(s.dir, `init-${s.runStart}.mp4`);
-        if (/#EXT-X-MAP/.test(text) && fs.existsSync(init)) {
-            try { s.track = fmp4.videoTrack(fs.readFileSync(init)); } catch (_) { s.track = null; }
-            if (s.track) s.initPath = init;
+    if (!s.runFile) return;
+    let fd;
+    try { fd = fs.openSync(s.runFile, 'r'); } catch (_) { return; }      // nothing written yet
+    const scan = s.scan;
+    try {
+        const size = fs.fstatSync(fd).size;
+        const read = (at, len) => { const b = Buffer.alloc(len); return b.subarray(0, fs.readSync(fd, b, 0, len, at)); };
+        while (scan.pos + 8 <= size) {
+            const head = read(scan.pos, 16);
+            let len = head.readUInt32BE(0);
+            const type = head.toString('latin1', 4, 8);
+            if (len === 1 && head.length === 16) len = Number(head.readBigUInt64BE(8));
+            if (len < 8 || scan.pos + len > size) break;                 // still being written
+            if (type === 'moov') {
+                const init = read(0, scan.pos + len);
+                scan.track = fmp4.videoTrack(init);
+                if (!s.init && scan.track) s.init = init;
+                else if (s.init && !s.init.equals(init)) console.warn(`[web:hls] ${nameOf(s)} run ${s.runNo} has another init segment than the one sent`);
+            } else if (type === 'moof' && scan.track) {
+                const moof = read(scan.pos, len);
+                const t = fmp4.fragmentShownAt(moof, scan.track);
+                if (scan.from === null) scan.from = scan.pos;
+                if (t !== null) scan.next = { t: t - TS_OFFSET, dur: fmp4.fragmentDuration(moof, scan.track) || 0 };
+            } else if (type === 'mdat' && scan.next) {
+                // (sound alone before the first keyframe goes with the fragment after it)
+                const f = { ...scan.next, path: s.runFile, at: scan.from, size: scan.pos + len - scan.from, run: s.runNo, i: scan.count++, final: false };
+                s.files.set(`${s.runNo}:${f.i}`, f);
+                scan.last = f;
+                scan.next = null;
+                scan.from = null;
+            }
+            scan.pos += len;
         }
+    } catch (e) {
+        console.warn(`[web:hls] ${nameOf(s)} the file of run ${s.runNo} was not read: ${e.message}`);
+    } finally {
+        fs.closeSync(fd);
     }
-    if (!s.track) return;
-    const ended = /#EXT-X-ENDLIST/.test(text);
-    let dur = null;
-    const listed = [];
-    for (const line of text.split(/\r?\n/)) {
-        const m = /^#EXTINF:([\d.]+)/.exec(line);
-        if (m) { dur = parseFloat(m[1]); continue; }
-        if (/^r\d+-\d{5}\.m4s$/.test(line.trim())) { listed.push({ name: line.trim(), dur }); dur = null; }
-    }
-    for (const [i, f] of listed.entries()) {
-        const file = path.join(s.dir, f.name);
-        if (s.seen.has(file)) continue;
-        let t = null;
-        let dur = null;
-        try {
-            const fd = fs.openSync(file, 'r');
-            const head = Buffer.alloc(65536);
-            const got = fs.readSync(fd, head, 0, head.length, 0);
-            fs.closeSync(fd);
-            t = fmp4.fragmentTime(head.subarray(0, got), s.track);
-            // the samples' own durations, not the EXTINF (see fmp4.fragmentDuration); a moof past the first 64 KB
-            // (several in one file) only when the first ones did not say
-            dur = fmp4.fragmentDuration(head.subarray(0, got), s.track);
-        } catch (_) { t = null; }
-        if (t === null) continue;
-        s.seen.add(file);
-        const film = t - TS_OFFSET;
-        const key = Math.round(film * 1000);
-        if (!s.files.has(key)) s.files.set(key, { t: film, dur: dur || f.dur || 0, path: file, final: ended && i === listed.length - 1 });
-    }
+    const lastFile = scan.last;
+    if (s.runEnded && lastFile) lastFile.final = true;
+    const reached = lastFile ? lastFile.t + lastFile.dur : -1;
     // which segments are whole now: around where this run works
     const lo = Math.max(0, s.runStart - 1);
-    for (let n = lo; n < s.plan.starts.length; n++) {
+    for (let n = lo; n < s.plan.starts.length && s.plan.starts[n] <= reached + 1; n++) {
         if (s.done.has(n)) continue;
         if (copyChain(s, n)) {
             s.done.add(n);
             if (n > s.made) s.made = n;
-        } else if (n > s.runStart) {
-            break;
+        } else if (n >= s.runStart && n + 2 < s.plan.starts.length && reached > s.plan.starts[n + 2] && !s.odd.has(n)) {
+            s.odd.add(n);      // the fault of Fri, 01 Jan 2027 would show here
+            console.warn(`[web:hls] ${nameOf(s)} segment ${n} (${s.plan.starts[n].toFixed(1)} s) is not whole although ffmpeg is at ${reached.toFixed(1)} s`);
         }
     }
 }
@@ -255,7 +321,7 @@ function ffmpegArgs(s, startSeg) {
     const args = [];
     if (t > 0) args.push('-ss', String(t));
     if (encoder === 'h264_nvenc') args.push('-hwaccel', 'cuda');
-    args.push('-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '5', '-i', s.src);
+    args.push(...inputArgs(s));
     if (s.audio !== null) args.push('-map', '0:v:0', '-map', `0:a:${s.audio}`);
     else args.push('-map', '0:v:0', '-map', '0:a:0?');
     args.push(
@@ -289,8 +355,11 @@ function refreshDone(s) {
     if (!s.runPlaylist) return;
     let text = '';
     try { text = fs.readFileSync(s.runPlaylist, 'utf8'); } catch (_) { return; }
-    for (const m of text.matchAll(/^(\d{5})\.ts$/gm)) {
-        const n = Number(m[1]);
+    const listed = [...text.matchAll(/^(\d{5})\.ts$/gm)].map(m => Number(m[1]));
+    // a run that ended before the film did: its last segment is cut short
+    if (/#EXT-X-ENDLIST/.test(text) && listed.length && listed[listed.length - 1] < s.segments - 1
+        && (s.tries.get(listed[listed.length - 1]) || 0) < RETRY_MAX) listed.pop();
+    for (const n of listed) {
         s.done.add(n);
         if (n > s.made) s.made = n;
     }
@@ -305,36 +374,54 @@ function ensureDir(s) {
     s.done = new Set();
     s.made = -1;
     s.files = new Map();
-    s.seen = new Set();
-    s.initPath = null;
-    s.track = null;
+    s.tries = new Map();
+    s.init = null;
 }
 
 function start(s, seg) {
     stop(s, 'restart');
     ensureDir(s);
     s.runStart = seg;
+    s.runNo = (s.runNo || 0) + 1;
     s.made = seg - 1;
-    s.runPlaylist = path.join(s.dir, `run-${seg}.m3u8`);
-    // cwd: the hls muxer writes the fMP4 init segment (-hls_fmp4_init_filename) in the working folder
+    s.tries.set(seg, (s.tries.get(seg) || 0) + 1);
+    s.runEnded = false;
+    s.runFile = path.join(s.dir, `run-${s.runNo}.mp4`);                 // copy mode
+    s.scan = { pos: 0, from: null, next: null, last: null, count: 0, track: null };
+    s.runPlaylist = path.join(s.dir, `run-${seg}.m3u8`);                // encoding
     const proc = child_process.spawn(utils.getFFmpegPath(), s.plan ? copyArgs(s, seg) : ffmpegArgs(s, seg), { windowsHide: true, cwd: s.dir });
     s.proc = proc;
     s.startedAt = Date.now();
+    s.movedAt = Date.now();
     s.speed = null;
+    let at = '';
     let tail = '';
     proc.stderr.on('data', (d) => {
         tail = (tail + d.toString()).slice(-3000);
         const all = [...tail.matchAll(/speed=\s*([\d.]+)x/g)];   // ffmpeg's progress line, the latest one
         if (all.length) s.speed = parseFloat(all[all.length - 1][1]);
+        const times = tail.match(/time=\s*[\d:.]+/g);          // how far it is: unchanged means nothing comes in
+        if (times && times[times.length - 1] !== at && s.proc === proc) { at = times[times.length - 1]; s.movedAt = Date.now(); }
     });
     proc.on('error', (e) => { tail += `\n${e.message}`; });
     proc.on('close', (code) => {
+        if (s.proc !== proc) return;         // stopped here on purpose
+        s.runEnded = true;
         refreshDone(s);
-        if (code && code !== 255 && s.proc === proc) console.warn(`[web:hls] ffmpeg exited ${code}: ${tail.trim().slice(-400)}`);
-        if (s.proc === proc) s.proc = null;
+        s.proc = null;
+        // ffmpeg ends with 0 when its source breaks off, so the code alone says nothing
+        const whole = s.segments && s.done.has(s.segments - 1);
+        const took = ((Date.now() - s.startedAt) / 1000).toFixed(1);
+        if (whole && !code) console.log(`[web:hls] ${nameOf(s)} made to the end (${took} s)`);
+        else {
+            s.broke = (s.broke || 0) + 1;
+            s.link = freshLink(baseSource(s.src));
+            console.warn(`[web:hls] ${nameOf(s)} ffmpeg ended early (code ${code}) after ${took} s at segment ${s.made} of ${s.segments - 1}: ` +
+                redact(tail.trim()).slice(-300).replace(/\s+/g, ' '));
+        }
     });
-    const at = s.plan ? s.plan.starts[seg] : seg * SEG_S;
-    console.log(`[web:hls] ${s.key.slice(0, 8)} ffmpeg${s.plan ? ' (copy)' : ''} from segment ${seg} (${at.toFixed(1)} s)`);
+    const from = s.plan ? s.plan.starts[seg] : seg * SEG_S;
+    console.log(`[web:hls] ${s.key.slice(0, 8)} ffmpeg${s.plan ? ' (copy)' : ''} from segment ${seg} (${from.toFixed(1)} s)`);
 }
 
 /** The source address without the player's reload marker (js/player/player.js reloadStream adds `reload=<time>` to
@@ -352,21 +439,25 @@ function baseSource(src) {
 }
 
 function sessionFor(src, audio, height) {
-    const key = crypto.createHash('sha1').update(`${baseSource(src)}|${audio}|${height}`).digest('hex');
+    // no track asked is the first one: the app names it when it reloads, and that must find the segments already made
+    const key = crypto.createHash('sha1').update(`${baseSource(src)}|${audio || 0}|${height}`).digest('hex');
     let s = sessions.get(key);
     if (s && s.src !== src) {
         // a reload: the player asks for a fresh link because the old one failed. The running ffmpeg reads the old
         // link, so it stops; the next segment asked for starts one on the new link.
         console.log(`[web:hls] ${key.slice(0, 8)} new source link (reload): ffmpeg restarts on it`);
         s.src = src;
+        s.link = null;
         stop(s, 'new link');
     }
     if (!s) {
         s = { key, src, audio, height, dir: path.join(ROOT, key), duration: null, segments: 0, proc: null,
               done: new Set(), made: -1, runStart: 0, runPlaylist: null, lastAsked: 0, lastSeen: Date.now(),
-              startedAt: 0, speed: null, speedLoggedAt: 0,
+              startedAt: 0, movedAt: 0, speed: null, speedLoggedAt: 0, runNo: 0, link: null, tries: new Map(), odd: new Set(),
+              // for the line in the log when it is over
+              openedAt: Date.now(), sent: 0, waits: 0, waitedMs: 0, longestMs: 0, broke: 0, stalls: 0, reloads: 0, failed: 0,
               // copy mode (height === 'copy'): the plan, the init segment, the fragments made (by film time)
-              plan: null, planTried: false, planPromise: null, initPath: null, track: null, files: new Map(), seen: new Set() };
+              plan: null, planTried: false, planPromise: null, init: null, files: new Map(), runFile: null, scan: null, runEnded: false };
         fs.mkdirSync(s.dir, { recursive: true });
         sessions.set(key, s);
     }
@@ -379,6 +470,24 @@ function nextMissing(s) {
     let n = s.lastAsked + 1;
     while (s.done.has(n)) n++;
     return s.segments && n >= s.segments ? null : n;
+}
+
+/** ffmpeg runs but gets nowhere: it is stopped, and the next start asks for a fresh link. True when it was. */
+function stopIfStalled(s, now = Date.now()) {
+    if (!s.proc || now - Math.max(s.movedAt || 0, s.startedAt || 0) < STALL_MS) return false;
+    s.stalls = (s.stalls || 0) + 1;
+    console.warn(`[web:hls] ${nameOf(s)} the source gave nothing for ${Math.round(STALL_MS / 1000)} s: asking for a fresh link`);
+    stop(s, 'source stalled');
+    s.link = freshLink(baseSource(s.src), now);
+    return true;
+}
+
+/** How a playback went, in one line, when its session is over. */
+function summary(s) {
+    const min = ((s.lastSeen - s.openedAt) / 60000).toFixed(0);
+    return `[web:hls] ${nameOf(s)} over${s.device ? ` (${s.device})` : ''}: ${min} min, ${s.sent} segments sent, ${s.waits} waits over 1 s (longest ` +
+        `${(s.longestMs / 1000).toFixed(1)} s, ${(s.waitedMs / 1000).toFixed(1)} s in all), ${s.failed} not sent, ${s.reloads} reloads, ` +
+        `source broke off ${s.broke} and stalled ${s.stalls} times`;
 }
 
 /** Start a stopped ffmpeg again before the viewer reaches the end of what is made (see the header). */
@@ -398,6 +507,7 @@ setInterval(() => {
         refreshDone(s);
         if (s.proc && s.made - s.lastAsked > AHEAD_MAX) stop(s, 'far enough ahead');
         if (s.proc && now - s.lastSeen > IDLE_MS) stop(s, 'idle');
+        stopIfStalled(s, now);
         if (!s.proc) resumeIfNeeded(s, now);
         if (s.proc && s.speed !== null && now - s.speedLoggedAt > SPEED_LOG_MS) {
             s.speedLoggedAt = now;
@@ -406,6 +516,7 @@ setInterval(() => {
         }
         if (now - s.lastSeen > SESSION_TTL_MS) {
             stop(s, 'expired');
+            if (s.sent) console.log(summary(s));
             sessions.delete(key);
             fs.rm(s.dir, { recursive: true, force: true }, () => { });
         }
@@ -425,7 +536,7 @@ function sendCopyPlaylist(res, s) {
     res.send(lines.join('\n'));
 }
 
-function registerHlsRoute(app, { onPlayback = () => { } } = {}) {
+function registerHlsRoute(app, { onPlayback = () => { }, deviceName = () => '' } = {}) {
     fs.rmSync(ROOT, { recursive: true, force: true });   // segments of a previous server run
     fs.mkdirSync(ROOT, { recursive: true });
 
@@ -435,8 +546,17 @@ function registerHlsRoute(app, { onPlayback = () => { } } = {}) {
         const audio = req.query.audio !== undefined && req.query.audio !== '' ? parseInt(req.query.audio, 10) : null;
         const height = parseInt(req.query.h || '1080', 10) || 1080;
         const aud = Number.isInteger(audio) ? audio : null;
+        const opened = (s) => {
+            const who = deviceName(req);
+            if (who && s.device !== who) { s.device = who; console.log(`[web:hls] ${nameOf(s)} opened by ${who}`); }
+            if (!req.query.reload) return;
+            s.reloads++;
+            console.log(`[web:hls] ${nameOf(s)} reloaded by the viewer's app at segment ${s.lastAsked} (made to ${s.made})`);
+            if (!s.done.has(s.lastAsked)) { stop(s, 'reload'); s.link = freshLink(baseSource(s.src)); s.startedAt = 0; }
+        };
         if (req.query.copy === '1') {
             const c = sessionFor(src, aud, 'copy');
+            opened(c);
             // one probe per session, shared by requests that arrive while it runs. A second request used to see
             // planTried with no plan yet, take it for a refusal and delete the session, so the first request's
             // playlist pointed at a session that no longer existed: init 404, the player failed at once (Sun, 20
@@ -466,6 +586,7 @@ function registerHlsRoute(app, { onPlayback = () => { } } = {}) {
             if (sessions.get(c.key) === c) sessions.delete(c.key);   // refused: the encoded session below takes over
         }
         const s = sessionFor(src, aud, height);
+        if (req.query.copy !== '1') opened(s);
         if (!s.duration) {
             s.duration = await probeDuration(src);
             if (!s.duration) return res.status(502).type('text/plain').send('Could not read the source');
@@ -488,16 +609,16 @@ function registerHlsRoute(app, { onPlayback = () => { } } = {}) {
         if (!s || !s.plan) return res.status(404).end();
         s.lastSeen = Date.now();
         refreshDone(s);
-        if (!s.initPath && !s.proc) start(s, s.lastAsked || 0);
+        if (!s.init && !s.proc) start(s, s.lastAsked || 0);
         const t0 = Date.now();
-        while (!s.initPath) {
+        while (!s.init) {
             if (Date.now() - t0 > WAIT_MS || (!s.proc && Date.now() - t0 > 2000)) return res.status(503).type('text/plain').send('Not ready');
             await new Promise(r => setTimeout(r, 200));
             refreshDone(s);
         }
         res.setHeader('Content-Type', 'video/mp4');
         res.setHeader('Cache-Control', 'no-store');
-        res.sendFile(s.initPath);
+        res.send(s.init);
     });
 
     app.get('/api/hls/cseg/:key/:n.m4s', async (req, res) => {
@@ -509,12 +630,26 @@ function registerHlsRoute(app, { onPlayback = () => { } } = {}) {
         const chain = copyChain(s, n);
         if (!chain) return res.status(503).type('text/plain').send('Segment not ready');
         let body;
-        try { body = Buffer.concat(chain.map(f => fs.readFileSync(f.path))); } catch (_) { return res.status(503).end(); }
+        try { body = Buffer.concat(chain.map(readFragment)); } catch (_) { return res.status(503).end(); }
+        timeSending(s, n, body.length, res);
         res.setHeader('Content-Type', 'video/mp4');
         res.setHeader('Cache-Control', 'no-store');
         res.setHeader('Content-Length', String(body.length));
         res.end(body);
     });
+
+    /** A segment that reaches the device slower than it plays: its network, not the source. */
+    function timeSending(s, n, bytes, res) {
+        const t0 = Date.now();
+        const from = s.plan.starts[n];
+        const plays = (n + 1 < s.plan.starts.length ? s.plan.starts[n + 1] : s.plan.duration) - from;
+        res.once('finish', () => {
+            s.sent++;
+            const took = (Date.now() - t0) / 1000;
+            if (took > Math.max(3, plays * 0.8)) console.warn(`[web:hls] ${nameOf(s)} segment ${n} took ${took.toFixed(1)} s to send ` +
+                `(${(bytes / 1e6).toFixed(1)} MB, plays ${plays.toFixed(1)} s): the device's connection is too slow`);
+        });
+    }
 
     /** Wait until segment n of session s is made, starting or moving ffmpeg as needed; true, or null on time-out. */
     async function waitForSegment(s, n, req) {
@@ -530,11 +665,21 @@ function registerHlsRoute(app, { onPlayback = () => { } } = {}) {
         else if (!running) resumeIfNeeded(s);
         const t0 = Date.now();
         while (!s.done.has(n)) {
-            if (Date.now() - t0 > WAIT_MS || (!s.proc && !s.done.has(n) && Date.now() - t0 > 2000)) return null;
+            if (Date.now() - t0 > WAIT_MS) {
+                s.failed++;
+                console.warn(`[web:hls] ${nameOf(s)} segment ${n} not made in ${WAIT_MS / 1000} s (ffmpeg ${s.proc ? 'running' : 'stopped'}, made to ${s.made})`);
+                return null;
+            }
+            // the viewer went elsewhere meanwhile: that request has ffmpeg now
+            if (s.lastAsked !== n && Date.now() - t0 > 2000 && (!s.proc || n < s.runStart)) return null;
+            stopIfStalled(s);
+            // ended, or stopped, without this segment: again, at once the first time, then 2 s apart
+            if (!s.proc && s.lastAsked === n && Date.now() - s.startedAt > 2000) start(s, n);
             await new Promise(r => setTimeout(r, 250));
             refreshDone(s);
         }
         const waited = Date.now() - t0;
+        if (waited > 1000) { s.waits++; s.waitedMs += waited; s.longestMs = Math.max(s.longestMs, waited); }
         if (waited > 1000) console.log(`[web:hls] ${s.key.slice(0, 8)} segment ${n} kept the viewer waiting ${(waited / 1000).toFixed(1)} s`);
         return true;
     }
@@ -552,4 +697,5 @@ function registerHlsRoute(app, { onPlayback = () => { } } = {}) {
     console.log('[web:hls] route registered (GET /api/hls/index.m3u8, /api/hls/seg/..., copy: /api/hls/init/..., /api/hls/cseg/...)');
 }
 
-module.exports = { registerHlsRoute, SEG_S, _copyPlan: copyPlan, _groupKeyframes: groupKeyframes, _videoRefusal: videoRefusal, _copyChain: copyChain, _copySeekTime: copySeekTime, _ensureDir: ensureDir, _baseSource: baseSource, _sessionFor: sessionFor, _nextMissing: nextMissing, _resumeIfNeeded: resumeIfNeeded, _sessions: sessions };
+module.exports = { registerHlsRoute, SEG_S, _copyPlan: copyPlan, _groupKeyframes: groupKeyframes, _videoRefusal: videoRefusal, _copyChain: copyChain, _copySeekTime: copySeekTime, _ensureDir: ensureDir, _baseSource: baseSource, _sessionFor: sessionFor, _nextMissing: nextMissing, _resumeIfNeeded: resumeIfNeeded, _sessions: sessions,
+    _refreshCopy: refreshCopy, _copyArgs: copyArgs, _freshLink: freshLink, _stopIfStalled: stopIfStalled, _summary: summary };

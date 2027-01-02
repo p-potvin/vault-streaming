@@ -4,7 +4,7 @@ Read this first every session; update it before you stop. Keep it under about 20
 `docs/state/SESSIONS.md` (newest first) or a dated file under `docs/state/`. Hard rules are in `AGENTS.md`.
 
 Owner: agents
-Last updated: Thu, 31 Dec 2026 (Claude Opus 5.6: episodes asked for by the number releases use, 2.48.3)
+Last updated: Fri, 01 Jan 2027 (Claude Opus 5.6: phones and tablets no longer hang, sources as they land, 2.49.0)
 
 ## Mandate
 
@@ -36,10 +36,24 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## In flight
 
+- **2.49.0 on a real iPad**: checked with a stand-in for the app only. After a film there, read its `over:` line in `logs/web-server.log`.
+- **A list that fills live in the iPhone / iPad app** needs an app change and a build; until then it gets one early answer.
 - **Stop what is left on OVH and greencloud** once films have been watched on the iPad, the TV and a browser over the new route.
 
 ## Lately (older ones: `docs/state/SESSIONS.md`)
 
+- **2.49.0** (branch `claude/external-playback-and-live-search`, Fri, 01 Jan 2027): **why phones and tablets hung, and sources as they land.**
+  **Playback** (`web/hls-route.js`, `web/fmp4.js`): ffmpeg had the pieces and the server never sent them. They were placed by decode
+  time while the playlist has the time shown; on many HEVC films the two are up to 0.38 s apart, over the 0.25 s allowed, so some
+  pieces never counted as made, always the same ones. Only jumping past them helped; the PC plays the file itself and never saw it.
+  Pieces are now read from one fragmented MP4 a run and placed by the time shown (ffmpeg's hls muxer also wrote wrong times at open
+  GOPs). A source that breaks off, goes silent (10 s) or gets nowhere (20 s) is opened again on a fresh link; the app's reload keeps
+  its session. **Search** (`src/debrid/search.js`): the list so far is pushed on `search-torrents-progress` and fills on screen;
+  playing starts once a good one is there. An app that takes its list in one piece (iPhone, iPad, TV) gets it when there is enough
+  (`enough`). English audio is searched by the English title, French audio by both. **Logs**: every line has its time
+  (`web/server-log.js`), `[web:request]` says which device waited for what, `[web:hls] … over:` sums a playback up.
+  `tests/test_hls_external_devices.js`, `tests/test_search_live.js`. Needs vault-debrid 0.5.0 for its part (ready checks as
+  releases land, a second title).
 - **2.48.3** (branch `claude/release-numbers`, Thu, 31 Dec 2026): **a series our catalog keeps in another order is asked for by the number
   releases use** (`src/release-numbers.js`). Such a series (`order_locked`) was searched by our own number, so our S18E13 opened the
   releases' S18E13, two seasons earlier. The numbers are joined by the online catalog's episode id and kept on the series
@@ -79,69 +93,6 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
   (vault-raggae's transcript has each line's times). **Details**: an episode's whole box plays it. **Episode ratings**: the
   online catalog's average counts only from 10 votes (one vote made whole series 10/10); the ratings source has few
   episodes of some older series, which then show no rating.
-- **2.43.0** (branch `claude/people-episodes-player`, Wed, 30 Dec 2026): a person's page has an **Episodes** button, and each
-  of their series a small one on its poster: a window lists the episodes they were in, by season (`js/person-episodes.js`,
-  `personEpisodes` in `src/people.js`: guest episodes from the cast catalog, main-cast seasons from the online catalog's credit
-  pages, at most 8 requests per series, kept 6 hours). The **player bar** follows vault-hub's: clip, jump to and who-is-this in the
-  top right corner, the seek bar on its own row, icons without words (the picked quality and audio are in the tooltip),
-  picture-in-picture at the bottom. In fullscreen `#player-topbar` moves into `.video-wrapper`, the only element on screen
-  then. The empty strip under the top bar on phones and tablets is gone.
-- **2.42.0** (branch `claude/redesign`, Sat, 26 Dec 2026): **the app wears the VaultWares Redesign** (michael's choice, Sat,
-  26 Dec 2026; rules in `DESIGN.md`). `css/index.css` loads `vaultwares-themes/vaultwares-redesign/redesign.css`; the
-  `--vault-*`, `--vt-*` and `--console-*` names are gone, colours come from `--vwr-*` only. The player's base rules moved from
-  the old theme into `css/player.css`. `js/icons.js` is generated from the theme's icons (`js/icons.v2.js` removed).
-  Labels are in normal case, provider pills are plain chips, public ratings are gold, the page no longer asks Google for fonts.
-  **Not changed:** the native iPhone app (`ios/VaultStreaming/Theme.swift`); its web screens follow the server.
-
-- **2.41.0** (branch `claude/neutral-terms-and-ui`, Sat, 26 Dec 2026 06:10): **no outside service is named in the app any more** (michael, Sat,
-  26 Dec 2026): screens, logs, file names, functions, ids and channels say Catalog, Trailer, Ratings, Debrid, Backup debrid,
-  Subtitles, Resolver, AI upscaling. **Kept on purpose**, because something outside reads them: service addresses, `.env`
-  keys, `.access` file names, saved and wire fields (`tmdbId`, `imdb_id`, `raw_enrichment.tmdb`, `isOpenSubtitles`,
-  `openSubtitlesKey`), id prefixes (`tmdb:`, `imdb:`, `comet:`, `wyzie:`), model names, and the provider pills (they name
-  what is filtered). The installed iPhone and TV apps ask by the old channel names: `OLD_CHANNELS` in `web/ipc-bridge.js`
-  translates them (`tests/test_old_channel_names.js`); remove a line only when no installed app uses it. The iPhone app's
-  texts are changed too, seen at its next build.
-  **Posters gone from Continue watching**: the history had saved the placeholder's address, or the TV app's page address in
-  front of the real one. `realPoster` (`src/image-links.js`) refuses both on save and `src/watch-history.js` repairs saved
-  rows when it loads. **Search boxes** are as tall as the buttons beside them, the focus ring is the app's accent, and
-  every `title` is shown by our own tooltip (`js/tooltip.js`), also in full screen. The row of outside links on a title's
-  page had no place on the page since 2.31.0: removed (`js/streaming/badges.js`).
-- **2.40.0** (branch `vw-claude/quality-switch`, Thu, 24 Dec 2026 18:16): **changing quality no longer goes through the source
-  list.** A title reopened from its last source knew only that one, so the menu offered nothing but "Other sources…"; and a
-  quality whose release failed fell over to another quality. Now `switchStreamQuality` (`js/streaming/stream-flow.js`) opens a
-  release of the quality asked for (up to 4 tried), searching once when only the last source is known; the current stream plays
-  on until the new link is ready. Position, audio language (the same track by title when there are several) and
-  subtitles carry over, also for a source picked by hand and the "Original" badge. The list opens only when no release
-  of that quality plays.
-- **2.39.0** (branch `vw-claude/episodes-panel`, Thu, 24 Dec 2026 18:13): **the episodes panel goes from the control bar to the
-  very top of the app**, with a light shade over the video; a click outside or Escape closes it and the video plays on (the
-  app's bar can't be dragged meanwhile: Windows would keep its clicks). Phones keep their layout. Each episode: its
-  description on two lines with "Show more", **IMDb's rating** and **the viewer's own**. IMDb's comes from OMDb, one request
-  for the season looked at, kept a day; it is shown only when the air date or the name agrees, since IMDb and TMDB number
-  some series differently. The catalog's episode `rating` is TMDB's vote: never label it IMDb. The viewer's is
-  `appSettings.myEpisodeRatings` (`tv:<tmdb>:<season>:<episode>` -> 0-10), apart from `myRatings`, per device, and not in
-  the user state shared between the apps. In the taste it counts for the series, by the average and by half, only when
-  the series has no rating of its own. The pause icon has no gap any more (`js/icons.js`; the shared set still has it).
-- **2.38.0** (branch `vw-claude/own-taste-per-device`, Thu, 24 Dec 2026): **the shared taste orders and explains the PC's
-  For You only** (the desktop app and this machine's own requests, with the gateway on this machine). Any other device
-  gets its own order and at most two reasons, genres it liked itself. The server decides (`sharedTaste`, `device`), never
-  the client, and answers are kept per device. A request that can't be placed (unknown address, malformed device id) is
-  now a device of its own, `other-<address>`; before, it read and wrote the PC's history, settings and taste. A new device
-  no longer starts with a copy of the PC's Library, ratings, followed shows and series skips.
-- **2.37.1** (branch `vw-claude/no-raw-link-first`, Thu, 24 Dec 2026): from the unmerged `vw-codex-midplay-reload`
-  (15 Dec): **a stream no longer plays its raw link from 0:00 while the audio probe runs** (up to 12 s), then jumps to the
-  transcode at the resume point, which looked like a reload and could overwrite the resume point. Desktop app and HLS
-  clients; the MediaSource web clients had it since 2.21.8. The spinner now stays until it plays. Not checked: a real play.
-  `feat/trailers-played-from-pc` (4 Dec) holds nothing more than `main` (#46). Both branches are kept.
-- **2.37.0** (branch `vw-claude/not-for-me`, Thu, 24 Dec 2026): **"not for me" counts in the For You rows of the device
-  that said it**, and of no other. The server adds the device's own live marks to `for-you:rows` (`notForMe`, read from its
-  taste history; the desktop app does the same with the PC's): a title is in no row and counts as disliked, even on the
-  watchlist; a genre is left out of every row; a person gets no row. `not_for_me_clear` undoes it at the next answer.
-  `taste:summary` also lists the titles marked (`notForMe`).
-- **2.36.0** (branch `vw-claude/search-by-meaning`, Thu, 24 Dec 2026): **a title search that is a description is
-  answered by meaning too** ("movie where a man relives the same day" found nothing). Three words or more, page 1, and
-  no known title holding them all: what the Ask bar's search finds goes after the word matches (`withMeaning` in
-  `src/catalog.js`). Not `GET /v1/find`: it has no votes floor, and a description then finds mostly obscure titles. Same `search-catalog` channel, so every client has it.
 - **Comet stream proxy off** (Wed 16 Dec 2026, operator's call, a trial): `PROXY_DEBRID_STREAM=False` in
   `/opt/vw-comet/.env.comet` (backup `.env.comet.bak-20261216-053156`); `/playback/` now redirects the player to the
   debrid link, so video goes debrid CDN -> PC instead of through comet-vpn and OVH. Revert: `True`, then
