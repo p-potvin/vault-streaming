@@ -4,7 +4,7 @@ Read this first every session; update it before you stop. Keep it under about 20
 `docs/state/SESSIONS.md` (newest first) or a dated file under `docs/state/`. Hard rules are in `AGENTS.md`.
 
 Owner: agents
-Last updated: Fri, 01 Jan 2027 (Claude Opus 5.6: phones and tablets no longer hang, sources as they land, 2.49.0)
+Last updated: Fri, 01 Jan 2027 (Claude Opus 5.6: the iPhone plays again, 2.49.1)
 
 ## Mandate
 
@@ -36,12 +36,16 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## In flight
 
-- **2.49.0 on a real iPad**: checked with a stand-in for the app only. After a film there, read its `over:` line in `logs/web-server.log`.
+- **2.49.1 on a real iPhone or iPad**: checked with a stand-in for the app only. After a film there, read its `over:` line in `logs/web-server.log`.
 - **A list that fills live in the iPhone / iPad app** needs an app change and a build; until then it gets one early answer.
 - **Stop what is left on OVH and greencloud** once films have been watched on the iPad, the TV and a browser over the new route.
 
 ## Lately (older ones: `docs/state/SESSIONS.md`)
 
+- **2.49.1** (branch `claude/iphone-playback`, Fri, 01 Jan 2027): **the iPhone played nothing after 2.49.0.** A film with chapters had them as a
+  text track in its init segment, which Apple's player refuses ("Cannot Complete Action"); `-map_chapters -1` gives back the same bytes
+  as before 2.49.0. And a source that is dead: the gateway is asked why ffmpeg got nothing, and one it refuses twice is answered 410 in
+  seconds, so the app goes on to its next source (it was 45 s for each piece, ffmpeg started every 2 s).
 - **2.49.0** (branch `claude/external-playback-and-live-search`, Fri, 01 Jan 2027): **why phones and tablets hung, and sources as they land.**
   **Playback** (`web/hls-route.js`, `web/fmp4.js`): ffmpeg had the pieces and the server never sent them. They were placed by decode
   time while the playlist has the time shown; on many HEVC films the two are up to 0.38 s apart, over the 0.25 s allowed, so some

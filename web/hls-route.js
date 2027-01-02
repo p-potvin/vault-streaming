@@ -31,7 +31,9 @@
 //     ranges), keyframes grouped into segments of at least SEG_S seconds;
 //   - ffmpeg writes one fragmented MP4 a run (HEVC is only played from fMP4 by Apple), a fragment at every keyframe,
 //     with the source's own timestamps (-copyts, frag_discont) shifted by TS_OFFSET (so no run starts with a negative
-//     decode time: every run then writes the same init segment and the same timeline). This file is read as it grows;
+//     decode time: every run then writes the same init segment and the same timeline). This file is read as it grows.
+//     Without the film's chapters: they would become a text track in the init segment, and Apple's player refuses the
+//     whole film for it ("Cannot Complete Action"; ffmpeg's hls muxer left them out by itself);
 //   - a playlist segment is the fragments of one run whose first frame is shown in it (web/fmp4.js fragmentShownAt),
 //     sent one after the other. Placing by time, not by number, holds when a seek lands one keyframe early.
 //     Not with ffmpeg's hls muxer (Fri, 01 Jan 2027): its fMP4 files give the first frame after a cut a wrong time when
@@ -42,7 +44,9 @@
 //   - the last fragment of a run that ended before the film did is cut short: it is made again, never sent.
 //
 // A source that gives nothing (Fri, 01 Jan 2027): ffmpeg gives up a silent connection after READ_TIMEOUT_US and opens it
-// again; one that still gets nowhere for STALL_MS, or that ended early, is started again on a fresh link.
+// again; one that still gets nowhere for STALL_MS, or that ended early, is started again on a fresh link. When ffmpeg got
+// nothing at all, the debrid gateway is asked why: a source it refuses twice is given up (410), so that the viewer's app
+// goes on to its next source in seconds instead of waiting WAIT_MS for every segment of a dead one.
 //   GET /api/hls/init/<key>.mp4          the init segment (EXT-X-MAP)
 //   GET /api/hls/cseg/<key>/<n>.m4s      segment n
 // A source that is not MKV with an index, or whose video the device cannot decode (AV1, VP9, 10-bit H.264, Dolby
@@ -59,6 +63,7 @@ const { redact } = require('../src/app-log');
 const { readCues } = require('./mkv-cues');
 const sourceProbe = require('../src/source-probe');
 const fmp4 = require('./fmp4');
+const { fetchWithTimeout } = require('../src/debrid/client');
 
 const SEG_S = 6;
 const AHEAD_MAX = 40;            // segments made ahead of the viewer before ffmpeg is stopped (4 min)
@@ -67,8 +72,10 @@ const RESUME_BACKOFF_MS = 10000; // and not sooner than this after its last star
 const SPEED_LOG_MS = 60000;
 const RESTART_GAP = 4;           // a request this many segments past what ffmpeg has made restarts it there
 const WAIT_MS = 45000;           // how long a segment request waits for ffmpeg to make it
-const READ_TIMEOUT_US = 10 * 1000 * 1000;   // ffmpeg: a connection silent this long is opened again
+const READ_TIMEOUT_US = 15 * 1000 * 1000;   // ffmpeg: a connection silent this long is opened again (the gateway may take 12 s to find a link)
 const STALL_MS = 20000;          // ffmpeg alive but no further than this long ago: started again on a fresh link
+const REFUSALS_MAX = 2;          // the gateway refuses a source this many times in a row: it is given up
+const REFUSED = new Set(['dead', 'blocked', 'no-episode', 'not-ready', 'not-found', 'unsupported']);   // about the source itself, not the service
 const RETRY_MAX = 4;             // starts on the same segment before what there is of it is sent as it is
 const IDLE_MS = 2 * 60 * 1000;
 const SESSION_TTL_MS = 30 * 60 * 1000;
@@ -177,6 +184,31 @@ function freshLink(src, now = Date.now()) {
     try { const u = new URL(src); u.searchParams.set('reload', String(now)); return u.toString(); } catch (_) { return src; }
 }
 
+/** Why the gateway does not play this source (a reason in REFUSED), or null: it does, or it cannot say. */
+async function askRefusal(s) {
+    const link = freshLink(baseSource(s.src));
+    if (link === s.src || !/[?&]reload=/.test(link)) return null;       // not one of the gateway's addresses
+    try {
+        const res = await fetchWithTimeout(link, { headers: { accept: 'application/json' } }, 15000);
+        const r = await res.json();
+        return r.state !== 'ready' && REFUSED.has(r.reason) ? r.reason : null;
+    } catch (_) { return null; }
+}
+
+/** ffmpeg got nothing from the source: is it worth trying again? */
+function checkSource(s) {
+    if (s.asking) return s.asking;
+    s.asking = askRefusal(s).then((reason) => {
+        s.refusals = reason ? (s.refusals || 0) + 1 : 0;
+        if (s.refusals < REFUSALS_MAX) s.refusal = null;
+        else {
+            if (!s.refusal) console.warn(`[web:hls] ${nameOf(s)} given up: the gateway refuses this source (${reason})`);
+            s.refusal = reason;
+        }
+    }).finally(() => { s.asking = null; });
+    return s.asking;
+}
+
 /** A session in the log: its key and what it plays. */
 function nameOf(s) {
     let file = '';
@@ -194,7 +226,7 @@ function copyArgs(s, startSeg) {
     args.push('-copyts', ...inputArgs(s));
     args.push('-map', '0:v:0');
     if (p.channels) args.push('-map', s.audio !== null ? `0:a:${s.audio}` : '0:a:0');
-    args.push('-c:v', 'copy');
+    args.push('-map_chapters', '-1', '-c:v', 'copy');
     if (p.codec === 'hevc') args.push('-tag:v', 'hvc1');      // Apple plays HEVC only tagged hvc1
     if (p.channels) {
         args.push('-c:a', 'aac', '-ac', String(p.channels > 2 ? 6 : 2), '-b:a', p.channels > 2 ? '384k' : '192k');
@@ -416,6 +448,8 @@ function start(s, seg) {
         else {
             s.broke = (s.broke || 0) + 1;
             s.link = freshLink(baseSource(s.src));
+            s.empty = s.made < s.runStart && !(s.plan && s.scan.last) ? (s.empty || 0) + 1 : 0;
+            if (s.empty) checkSource(s);
             console.warn(`[web:hls] ${nameOf(s)} ffmpeg ended early (code ${code}) after ${took} s at segment ${s.made} of ${s.segments - 1}: ` +
                 redact(tail.trim()).slice(-300).replace(/\s+/g, ' '));
         }
@@ -482,6 +516,9 @@ function stopIfStalled(s, now = Date.now()) {
     return true;
 }
 
+/** How long after its last start ffmpeg may be started again: 2 s, up to 8 s for a source that keeps giving nothing. */
+const retryGap = (s) => 2000 * Math.min(4, Math.max(1, s.empty || 0));
+
 /** How a playback went, in one line, when its session is over. */
 function summary(s) {
     const min = ((s.lastSeen - s.openedAt) / 60000).toFixed(0);
@@ -492,7 +529,7 @@ function summary(s) {
 
 /** Start a stopped ffmpeg again before the viewer reaches the end of what is made (see the header). */
 function resumeIfNeeded(s, now = Date.now()) {
-    if (s.proc || !s.segments || now - s.lastSeen > IDLE_MS || now - (s.startedAt || 0) < RESUME_BACKOFF_MS) return false;
+    if (s.proc || s.refusal || s.asking || !s.segments || now - s.lastSeen > IDLE_MS || now - (s.startedAt || 0) < RESUME_BACKOFF_MS) return false;
     const n = nextMissing(s);
     if (n === null || n - s.lastAsked > RESUME_AHEAD) return false;
     console.log(`[web:hls] ${s.key.slice(0, 8)} viewer ${n - s.lastAsked - 1} segments from the end of what is made: resuming`);
@@ -540,6 +577,14 @@ function registerHlsRoute(app, { onPlayback = () => { }, deviceName = () => '' }
     fs.rmSync(ROOT, { recursive: true, force: true });   // segments of a previous server run
     fs.mkdirSync(ROOT, { recursive: true });
 
+    /** Opened again after it was given up: the gateway is asked once more, it may play by now. */
+    async function givenUp(s) {
+        if (s.refusal) await checkSource(s);
+        return !!s.refusal;
+    }
+
+    const notReady = (res, s) => res.status(s.refusal ? 410 : 503).type('text/plain').send(s.refusal ? 'This source does not play' : 'Not ready');
+
     app.get('/api/hls/index.m3u8', async (req, res) => {
         const src = req.query.src;
         if (!src || !/^https?:\/\//i.test(src)) return res.status(400).type('text/plain').send('Missing or invalid src');
@@ -557,6 +602,7 @@ function registerHlsRoute(app, { onPlayback = () => { }, deviceName = () => '' }
         if (req.query.copy === '1') {
             const c = sessionFor(src, aud, 'copy');
             opened(c);
+            if (await givenUp(c)) return res.status(410).type('text/plain').send('This source does not play');
             // one probe per session, shared by requests that arrive while it runs. A second request used to see
             // planTried with no plan yet, take it for a refusal and delete the session, so the first request's
             // playlist pointed at a session that no longer existed: init 404, the player failed at once (Sun, 20
@@ -587,6 +633,7 @@ function registerHlsRoute(app, { onPlayback = () => { }, deviceName = () => '' }
         }
         const s = sessionFor(src, aud, height);
         if (req.query.copy !== '1') opened(s);
+        if (await givenUp(s)) return res.status(410).type('text/plain').send('This source does not play');
         if (!s.duration) {
             s.duration = await probeDuration(src);
             if (!s.duration) return res.status(502).type('text/plain').send('Could not read the source');
@@ -609,10 +656,11 @@ function registerHlsRoute(app, { onPlayback = () => { }, deviceName = () => '' }
         if (!s || !s.plan) return res.status(404).end();
         s.lastSeen = Date.now();
         refreshDone(s);
-        if (!s.init && !s.proc) start(s, s.lastAsked || 0);
+        if (!s.init && !s.proc && !s.refusal && !s.asking) start(s, s.lastAsked || 0);
         const t0 = Date.now();
         while (!s.init) {
-            if (Date.now() - t0 > WAIT_MS || (!s.proc && Date.now() - t0 > 2000)) return res.status(503).type('text/plain').send('Not ready');
+            if (s.refusal || Date.now() - t0 > WAIT_MS) return notReady(res, s);
+            if (!s.proc && !s.asking && Date.now() - s.startedAt > retryGap(s)) start(s, s.lastAsked || 0);
             await new Promise(r => setTimeout(r, 200));
             refreshDone(s);
         }
@@ -626,7 +674,7 @@ function registerHlsRoute(app, { onPlayback = () => { }, deviceName = () => '' }
         const n = parseInt(req.params.n, 10);
         if (!s || !s.plan || !Number.isInteger(n) || n < 0 || n >= s.segments) return res.status(404).end();
         const files = await waitForSegment(s, n, req);
-        if (!files) return res.status(503).type('text/plain').send('Segment not ready');
+        if (!files) return notReady(res, s);
         const chain = copyChain(s, n);
         if (!chain) return res.status(503).type('text/plain').send('Segment not ready');
         let body;
@@ -661,10 +709,11 @@ function registerHlsRoute(app, { onPlayback = () => { }, deviceName = () => '' }
         refreshDone(s);
         const running = !!s.proc;
         // not made and not about to be: (re)start ffmpeg at this segment
-        if (!s.done.has(n) && (!running || n < s.runStart || n > s.made + RESTART_GAP)) start(s, n);
+        if (!s.done.has(n) && !s.refusal && !s.asking && (!running || n < s.runStart || n > s.made + RESTART_GAP)) start(s, n);
         else if (!running) resumeIfNeeded(s);
         const t0 = Date.now();
         while (!s.done.has(n)) {
+            if (s.refusal) { s.failed++; return null; }
             if (Date.now() - t0 > WAIT_MS) {
                 s.failed++;
                 console.warn(`[web:hls] ${nameOf(s)} segment ${n} not made in ${WAIT_MS / 1000} s (ffmpeg ${s.proc ? 'running' : 'stopped'}, made to ${s.made})`);
@@ -673,8 +722,8 @@ function registerHlsRoute(app, { onPlayback = () => { }, deviceName = () => '' }
             // the viewer went elsewhere meanwhile: that request has ffmpeg now
             if (s.lastAsked !== n && Date.now() - t0 > 2000 && (!s.proc || n < s.runStart)) return null;
             stopIfStalled(s);
-            // ended, or stopped, without this segment: again, at once the first time, then 2 s apart
-            if (!s.proc && s.lastAsked === n && Date.now() - s.startedAt > 2000) start(s, n);
+            // ended, or stopped, without this segment: again, further apart each time the source gave nothing
+            if (!s.proc && !s.asking && s.lastAsked === n && Date.now() - s.startedAt > retryGap(s)) start(s, n);
             await new Promise(r => setTimeout(r, 250));
             refreshDone(s);
         }
@@ -688,7 +737,7 @@ function registerHlsRoute(app, { onPlayback = () => { }, deviceName = () => '' }
         const s = sessions.get(req.params.key);
         const n = parseInt(req.params.n, 10);
         if (!s || s.plan || !Number.isInteger(n) || n < 0 || (s.segments && n >= s.segments)) return res.status(404).end();
-        if (!await waitForSegment(s, n, req)) return res.status(503).type('text/plain').send('Segment not ready');
+        if (!await waitForSegment(s, n, req)) return notReady(res, s);
         res.setHeader('Content-Type', 'video/mp2t');
         res.setHeader('Cache-Control', 'no-store');
         res.sendFile(path.join(s.dir, `${String(n).padStart(5, '0')}.ts`));
