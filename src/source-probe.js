@@ -72,8 +72,8 @@ function probeSource(url, { timeoutMs, proxyEnv = null, run = runProbe } = {}) {
 /** The MKV keyframe index of a remote `url` (web/mkv-cues.js readCues: { keyframes, duration } or null). */
 function sourceIndex(url, { read = null } = {}) {
     return cached(indexes, url, () => {
-        const { readCues, httpRangeReader } = require('../web/mkv-cues');
-        return readCues(read || httpRangeReader(url));
+        const { readCues } = require('../web/mkv-cues');
+        return readCues(read || require('../web/source-relay').reader(url));
     });
 }
 

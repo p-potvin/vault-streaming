@@ -63,6 +63,7 @@ const { redact } = require('../src/app-log');
 const { readCues } = require('./mkv-cues');
 const sourceProbe = require('../src/source-probe');
 const fmp4 = require('./fmp4');
+const relay = require('./source-relay');
 const { fetchWithTimeout } = require('../src/debrid/client');
 
 const SEG_S = 6;
@@ -172,10 +173,10 @@ function copySeekTime(plan, n) {
     return t + Math.min(0.3, next !== undefined ? (next - t) / 2 : 0.3);
 }
 
-/** How ffmpeg reads the source: a connection that breaks, or says nothing, is opened again. */
+/** How ffmpeg reads the source: through web/source-relay.js, which keeps what every start reads again; a connection that breaks, or says nothing, is opened again. */
 function inputArgs(s) {
     return ['-rw_timeout', String(READ_TIMEOUT_US), '-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '5',
-            '-i', s.link || s.src];
+            '-i', relay.addressOf(baseSource(s.src), s.link || s.src) || s.link || s.src];
 }
 
 /** The same source, asked for a link that is not the one that failed (vault-debrid's `watch` addresses take `reload`). */
@@ -576,6 +577,7 @@ function sendCopyPlaylist(res, s) {
 function registerHlsRoute(app, { onPlayback = () => { }, deviceName = () => '' } = {}) {
     fs.rmSync(ROOT, { recursive: true, force: true });   // segments of a previous server run
     fs.mkdirSync(ROOT, { recursive: true });
+    relay.listen();
 
     /** Opened again after it was given up: the gateway is asked once more, it may play by now. */
     async function givenUp(s) {
