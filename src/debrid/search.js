@@ -2,6 +2,7 @@
 const { ask } = require("./client");
 const { recordResolve, codeOf } = require("../telemetry/debrid-stats");
 const { releaseEpisode, namedEpisode, remember, releaseKey } = require("../release-numbers");
+const { unaired, sayUnaired } = require('../unaired');
 
 // a magnet for people who want one: the release's name and long-running public trackers
 const PUBLIC_TRACKERS = [
@@ -134,8 +135,8 @@ function registerSearchHandlers(ipcMain) {
             const series = mediaType === 'tv' || mediaType === 'series';
             const title = String(movieTitle).trim();
             const own = { season: Number(season) || 1, episode: Number(episode) || 1 };
-            const [imdb, titles, want] = await Promise.all([imdbIdFor(tmdbId, mediaType || 'movie'), searchTitles(title, tmdbId, series, lang),
-                series ? releaseEpisode(tmdbId, own.season, own.episode) : null]);
+            const [imdb, titles, want, missing] = await Promise.all([imdbIdFor(tmdbId, mediaType || 'movie'), searchTitles(title, tmdbId, series, lang),
+                series ? releaseEpisode(tmdbId, own.season, own.episode) : null, series && tmdbId ? within(unaired(tmdbId, own.season, own.episode), 4000) : null]);
             // without its number a name alone would bring other titles
             if (!imdb) return { success: false, error: 'No imdb_id available — cannot look for streams.' };
             const label = `"${[titles.title, ...titles.aliases].join('" / "')}"${series ? ` S${own.season}E${own.episode}` : ''} (${lang})`;
@@ -154,7 +155,9 @@ function registerSearchHandlers(ipcMain) {
             };
 
             /** One search; `part(list)` makes the list to show of what has landed. */
-            const look = async (numbers, part) => {
+            const look = async (numbers, partOf) => {
+                // an episode that is not out, or not one of the season: packs without it are no answer, one that names it and is ready is
+                const part = missing ? list => partOf(list).filter(t => t.fit === 'exact' && t.cached) : partOf;
                 const stop = new AbortController();
                 let latest = null;
                 let timer = null;
@@ -205,6 +208,10 @@ function registerSearchHandlers(ipcMain) {
             clearTimeout(later);
             try { recordResolve(torrents); } catch (e) { console.warn('[Debrid] statistics:', e.message); }
             console.log(`[Search] ${label}: ${torrents.length} release(s), ${torrents.filter(t => t.cached).length} ready, in ${((Date.now() - t0) / 1000).toFixed(1)} s${early ? ' (enough to play from; the gateway goes on)' : ''}`);
+            if (!torrents.length && missing) {
+                console.log(`[Search] ${label}: ${sayUnaired(missing, own.season, own.episode)}`);
+                return { success: false, unaired: missing.why, error: sayUnaired(missing, own.season, own.episode), errorFr: sayUnaired(missing, own.season, own.episode, true) };
+            }
             if (!torrents.length) return { success: false, error: 'No streams found for this title.' };
             return { success: true, title, torrents, ...(early && { partial: true }) };
         } catch (e) {

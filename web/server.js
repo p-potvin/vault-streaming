@@ -143,6 +143,7 @@ const devices = require('./devices').createDevices({
 // the audio language each device last asked to play in: the iPhone and iPad apps do not send theirs with a search
 require('../src/debrid/search').offerOnly(require('./source-limits').allows);
 const audioLangs = new Map();    // device -> 'en' | 'fr' | 'multi'
+const shownLangs = new Map();    // device -> the language its app is shown in ('fr-CA', 'en-US'), as its last requests said
 async function audioLangOf(req) {
     const device = devices.deviceOf(req);
     if (audioLangs.has(device)) return audioLangs.get(device);
@@ -318,6 +319,7 @@ app.post('/api/invoke', async (req, res) => {
     if (asked && typeof asked === 'object') {
         const named = channel === 'probe-audio-tracks' ? asked.preferredLang : /^(debrid|rd)-stream-torrent$/.test(channel) ? asked.lang : null;
         if (['en', 'fr', 'multi'].includes(named)) audioLangs.set(devices.deviceOf(req), named);
+        if (/^(en|fr)\b/.test(asked.language || '')) shownLangs.set(devices.deviceOf(req), asked.language);
         if (channel === 'search-torrents' && !asked.lang) args = [{ ...asked, lang: await audioLangOf(req) }];
     }
     const startedAt = Date.now();
@@ -328,6 +330,11 @@ app.post('/api/invoke', async (req, res) => {
     // handler so src/ stays shared with the desktop app, which has no such cap.
     if (payload.ok && channel === 'search-torrents') {
         payload.result = limitSearchResult(payload.result);
+        // the iPhone and iPad apps show why only when the request itself fails; else "No media sources found"
+        const r = payload.result;
+        if (r && r.unaired && /^VaultStreaming-iOS\//.test(req.get('user-agent') || '')) {
+            return res.json({ ok: false, error: /^fr/.test(shownLangs.get(devices.deviceOf(req)) || '') ? r.errorFr : r.error });
+        }
     }
 
     res.type('application/json').send(imageLinks.toWebLinks(encode(payload)));

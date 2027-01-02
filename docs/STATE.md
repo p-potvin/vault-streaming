@@ -4,7 +4,7 @@ Read this first every session; update it before you stop. Keep it under about 20
 `docs/state/SESSIONS.md` (newest first) or a dated file under `docs/state/`. Hard rules are in `AGENTS.md`.
 
 Owner: agents
-Last updated: Fri, 01 Jan 2027 (Claude Opus 5.6: jumping ahead is three times faster, 2.49.2)
+Last updated: Fri, 01 Jan 2027 (Claude Opus 5.6: an episode that is not out yet is said to be so, 2.49.3)
 
 ## Mandate
 
@@ -42,6 +42,9 @@ desktop app plus a web client for phones and tablets. Split out of vault-explore
 
 ## Lately (older ones: `docs/state/SESSIONS.md`)
 
+- **2.49.3** (branch `claude/not-out-yet`, Fri, 01 Jan 2027): **"isn't out yet, it airs on …" instead of "no source found"** (`src/unaired.js`),
+  and the same for an episode its season does not have. It is still searched: a ready release that names the episode plays. The iPhone
+  and iPad apps show it without a build: the web server fails their request with the sentence, in the language the app is shown in.
 - **2.49.2** (branch `claude/faster-jumps`, Fri, 01 Jan 2027): **a jump waits about 3 s instead of 9** (starting: 3 instead of 5; 4 episodes of a
   1080p remux). Each start of ffmpeg read the file's head, end and index again, one request after the other. It now reads through
   `web/source-relay.js` (127.0.0.1), which keeps those (12 MB a film, 8 films). What is left is the piece itself coming in.

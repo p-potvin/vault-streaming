@@ -1,6 +1,6 @@
 {
   "name": "vault-streaming",
-  "version": "2.49.2",
+  "version": "2.49.3",
   "description": "Vault Streaming Desktop App - movie & series browser.",
   "main": "main.js",
   "scripts": {
