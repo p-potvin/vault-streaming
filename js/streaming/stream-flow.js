@@ -441,8 +441,9 @@ window.triggerStream = async function(movieTitle, tmdbId = null, mediaType = 'mo
         };
 
         let over = false;
+        let missing = null;      // why nobody has it: not out yet, or no such episode
         const search = searchSources({ movieTitle, tmdbId, mediaType, season: season || 1, episode: episode || 1 }, p => show(listOf(p), true))
-            .then(r => show(r && r.success ? listOf(r) : ranked, false), (e) => { console.warn('[streaming] search failed:', e.message); show(ranked, false); throw e; })
+            .then(r => { missing = r && r.unaired ? r : null; show(r && r.success ? listOf(r) : ranked, false); }, (e) => { console.warn('[streaming] search failed:', e.message); show(ranked, false); throw e; })
             .finally(() => { over = true; if (window._sourceSearch === search) window._sourceSearch = null; });
         window._sourceSearch = search;
         search.catch(() => {});
@@ -461,8 +462,12 @@ window.triggerStream = async function(movieTitle, tmdbId = null, mediaType = 'mo
         if (picked()) return;
 
         if (!ranked.length) {
-            if (!manual && await playOnSite(window.activeStreamingMedia, movieTitle)) return;
+            if (!manual && !missing && await playOnSite(window.activeStreamingMedia, movieTitle)) return;
             loadingStatus.querySelector('.spinner').style.display = 'none';
+            if (missing) {
+                statusText.innerHTML = `<strong>${window.escapeHtml(movieTitle)}${epLabel}</strong><br>${window.escapeHtml(window.currentLang === 'fr' ? missing.errorFr : missing.error)}`;
+                return;
+            }
             statusText.innerHTML = `${window.icons ? window.icons.close('tab-icon', 'width:13px; height:13px; display:inline-block; vertical-align:middle; margin-right:4px; stroke:var(--vwr-danger);') : ''} ${window.escapeHtml(tr('statusNoSources', 'No media sources found for:'))}<br><strong>${window.escapeHtml(movieTitle)}${epLabel}</strong>.`;
             return;
         }
