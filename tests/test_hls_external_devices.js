@@ -124,6 +124,7 @@ function film() {
                 gate.gone = null;
                 const seg = (await (await q()).text()).split('\n').find(l => /^c?seg\//.test(l));
                 Object.assign(gate, { gone: 'dead', asked: 0, opened: 0 });
+                require(path.join(ROOT, 'web', 'source-relay.js'))._files.clear();      // this film is so small that all of it is kept
                 const t = Date.now();
                 assert.strictEqual((await fetch(base + seg)).status, 410);
                 assert.ok(Date.now() - t < 12000, `given up after ${Date.now() - t} ms`);
