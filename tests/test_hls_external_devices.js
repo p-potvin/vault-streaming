@@ -4,7 +4,8 @@
 //
 // A phone's or tablet's player asks web/hls-route.js for one segment after the other. Four ways that went wrong, each
 // played here from start to end against a made-up film: frames shown much later than they are decoded (B-frames), a
-// source that breaks off, a source that goes silent, and a reload that names the audio track.
+// source that breaks off, a source that goes silent, and a reload that names the audio track. And two on the iPhone the
+// same evening: chapters in the init segment, and a source the gateway refuses.
 
 process.env.VW_HLS_ROOT = require('path').join(require('os').tmpdir(), `vw-hls-devices-${process.pid}`);
 
@@ -27,8 +28,10 @@ for (const k of ['log', 'warn']) console[k] = (...a) => said.push(a.join(' '));
 /** 60 s of HEVC, a keyframe every 5 s; 6 frames a second, so that the reorder delay is as long as in a real film (0.33 s). */
 function film() {
     const file = path.join(dir, 'film.mkv');
+    const chapters = path.join(dir, 'chapters.txt');
+    fs.writeFileSync(chapters, ';FFMETADATA1\n' + [0, 20, 40].map(t => `[CHAPTER]\nTIMEBASE=1/1\nSTART=${t}\nEND=${t + 20}\ntitle=Part ${t}\n`).join(''));
     child_process.execFileSync(utils.getFFmpegPath(), ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=6',
-        '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000', '-t', '60', '-c:v', 'libx265', '-preset', 'ultrafast', '-b:v', '400k',
+        '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000', '-i', chapters, '-map', '0:v', '-map', '1:a', '-map_chapters', '2', '-t', '60', '-c:v', 'libx265', '-preset', 'ultrafast', '-b:v', '400k',
         '-x265-params', 'keyint=30:min-keyint=30:scenecut=0:open-gop=1:bframes=4:b-adapt=0:b-pyramid=1:log-level=error', '-c:a', 'ac3', file], { windowsHide: true });
     return file;
 }
@@ -39,6 +42,14 @@ function film() {
     const reads = {};
     // /cut: ffmpeg's first read breaks off half-way and its link is refused for 3 s (an expired one). /mute: it goes silent half-way
     const src = express();
+    // the gateway's own address: once `gone` is set it refuses the source, as the real one does
+    const gate = { gone: null, asked: 0, opened: 0 };
+    src.get('/v1/watch/a.b/film.mkv', (q, r) => {
+        const json = /json/.test(q.get('accept') || '');
+        gate[json ? 'asked' : 'opened']++;
+        if (gate.gone) return json ? r.json({ state: 'failed', reason: gate.gone }) : r.status(410).json({ reason: gate.gone });
+        return json ? r.json({ state: 'ready' }) : r.redirect('/good/film.mkv');
+    });
     src.get('/:how/film.mkv', (q, r) => {
         const from = Number((/bytes=(\d+)-(\d*)/.exec(q.get('range') || '') || [])[1] || 0);
         const to = Number((/bytes=\d+-(\d+)/.exec(q.get('range') || '') || [])[1] || size - 1);
@@ -74,11 +85,11 @@ function film() {
             longest = Math.max(longest, Date.now() - t);
         }
         reads.on = false;
-        const out = path.join(dir, `${how}.mp4`);
+        const out = path.join(dir, `${how.replace(/\W/g, '_')}.mp4`);
         fs.writeFileSync(out, Buffer.concat(parts));
         const shown = child_process.execFileSync(utils.getFFprobePath(), ['-v', 'error', '-select_streams', 'v', '-show_entries', 'packet=pts_time', '-of', 'csv=p=0', out],
             { windowsHide: true }).toString().trim().split(/\r?\n/).map(parseFloat).sort((a, b) => a - b);
-        return { shown, longest };
+        return { shown, longest, init };
     }
     const whole = ({ shown }, how, seams = 0) => {
         assert.strictEqual(shown.length, 360, `${how}: every frame once`);
@@ -99,6 +110,32 @@ function film() {
             whole(r, 'good');
             assert.ok(r.longest < 5000, `longest wait ${r.longest} ms`);
             assert.strictEqual(said.filter(l => /ffmpeg \(copy\) from/.test(l)).length, 1);
+        }],
+        chapters: ['the film has chapters: the init segment holds picture and sound, nothing else', async () => {
+            assert.match(child_process.execFileSync(utils.getFFprobePath(), ['-v', 'error', '-show_chapters', file], { windowsHide: true }).toString(), /Part 20/);
+            const { init } = await play('good');
+            assert.strictEqual(init.toString('latin1').split('trak').length - 1, 2, 'two tracks');
+            for (const box of ['chpl', 'chap', 'tx3g', 'text']) assert.ok(!init.includes(box), `no ${box}`);
+        }],
+        refused: ['a source the gateway refuses is given up in seconds, without being hammered, and plays once it is back', async () => {
+            for (const more of ['', '&h=720']) {                      // copied, and encoded
+                const how = 'v1/watch/a.b';
+                const q = (x = '') => fetch(`${base}index.m3u8?${more ? '' : 'copy=1&'}src=${encodeURIComponent(`http://127.0.0.1:${s1.address().port}/${how}/film.mkv`)}${more}${x}`);
+                gate.gone = null;
+                const seg = (await (await q()).text()).split('\n').find(l => /^c?seg\//.test(l));
+                Object.assign(gate, { gone: 'dead', asked: 0, opened: 0 });
+                const t = Date.now();
+                assert.strictEqual((await fetch(base + seg)).status, 410);
+                assert.ok(Date.now() - t < 12000, `given up after ${Date.now() - t} ms`);
+                assert.ok(gate.asked <= 3 && gate.opened <= 4, `asked ${gate.asked}, opened ${gate.opened}`);
+                const t2 = Date.now();
+                assert.strictEqual((await fetch(base + seg.replace('/0.', '/1.'))).status, 410);
+                assert.strictEqual((await q('&reload=1')).status, 410);
+                assert.ok(Date.now() - t2 < 1000, 'the next ones at once');
+                gate.gone = null;
+                assert.strictEqual((await q('&reload=2')).status, 200);
+                assert.strictEqual((await fetch(base + seg)).status, 200, 'plays again');
+            }
         }],
         reload: ['a reload that names the first track keeps the session and what is made', async () => {
             const key = l => /cseg\/(\w+)\//.exec(l.join('\n'))[1];
